@@ -2320,6 +2320,31 @@ export interface FilePreviewRequest {
 	sources?: FilePreviewSource[];
 }
 
+/** A file to look at: one, with a page range for a PDF, or up to three with one picture each. */
+export interface PictureRequest extends FilePreviewRequest {
+	/** The first page of a PDF to draw, from 1. Default 1. */
+	page?: number;
+	/** How many pages of one PDF, at most three. Default 1. */
+	pages?: number;
+}
+
+/** What the words of a picture answer say about one file. Its pictures follow, in `shown` order. */
+export interface PictureViewFile {
+	name: string | null;
+	mediaType: string | null;
+	size: number | null;
+	kind: "image" | "pdf" | null;
+	/** Pages in the PDF. Null for a picture. */
+	totalPages: number | null;
+	shown: { page: number | null; width: number; height: number; mimeType: string; bytes: number }[];
+	/** Why this file has no picture, when it has none. */
+	error?: string;
+}
+
+export interface PictureView {
+	files: PictureViewFile[];
+}
+
 /** A file in a batch that could not be read, with the reason, so the others still come back. */
 export interface FilePreviewFailure {
 	source: FilePreviewSource;

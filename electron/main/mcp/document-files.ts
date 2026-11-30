@@ -1,4 +1,5 @@
 import type { DocumentMoveInput, FilePreviewRequest, FilePreviewSource } from "../../shared/types";
+import * as pictures from "../services/agent-pictures";
 import * as compare from "../services/document-compare";
 import * as convert from "../services/document-convert";
 import * as imports from "../services/document-import";
@@ -9,8 +10,9 @@ import type { ToolDescriptor } from "./types";
 
 /**
  * Tools for documents as files (decisions 75 to 77 and 81): moving and copying
- * to another client or project, renaming, a preview as words and cells,
- * converting to PDF and keeping a mail attachment. There are no folders.
+ * to another client or project, renaming, a preview as words and cells, a look
+ * at a picture or a page (decision 87), converting to PDF and keeping a mail
+ * attachment. There are no folders.
  *
  * Opening a file in another app has no tool. The agent operates the business,
  * not the window (mcp.md section 7).
@@ -160,6 +162,35 @@ export const documentFileTools: ToolDescriptor[] = [
 		requiresConfirmation: false,
 		inputSchema: { type: "object", properties: FILE_PROPERTIES, additionalProperties: false },
 		handler: async (args) => preview.readForAgent(fileRequest(args)),
+	},
+	{
+		name: "documents.view",
+		title: "Look at a file",
+		description:
+			"Shows a file as pictures you can see: a photo or a drawing (a mail attachment, an inline picture " +
+			"of a message, a document or a project file) or pages of a PDF, such as a scan that has no words " +
+			"for documents.preview. A Word file or a deck is shown only when Juno already has a PDF preview of it. " +
+			"One file gives one picture, or up to 3 pages of a PDF from page on; a list of up to 3 files gives " +
+			"one picture each. Every picture is scaled to at most 1568 pixels on its longer edge and encoded " +
+			"again, so it is for reading and not a copy of the file. Nothing is fetched: a picture a mail only " +
+			"links to is not shown. The words of the reply list each file with its pages and sizes.",
+		readOnly: true,
+		requiresConfirmation: false,
+		inputSchema: {
+			type: "object",
+			properties: {
+				...FILE_PROPERTIES,
+				page: { type: "integer", minimum: 1, description: "For a PDF: the first page to show. Default 1." },
+				pages: { type: "integer", minimum: 1, maximum: 3, description: "For one PDF: how many pages. Default 1." },
+			},
+			additionalProperties: false,
+		},
+		handler: async (args) =>
+			pictures.view({
+				...fileRequest(args),
+				...(args.page !== undefined ? { page: Number(args.page) } : {}),
+				...(args.pages !== undefined ? { pages: Number(args.pages) } : {}),
+			}),
 	},
 	{
 		name: "documents.compare",

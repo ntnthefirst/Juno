@@ -593,3 +593,44 @@ export async function readForAgent(
 	}
 	return { items };
 }
+
+/** The largest file an agent is shown as a picture. A photo is a few megabytes; a scan of a contract less. */
+export const MAX_VIEW_BYTES = 25 * 1024 * 1024;
+
+/** A file that can be drawn for an agent: a picture, or a PDF. */
+export interface ViewableFile {
+	meta: FilePreviewMeta;
+	kind: "image" | "pdf";
+	bytes: Buffer;
+}
+
+/**
+ * The bytes of a file an agent asked to look at, for services/agent-pictures.ts
+ * to draw and never to send as they are. A picture or an SVG is itself, a PDF
+ * is itself, and a Word file or a deck is the PDF its own program already made
+ * of it for a preview (decision 83); no program is started for this. Anything
+ * else has no picture, and says where its words are.
+ */
+export async function fileForView(source: FilePreviewSource, db: Db = getDb()): Promise<ViewableFile> {
+	if (source.kind === "bytes") throw new Error("A file is looked at by its id.");
+	const file = await resolve(source, db);
+	const meta = metaOf(file);
+	const family = familyOf(file.name);
+	if (file.size > MAX_VIEW_BYTES) {
+		throw new Error(`"${file.name}" is larger than 25 MB, which is too large to show as a picture.`);
+	}
+	if (family === "image" || family === "svg") return { meta, kind: "image", bytes: bytesOf(file) };
+	if (family === "pdf") {
+		const bytes = bytesOf(file);
+		if (!isPdfBytes(bytes)) throw new Error(`"${file.name}" is not a PDF Juno can read.`);
+		return { meta, kind: "pdf", bytes };
+	}
+	if (family === "word" || family === "legacy-word" || family === "presentation") {
+		const office = await officePdf(
+			{ name: file.name, path: file.path, bytes: file.bytes, versionId: file.versionId },
+			{ convert: false },
+		);
+		if (office) return { meta, kind: "pdf", bytes: Buffer.from(office.pdf) };
+	}
+	throw new Error(`Juno has no picture of "${file.name}". Read what it says with documents.preview.`);
+}

@@ -109,6 +109,7 @@ export const TOOL_ROWS: Record<AgentPermissionKind, string[]> = {
 		"documents.preview",
 		"documents.signatures",
 		"documents.timeline",
+		"documents.view",
 		"geocoding.lookup_address",
 		"geocoding.suggest_locations",
 		"mail.accounts.guess",

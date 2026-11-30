@@ -666,6 +666,87 @@ describe("actions on a selection", () => {
 	});
 });
 
+describe("what a list hands an agent", () => {
+	it("lists documents without their bodies, and keeps the body on the single read", async () => {
+		const pages = await import("../services/pages");
+		const page = await pages.create({
+			title: "Afspraken",
+			blocks: [{ id: "b1", type: "text", text: "De plaatsing is op dinsdag." }],
+		} as never);
+
+		const rows = (await callTool("documents.list", {})) as Record<string, unknown>[];
+		expect(rows.map((row) => row.title)).toEqual(["Afspraken"]);
+		expect("bodyHtml" in rows[0]!).toBe(false);
+		const own = (await callTool("documents.list_unfiled", {})) as Record<string, unknown>[];
+		expect("bodyHtml" in own[0]!).toBe(false);
+		expect(JSON.stringify(rows)).not.toContain("plaatsing");
+
+		const whole = (await callTool("documents.get", { id: page.document.id })) as { bodyHtml: string };
+		expect(whole.bodyHtml).toContain("De plaatsing is op dinsdag.");
+		// The window's list is the same service with the body asked for.
+		const documents = await import("../services/documents");
+		expect((await documents.list({ withBody: true }))[0]!.bodyHtml).toContain("plaatsing");
+		expect((await documents.list())[0]!.bodyHtml).toContain("plaatsing");
+	});
+
+	it("lists the outbox with a snippet in place of each body", async () => {
+		configureCredentialStore(new MemoryCredentialStore());
+		const account = await mailAccounts.create({ email: "me@juno.test", imapHost: "imap.juno.test", password: "secret" });
+		const draft = (await callTool("mail.draft", {
+			account_id: account.id,
+			to: [{ address: "laura@obet.be" }],
+			subject: "Plaatsing",
+			body_text: `Dag Laura,\n\n${"De plaatsing is op dinsdag. ".repeat(40)}`,
+		})) as { id: string };
+
+		const rows = (await callTool("mail.outbox.list", {})) as Record<string, unknown>[];
+		expect(rows).toHaveLength(1);
+		expect("bodyText" in rows[0]!).toBe(false);
+		expect("bodyHtml" in rows[0]!).toBe(false);
+		expect(rows[0]!.snippet).toMatch(/^Dag Laura, De plaatsing is op dinsdag\./);
+		expect(String(rows[0]!.snippet).length).toBeLessThanOrEqual(200);
+
+		const whole = (await callTool("mail.outbox.get", { id: draft.id })) as { bodyText: string; bodyMarkdown: string };
+		expect(whole.bodyText.length).toBeGreaterThan(1000);
+		const outbox = await import("../services/mail-outbox");
+		expect((await outbox.list({ withBody: true }))[0]!.bodyText.length).toBeGreaterThan(1000);
+	});
+
+	it("filters threads by the project they are filed under and by the kind of folder", async () => {
+		configureCredentialStore(new MemoryCredentialStore());
+		const account = await mailAccounts.create({ email: "me@juno.test", imapHost: "imap.juno.test", password: "secret" });
+		const projects = await import("../services/projects");
+		const kitchen = await projects.create({ name: "Keuken" });
+		const connection = getConnection();
+		const run = (statement: string, ...values: unknown[]) => connection.prepare(statement).run(...(values as never[]));
+		const stamp = "2026-10-02T09:00:00.000Z";
+		for (const [id, path, use] of [["f-in", "INBOX", "inbox"], ["f-sent", "Sent", "sent"]]) {
+			run(
+				"INSERT INTO mail_folders (id, owner_id, created_at, updated_at, account_id, path, name, special_use) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+				id, "owner", stamp, stamp, account.id, path, path, use,
+			);
+		}
+		for (const [id, folder, project] of [["t-in", "f-in", null], ["t-sent", "f-sent", kitchen.id]]) {
+			run(
+				"INSERT INTO mail_threads (id, owner_id, created_at, updated_at, account_id, subject, subject_norm, project_id, first_message_at, last_message_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+				id, "owner", stamp, stamp, account.id, id, id, project, stamp, stamp,
+			);
+			run(
+				"INSERT INTO mail_messages (id, owner_id, created_at, updated_at, account_id, folder_id, thread_id, uid, message_id, from_address, internal_date) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+				`${id}-m`, "owner", stamp, stamp, account.id, folder, id, 1, `<${id}@x.test>`, "laura@obet.be", stamp,
+			);
+		}
+		const ids = async (args: Record<string, unknown>) =>
+			((await callTool("mail.threads.list", args)) as { id: string }[]).map((row) => row.id).sort();
+		expect(await ids({})).toEqual(["t-in", "t-sent"]);
+		expect(await ids({ folder_use: "sent" })).toEqual(["t-sent"]);
+		expect(await ids({ folder_use: "inbox" })).toEqual(["t-in"]);
+		expect(await ids({ project_id: kitchen.id })).toEqual(["t-sent"]);
+		expect(await callTool("mail.threads.list_ids", { project_id: kitchen.id })).toEqual(["t-sent"]);
+		expect(await callTool("mail.threads.list_ids", { folder_use: "inbox" })).toEqual(["t-in"]);
+	});
+});
+
 describe("a client's details in one call", () => {
 	type Parked = { status: string; actionId: string; summary: string };
 

@@ -152,10 +152,20 @@ function selectWithNames(db: Db) {
 		.leftJoin(projects, eq(documents.projectId, projects.id));
 }
 
-export async function list(
-	query: { clientId?: string; projectId?: string } = {},
-	db: Db = getDb(),
-): Promise<DocumentRecord[]> {
+export interface DocumentListQuery {
+	clientId?: string;
+	projectId?: string;
+	/**
+	 * False for rows without their body, which is what a list is for when
+	 * nothing draws the document (decision 86). Each adapter says which it
+	 * wants; left out, the body is there.
+	 */
+	withBody?: boolean;
+}
+
+export async function list(query: DocumentListQuery & { withBody: false }, db?: Db): Promise<DocumentListRow[]>;
+export async function list(query?: DocumentListQuery, db?: Db): Promise<DocumentRecord[]>;
+export async function list(query: DocumentListQuery = {}, db: Db = getDb()): Promise<DocumentRecord[] | DocumentListRow[]> {
 	const rows = selectWithNames(db)
 		.where(
 			and(
@@ -170,14 +180,20 @@ export async function list(
 		rows.map((row) => row.document.id),
 		db,
 	);
-	return rows.map((row) => toRecord(row.document, row, summaries.get(row.document.id)));
+	const records = rows.map((row) => toRecord(row.document, row, summaries.get(row.document.id)));
+	return query.withBody === false ? records.map(toListRow) : records;
 }
 
 /**
  * The documents kept under no client and no project, newest first: the Files
- * place on the rail, the owner's own (decision 82).
+ * place on the rail, the owner's own (decision 82). `withBody` as on `list`.
  */
-export async function listUnfiled(db: Db = getDb()): Promise<DocumentRecord[]> {
+export async function listUnfiled(db: Db | undefined, options: { withBody: false }): Promise<DocumentListRow[]>;
+export async function listUnfiled(db?: Db, options?: { withBody?: boolean }): Promise<DocumentRecord[]>;
+export async function listUnfiled(
+	db: Db = getDb(),
+	options: { withBody?: boolean } = {},
+): Promise<DocumentRecord[] | DocumentListRow[]> {
 	const rows = selectWithNames(db)
 		.where(and(isNull(documents.deletedAt), isNull(documents.clientId), isNull(documents.projectId)))
 		.orderBy(desc(documents.createdAt), desc(documents.id))
@@ -186,7 +202,8 @@ export async function listUnfiled(db: Db = getDb()): Promise<DocumentRecord[]> {
 		rows.map((row) => row.document.id),
 		db,
 	);
-	return rows.map((row) => toRecord(row.document, row, summaries.get(row.document.id)));
+	const records = rows.map((row) => toRecord(row.document, row, summaries.get(row.document.id)));
+	return options.withBody === false ? records.map(toListRow) : records;
 }
 
 export async function get(id: string, db: Db = getDb()): Promise<DocumentRecord | null> {

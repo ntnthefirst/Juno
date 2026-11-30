@@ -3275,7 +3275,18 @@ export interface MailOutboxListQuery {
 	accountId?: string;
 	states?: MailOutboxState[];
 	limit?: number;
+	/**
+	 * False for rows without their bodies, each with a snippet of the text in
+	 * their place. Each adapter says which it wants; left out, the bodies are there.
+	 */
+	withBody?: boolean;
 }
+
+/** A composed message as a list names it: everything but the body, and the start of its text. */
+export type MailOutboxListRow = Omit<MailOutboxMessage, "bodyText" | "bodyHtml"> & {
+	/** The first 200 characters of the plain text. */
+	snippet: string;
+};
 
 export interface MailOutboxCounts {
 	pending: number;

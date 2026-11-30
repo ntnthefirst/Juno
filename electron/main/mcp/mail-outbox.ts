@@ -53,8 +53,9 @@ const ADDRESS_LIST = {
 };
 
 /**
- * What body_markdown understands. One place, so the three tools that take it say
- * the same thing. The conversion is in services/mail-markdown.ts.
+ * What body_markdown understands. Spelled out once, on mail.draft; the other
+ * tools that take a Markdown body point at it, so the list of tools does not
+ * carry it four times. The conversion is in services/mail-markdown.ts.
  */
 const MARKDOWN_SUBSET =
 	"Markdown, this subset only: paragraphs split by a blank line, a single line break inside a " +
@@ -83,56 +84,33 @@ function addresses(value: unknown): MailAddress[] {
  * actually decides what a valid layout is. A second copy of those rules
  * written out as JSON Schema would be a second thing to keep in step, and the
  * one that drifted would be this one.
+ *
+ * The description is a summary and not the reference, because every client
+ * reads the whole tool list on every connection (decision 86). What a real
+ * canvas looks like is what `mail.styled.get` and `mail.outbox.get` return,
+ * and the description says to read one first.
  */
 const LAYOUT_SCHEMA = {
 	type: "object",
 	description:
-		"The canvas, a tree. { version: 2, width, widthMode: fill or fixed, minHeight, fill, " +
-		"fonts, customCss, children, breakpoints }. The message is sent with nothing around it: " +
-		"with widthMode fill it is as wide as the reader's mail client, with fixed it is at most " +
-		"width and centred. children is a list of nodes, each a container, a columns table or a " +
-		"block, and a container's own children are the same. A container is { kind: container, " +
-		"id, tag: section, div, header, footer, main, article, aside or nav, hidden, name, " +
-		"alignSelf, grow, layout, box, children }; it lays its children out with flex or grid, " +
-		"nothing is positioned absolutely, and custom CSS that tries to is dropped. A columns " +
-		"table is the one layout that stays side by side in Outlook on Windows: { kind: columns, " +
-		"id, hidden, name, alignSelf, grow, gap, box, rows: [{ id, cells: [{ id, width (percent " +
-		"or null), verticalAlign, box, children }] }] }. A block has a kind (text, heading, " +
-		"button, image, divider, spacer, field or html) and, for text, a tag (p, blockquote, " +
-		"pre, address, span, ul or ol, where ul and ol write their html as <li> items), and for " +
-		"heading, a tag (h1 to h6). Every container, columns table, cell and block carries " +
-		"actions, empty by default: at most one on click, { id, trigger: click, kind: link, mail or " +
-		"call, target, hidden }, where target is the address after https://, the email address or " +
-		"the phone number and the message is sent with a link to it, and any number on hover, at " +
-		"most one for each change, { id, trigger: hover, change: fill, color, underline or opacity, " +
-		"hidden } plus the value the change needs (fill, a colour, underline as true or false, or " +
-		"opacity from 0 to 1). An element that sits in a link, or " +
-		"holds one, cannot have a click of its own, a link cannot hold a link, so the inner one is " +
-		"dropped; a button block has its own href instead of a click. A picture links through a click " +
-		"action, not an href. Hover is sent as a :hover rule in the head, which Apple Mail, iOS Mail " +
-		"and Outlook on the web apply and Gmail and Outlook on Windows do not, and it is the same at " +
-		"every width. There is no script and no other trigger: every mail client removes them. A box carries fill (solid or a two-stop gradient, each with hidden), " +
-		"stroke (borderWidth, borderColor, borderStyle, borderSides, strokeHidden), radius or " +
-		"four corners, opacity, effects (shadow or blur, each with hidden), padding and margin " +
-		"(pixels on each side; a margin on a side the element's alignment already sets to auto is " +
-		"ignored, and a cell takes none), width, minHeight and clip. " +
-		"A container's layout is { kind: flex, direction, justify, align, gap, wrap } or { kind: " +
-		"grid, columns, gap, align, justify }, where a grid's justify is across its cells and " +
-		"stretch is the default. An empty container with a minHeight and a fill or a one-sided stroke is a divider. " +
-		"A text style carries fontFamily, weight (thin to black), italic, decoration, transform, " +
-		"letterSpacing and both alignments. fonts: [{ family, source: google or link, href for a " +
-		"link, weights, italic, fallback: sans, serif or mono }]; a block names a font by its " +
-		"family. A code block is { kind: html, html, css }. breakpoints: [{ id, name, maxWidth, " +
-		"sections: { [id]: { hidden, alignSelf, grow, layout, box } }, blocks: { [id]: { hidden, " +
-		"grow, alignSelf, box, text, ... } } }], keyed by the id of any container, columns table, " +
-		"cell or block, each holding only what changes at that width and narrower, as partial box " +
-		"and text styles (a cell can change only its box, and its width, vertical alignment and " +
-		"the table's gap are the same at every width); content is the same at every width. Colours are hex, #rrggbbaa for an " +
-		"opacity; images and links https only (a link may also be mailto or tel). Version 1, one level of sections holding blocks, " +
-		"is still accepted and read as each section becoming a section container. Call " +
-		"mail.outbox.get on a styled draft, or mail.styled.get on anything in mail.styled.list, to see " +
-		"the shape. Write {{client_name}}, {{first_name}}, {{project}}, {{date}} or {{my_name}} in a " +
-		"text and it is filled in when the message is sent. Any other {{...}} is refused when sending.",
+		"The whole canvas, a tree. Read one first and change that: layout on mail.outbox.get for a styled " +
+		"draft, or mail.styled.get for anything in mail.styled.list, shows every field. In short: { version: 2, " +
+		"width, widthMode: fill or fixed, minHeight, fill, fonts, customCss, children, breakpoints }. children " +
+		"are nodes, nested: a container { kind: container, id, tag: section, div, header, footer, main, " +
+		"article, aside or nav, layout: flex or grid, box, children }, a columns table { kind: columns, id, " +
+		"gap, box, rows: [{ id, cells: [{ id, width, verticalAlign, box, children }] }] }, the one layout that " +
+		"stays side by side in Outlook on Windows, or a block with a kind (text, heading, button, image, " +
+		"divider, spacer or html) and a tag for text (p, blockquote, pre, address, span, ul, ol) and heading " +
+		"(h1 to h6). Nothing is positioned; custom CSS that tries to is dropped. A box carries fill, stroke, " +
+		"radius, opacity, effects, padding, margin, width, minHeight and clip. Any element may carry actions: " +
+		"one on click ({ id, trigger: click, kind: link, mail or call, target }) and hover changes ({ id, " +
+		"trigger: hover, change: fill, color, underline or opacity }); a button has an href instead, and a " +
+		"link cannot hold a link. fonts: [{ family, source: google or link, href, weights, italic, fallback }]. " +
+		"breakpoints: [{ id, name, maxWidth, sections, blocks }], each keyed by element id and holding only " +
+		"what changes at that width and narrower. Colours are hex (#rrggbbaa for an opacity); pictures and " +
+		"links are https, and a link may be mailto or tel. Version 1 is still read. {{client_name}}, " +
+		"{{first_name}}, {{project}}, {{date}} and {{my_name}} in a text are filled in when the message is " +
+		"sent; any other {{...}} is refused when sending.",
 };
 
 export const mailOutboxTools: ToolDescriptor[] = [
@@ -230,7 +208,8 @@ export const mailOutboxTools: ToolDescriptor[] = [
 		title: "List the outbox",
 		description:
 			"Every composed message with its state: draft, pending (waiting for a person), queued, " +
-			"sending, sent or failed, newest change first. styled is true for one laid out on the canvas.",
+			"sending, sent or failed, newest change first. styled is true for one laid out on the canvas. " +
+			"A row has no body, only a snippet of its text; mail.outbox.get returns the body.",
 		readOnly: true,
 		requiresConfirmation: false,
 		inputSchema: {
@@ -247,6 +226,7 @@ export const mailOutboxTools: ToolDescriptor[] = [
 				...(args.account_id !== undefined ? { accountId: String(args.account_id) } : {}),
 				...(Array.isArray(args.states) ? { states: args.states as MailOutboxState[] } : {}),
 				...(args.limit !== undefined ? { limit: Number(args.limit) } : {}),
+				withBody: false,
 			}),
 	},
 	{
@@ -346,7 +326,8 @@ export const mailOutboxTools: ToolDescriptor[] = [
 				body_markdown: {
 					type: "string",
 					description:
-						"The new text as " + MARKDOWN_SUBSET + " Without the quoted original. Exactly one of body_text or body_markdown.",
+						"The new text as Markdown, the subset body_markdown of mail.draft describes. Without the quoted " +
+						"original. Exactly one of body_text or body_markdown.",
 				},
 				mode: { type: "string", enum: ["reply", "reply_all", "forward"], description: "Default reply." },
 				to: { ...ADDRESS_LIST, description: "Only to replace the worked-out recipients. Required for a forward." },
@@ -467,7 +448,9 @@ export const mailOutboxTools: ToolDescriptor[] = [
 				body_text: { type: "string", description: "Plain text. Not together with body_markdown." },
 				body_markdown: {
 					type: "string",
-					description: "The whole new body as " + MARKDOWN_SUBSET + " Not together with body_text.",
+					description:
+						"The whole new body as Markdown, the subset body_markdown of mail.draft describes. Not together " +
+						"with body_text.",
 				},
 				layout: LAYOUT_SCHEMA,
 				client_id: { type: ["string", "null"] },

@@ -240,7 +240,10 @@ export function registerMailIpc(): void {
 		templates.previewLayout(input),
 	);
 
-	ipcMain.handle("mail.outbox.list", (_event, query?: MailOutboxListQuery) => outbox.list(query ?? {}));
+	// The window's list keeps the bodies, as it always had them. An agent's list leaves them out.
+	ipcMain.handle("mail.outbox.list", (_event, query?: MailOutboxListQuery) =>
+		outbox.list({ ...(query ?? {}), withBody: true }),
+	);
 	ipcMain.handle("mail.outbox.get", (_event, id: string) => outbox.get(id));
 	ipcMain.handle("mail.outbox.counts", (_event, accountId?: string) => outbox.counts(accountId));
 	ipcMain.handle("mail.outbox.createDraft", (_event, input: MailDraftInput) => outbox.createDraft(input));

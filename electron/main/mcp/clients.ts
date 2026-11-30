@@ -214,15 +214,42 @@ function detailRemovals(args: Record<string, unknown>): ClientDetailRemovals {
 	};
 }
 
-/** The same entries as a list of clients.create, with the row's id and nothing required but it. */
-function editList(kind: DetailKind): Record<string, unknown> {
-	const item = (childLists[kind] as { items: { properties: Record<string, { type: unknown }> } }).items;
-	const properties: Record<string, unknown> = { id: { type: "string", description: "The row's id, from clients.get_full." } };
-	for (const [name, schema] of Object.entries(item.properties)) properties[name] = { type: schema.type };
+type ListSchema = { items: { properties: Record<string, { type: unknown; enum?: unknown }>; required: string[] } };
+
+/** The fields of a list of clients.create with their types alone: what each means is said there, once. */
+function bareFields(kind: DetailKind): Record<string, unknown> {
+	const out: Record<string, unknown> = {};
+	for (const [name, schema] of Object.entries((childLists[kind] as ListSchema).items.properties)) {
+		out[name] = schema.enum ? { type: schema.type, enum: schema.enum } : { type: schema.type };
+	}
+	return out;
+}
+
+/** Rows to add: the same entries as the list of that name on clients.create. */
+function addList(kind: DetailKind): Record<string, unknown> {
 	return {
 		type: "array",
-		description: `Rows of ${kind} to change. Fields as in add_${kind}; only the ones given change.`,
-		items: { type: "object", properties, required: ["id"], additionalProperties: false },
+		description: `${kind} to add. Entries as in ${kind} of clients.create.`,
+		items: {
+			type: "object",
+			properties: bareFields(kind),
+			required: (childLists[kind] as ListSchema).items.required,
+			additionalProperties: false,
+		},
+	};
+}
+
+/** Rows to change: the same fields, with the row's id and nothing required but it. */
+function editList(kind: DetailKind): Record<string, unknown> {
+	return {
+		type: "array",
+		description: `${kind} to change, each named by id (from clients.get_full). Only the fields given change.`,
+		items: {
+			type: "object",
+			properties: { id: { type: "string" }, ...bareFields(kind) },
+			required: ["id"],
+			additionalProperties: false,
+		},
 	};
 }
 
@@ -316,11 +343,11 @@ export const clientTools: ToolDescriptor[] = [
 			type: "object",
 			properties: {
 				client_id: { type: "string", description: "The client's id." },
-				add_emails: childLists.emails,
-				add_phones: childLists.phones,
-				add_addresses: childLists.addresses,
-				add_links: childLists.links,
-				add_contacts: childLists.contacts,
+				add_emails: addList("emails"),
+				add_phones: addList("phones"),
+				add_addresses: addList("addresses"),
+				add_links: addList("links"),
+				add_contacts: addList("contacts"),
 				update_emails: editList("emails"),
 				update_phones: editList("phones"),
 				update_addresses: editList("addresses"),

@@ -1,5 +1,12 @@
 import { MAIL_PROVIDERS } from "../../shared/mail-providers";
-import type { MailAccountPatch, MailProviderId, MailSecurity, MailThreadListQuery } from "../../shared/types";
+import type {
+	MailAccountPatch,
+	MailProviderId,
+	MailSecurity,
+	MailSpecialUse,
+	MailThreadIdsQuery,
+	MailThreadListQuery,
+} from "../../shared/types";
 import * as accounts from "../services/mail-accounts";
 import { guess as guessAutoconfig, resolveByMx } from "../services/mail-autoconfig";
 import * as folders from "../services/mail-folders";
@@ -32,6 +39,45 @@ import type { ToolDescriptor } from "./types";
  */
 
 const SECURITIES: MailSecurity[] = ["tls", "starttls"];
+
+const SPECIAL_USES: MailSpecialUse[] = ["inbox", "sent", "drafts", "trash", "junk", "archive"];
+
+/** The filters mail.threads.list and mail.threads.list_ids share, so the two cannot drift apart. */
+const THREAD_FILTERS = {
+	account_id: { type: "string" },
+	folder_id: { type: "string" },
+	folder_use: {
+		type: "string",
+		enum: SPECIAL_USES,
+		description: "Every folder of this kind, across accounts: inbox for every inbox.",
+	},
+	client_id: { type: "string" },
+	project_id: { type: "string", description: "Only conversations filed under this project." },
+	search: { type: "string", description: "Words to find. The last one matches as a prefix." },
+	unread_only: { type: "boolean" },
+	flagged_only: { type: "boolean" },
+	with_attachments: { type: "boolean" },
+	from_address: { type: "string", description: "One address. Matches a thread that address wrote to or was written to." },
+	since: { type: "string", description: "Last message on or after this date, YYYY-MM-DD." },
+	until: { type: "string", description: "Last message on or before this date, YYYY-MM-DD." },
+};
+
+function threadFilters(args: Record<string, unknown>): MailThreadIdsQuery {
+	return {
+		...(args.account_id !== undefined ? { accountId: String(args.account_id) } : {}),
+		...(args.folder_id !== undefined ? { folderId: String(args.folder_id) } : {}),
+		...(args.folder_use !== undefined ? { folderSpecialUse: String(args.folder_use) as MailSpecialUse } : {}),
+		...(args.client_id !== undefined ? { clientId: String(args.client_id) } : {}),
+		...(args.project_id !== undefined ? { projectId: String(args.project_id) } : {}),
+		...(args.search !== undefined ? { search: String(args.search) } : {}),
+		...(args.unread_only !== undefined ? { unreadOnly: Boolean(args.unread_only) } : {}),
+		...(args.flagged_only !== undefined ? { flaggedOnly: Boolean(args.flagged_only) } : {}),
+		...(args.with_attachments !== undefined ? { withAttachments: Boolean(args.with_attachments) } : {}),
+		...(args.from_address !== undefined ? { fromAddress: String(args.from_address) } : {}),
+		...(args.since !== undefined ? { since: String(args.since) } : {}),
+		...(args.until !== undefined ? { until: String(args.until) } : {}),
+	};
+}
 
 export const mailTools: ToolDescriptor[] = [
 	{
@@ -385,27 +431,15 @@ export const mailTools: ToolDescriptor[] = [
 		name: "mail.threads.list",
 		title: "List threads",
 		description:
-			"Threads newest first, filtered by account, folder, client, read state, flag, attachments, " +
-			"one address or a date range. With search, a full-text match over subject, body and sender, " +
-			"ranked, with a snippet. Pages with before.",
+			"Threads newest first, filtered by account, folder, kind of folder, client, project, read state, " +
+			"flag, attachments, one address or a date range. With search, a full-text match over subject, body " +
+			"and sender, ranked, with a snippet. Pages with before.",
 		readOnly: true,
 		requiresConfirmation: false,
 		inputSchema: {
 			type: "object",
 			properties: {
-				account_id: { type: "string" },
-				folder_id: { type: "string" },
-				client_id: { type: "string" },
-				search: { type: "string", description: "Words to find. The last one matches as a prefix." },
-				unread_only: { type: "boolean" },
-				flagged_only: { type: "boolean" },
-				with_attachments: { type: "boolean" },
-				from_address: {
-					type: "string",
-					description: "One address. Matches a thread that address wrote to or was written to.",
-				},
-				since: { type: "string", description: "Last message on or after this date, YYYY-MM-DD." },
-				until: { type: "string", description: "Last message on or before this date, YYYY-MM-DD." },
+				...THREAD_FILTERS,
 				limit: { type: "integer", minimum: 1, maximum: 500, description: "Default 50." },
 				before: {
 					type: "string",
@@ -421,16 +455,7 @@ export const mailTools: ToolDescriptor[] = [
 		},
 		handler: async (args) => {
 			const query: MailThreadListQuery = {
-				...(args.account_id !== undefined ? { accountId: String(args.account_id) } : {}),
-				...(args.folder_id !== undefined ? { folderId: String(args.folder_id) } : {}),
-				...(args.client_id !== undefined ? { clientId: String(args.client_id) } : {}),
-				...(args.search !== undefined ? { search: String(args.search) } : {}),
-				...(args.unread_only !== undefined ? { unreadOnly: Boolean(args.unread_only) } : {}),
-				...(args.flagged_only !== undefined ? { flaggedOnly: Boolean(args.flagged_only) } : {}),
-				...(args.with_attachments !== undefined ? { withAttachments: Boolean(args.with_attachments) } : {}),
-				...(args.from_address !== undefined ? { fromAddress: String(args.from_address) } : {}),
-				...(args.since !== undefined ? { since: String(args.since) } : {}),
-				...(args.until !== undefined ? { until: String(args.until) } : {}),
+				...threadFilters(args),
 				...(args.limit !== undefined ? { limit: Number(args.limit) } : {}),
 				...(args.before !== undefined ? { before: String(args.before) } : {}),
 				...(args.offset !== undefined ? { offset: Number(args.offset) } : {}),
@@ -446,35 +471,8 @@ export const mailTools: ToolDescriptor[] = [
 			"search), with no paging and no rows. Use it to gather ids for a bulk action. Stops at 20000.",
 		readOnly: true,
 		requiresConfirmation: false,
-		inputSchema: {
-			type: "object",
-			properties: {
-				account_id: { type: "string" },
-				folder_id: { type: "string" },
-				client_id: { type: "string" },
-				search: { type: "string", description: "Words to find. The last one matches as a prefix." },
-				unread_only: { type: "boolean" },
-				flagged_only: { type: "boolean" },
-				with_attachments: { type: "boolean" },
-				from_address: { type: "string", description: "One address. Matches a thread that address wrote to or was written to." },
-				since: { type: "string", description: "Last message on or after this date, YYYY-MM-DD." },
-				until: { type: "string", description: "Last message on or before this date, YYYY-MM-DD." },
-			},
-			additionalProperties: false,
-		},
-		handler: async (args) =>
-			threads.listThreadIds({
-				...(args.account_id !== undefined ? { accountId: String(args.account_id) } : {}),
-				...(args.folder_id !== undefined ? { folderId: String(args.folder_id) } : {}),
-				...(args.client_id !== undefined ? { clientId: String(args.client_id) } : {}),
-				...(args.search !== undefined ? { search: String(args.search) } : {}),
-				...(args.unread_only !== undefined ? { unreadOnly: Boolean(args.unread_only) } : {}),
-				...(args.flagged_only !== undefined ? { flaggedOnly: Boolean(args.flagged_only) } : {}),
-				...(args.with_attachments !== undefined ? { withAttachments: Boolean(args.with_attachments) } : {}),
-				...(args.from_address !== undefined ? { fromAddress: String(args.from_address) } : {}),
-				...(args.since !== undefined ? { since: String(args.since) } : {}),
-				...(args.until !== undefined ? { until: String(args.until) } : {}),
-			}),
+		inputSchema: { type: "object", properties: THREAD_FILTERS, additionalProperties: false },
+		handler: async (args) => threads.listThreadIds(threadFilters(args)),
 	},
 	{
 		name: "mail.threads.count_drafts",

@@ -337,6 +337,28 @@ export function contentOf(result: unknown): ResultBlock[] {
 	];
 }
 
+/**
+ * The tools as a client is told about them. Every client reads all of this on
+ * every connection, before it has been asked anything, so its size is held by
+ * a test (tool-budget.test.ts).
+ */
+export function toolsAsListed(tools: ToolListing[]) {
+	return tools.map((tool) => ({
+		name: tool.name,
+		title: tool.title,
+		description: tool.description,
+		inputSchema: tool.inputSchema as { type: "object"; properties?: Record<string, unknown> },
+		// The protocol reads a missing destructiveHint as true, and ignores it on a
+		// read-only tool. So a write says nothing, which is the default, and a read
+		// still says false for a client that looks at the one hint and not the other.
+		annotations: {
+			title: tool.title,
+			readOnlyHint: tool.readOnly,
+			...(tool.readOnly ? { destructiveHint: false } : {}),
+		},
+	}));
+}
+
 async function buildMcpServer(current: HttpServerDeps): Promise<Server> {
 	const instructions = (await current.instructions?.().catch(() => "")) || undefined;
 	const mcp = new Server(
@@ -344,19 +366,7 @@ async function buildMcpServer(current: HttpServerDeps): Promise<Server> {
 		{ capabilities: { tools: {} }, ...(instructions ? { instructions } : {}) },
 	);
 
-	mcp.setRequestHandler(ListToolsRequestSchema, async () => ({
-		tools: current.listTools().map((tool) => ({
-			name: tool.name,
-			title: tool.title,
-			description: tool.description,
-			inputSchema: tool.inputSchema as { type: "object"; properties?: Record<string, unknown> },
-			annotations: {
-				title: tool.title,
-				readOnlyHint: tool.readOnly,
-				destructiveHint: !tool.readOnly,
-			},
-		})),
-	}));
+	mcp.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: toolsAsListed(current.listTools()) }));
 
 	mcp.setRequestHandler(CallToolRequestSchema, async (call) => {
 		try {

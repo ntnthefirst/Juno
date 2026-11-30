@@ -14,6 +14,7 @@
  */
 import { rmSync } from "node:fs";
 import { join } from "node:path";
+import { withoutPictures } from "../../shared/agent-content";
 import { instructionsText } from "../../shared/agent-permissions";
 import type { AgentActionSource, McpServerStatus } from "../../shared/types";
 import * as actions from "../services/agent-actions";
@@ -76,11 +77,14 @@ export async function startAgentSurface(next: AgentSurfaceConfig): Promise<void>
 	actions.configureAgentActions((tool, args, seal) => executeApproved(tool, args, seal));
 
 	automations.configureAutomations({
-		callTool: (tool, args, options) =>
-			callTool(tool, args, {
-				source: options.source as AgentActionSource,
-				automationRunId: options.automationRunId,
-			}),
+		// A run's log is words. A picture a step read is not kept in it.
+		callTool: async (tool, args, options) =>
+			withoutPictures(
+				await callTool(tool, args, {
+					source: options.source as AgentActionSource,
+					automationRunId: options.automationRunId,
+				}),
+			),
 		hasTool: (name) => toolByName(name) !== null,
 	});
 

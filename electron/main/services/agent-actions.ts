@@ -28,6 +28,7 @@ import type {
 	AgentActionSource,
 	AgentActionState,
 } from "../../shared/types";
+import { withoutPictures } from "../../shared/agent-content";
 import { getDb, type Db } from "../db";
 import { now } from "../db/columns";
 import { agentActions } from "../db/schema";
@@ -285,7 +286,8 @@ export async function approve(id: string, db: Db = getDb()): Promise<AgentAction
 			.set({
 				state: "executed",
 				executedAt: now(),
-				resultJson: JSON.stringify(result ?? null),
+				// A picture is read when it is asked for and never kept with the request.
+				resultJson: JSON.stringify(withoutPictures(result) ?? null),
 				error: null,
 				updatedAt: now(),
 			})

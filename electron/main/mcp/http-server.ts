@@ -28,6 +28,7 @@ import { randomBytes } from "node:crypto";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
+import { isAgentContent } from "../../shared/agent-content";
 import * as connections from "../services/agent-connections";
 import { OAuthError } from "../services/agent-connections";
 import { renderMessagePage, renderPairingPage } from "./http-pages";
@@ -316,12 +317,24 @@ async function handleMcp(request: IncomingMessage, response: ServerResponse, met
 	await transport.handleRequest(request, response, parsed);
 }
 
-/** MCP wants structured content to be an object, and a list is not one. */
-function wrap(result: unknown): Record<string, unknown> {
-	if (result === null || result === undefined) return { result: null };
-	if (Array.isArray(result)) return { items: result };
-	if (typeof result === "object") return result as Record<string, unknown>;
-	return { result };
+/**
+ * What a result is sent as: its JSON once, as text, with no indentation, and a
+ * picture block for each picture a service marked (shared/agent-content.ts).
+ *
+ * Until 1.4.4 every result went out twice, indented as text and again as
+ * `structuredContent`. The protocol asks for `structuredContent` only from a
+ * tool that declares an `outputSchema`, and none here does, so the second copy
+ * was the same bytes a second time in the reader's context. The text block is
+ * the one part every client reads, so it is the one that stays (decision 86).
+ */
+type ResultBlock = { type: "text"; text: string } | { type: "image"; data: string; mimeType: string };
+
+export function contentOf(result: unknown): ResultBlock[] {
+	if (!isAgentContent(result)) return [{ type: "text", text: JSON.stringify(result ?? null) }];
+	return [
+		{ type: "text", text: JSON.stringify(result.value ?? null) },
+		...result.pictures.map((picture) => ({ type: "image" as const, data: picture.data, mimeType: picture.mimeType })),
+	];
 }
 
 async function buildMcpServer(current: HttpServerDeps): Promise<Server> {
@@ -348,10 +361,7 @@ async function buildMcpServer(current: HttpServerDeps): Promise<Server> {
 	mcp.setRequestHandler(CallToolRequestSchema, async (call) => {
 		try {
 			const result = await current.callTool(call.params.name, call.params.arguments ?? {});
-			return {
-				content: [{ type: "text" as const, text: JSON.stringify(result ?? null, null, "\t") }],
-				structuredContent: wrap(result),
-			};
+			return { content: contentOf(result) };
 		} catch (cause: unknown) {
 			return {
 				isError: true,

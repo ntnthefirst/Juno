@@ -97,12 +97,11 @@ export function toolCount(): number {
 function describe(tool: ToolDescriptor): string {
 	if (tool.readOnly) return tool.description;
 	if (!tool.requiresConfirmation) return tool.description;
-	const base = `${tool.description} Requires approval: this call does not run, it asks. A person approves or rejects it in Juno and the reply says pending.`;
-	// The owner may let a change or a draft run without asking. Sending, signing,
-	// filing and deleting never run that way, so those do not say it.
+	// Sending, signing, filing and deleting always wait. A change or a draft
+	// waits unless the owner set its row to Allow, and then it returns its result.
 	return permissions.isLockedTool(tool.name)
-		? base
-		: `${base} The owner can set this kind of call to run without asking, and then it returns its result instead.`;
+		? `${tool.description} Requires approval: returns pending until a person approves it in Juno.`
+		: `${tool.description} Requires approval unless the owner allowed it: until then it returns pending.`;
 }
 
 export interface CallOptions {

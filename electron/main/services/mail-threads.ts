@@ -24,6 +24,7 @@ import { now } from "../db/columns";
 import { clients, mailAccounts, mailAttachments, mailFolders, mailMessages, mailThreads, projects } from "../db/schema";
 import { counts as outboxCounts, outgoingForThread } from "./mail-outbox";
 import { sanitiseHtml, textDocumentBody } from "./mail-sanitise";
+import { htmlToMarkdown } from "./mail-markdown";
 
 function escapeLike(value: string): string {
 	return value.replace(/[\\%_]/g, (c) => `\\${c}`);
@@ -641,13 +642,16 @@ export async function getBody(id: string, db: Db = getDb()): Promise<MailMessage
 		return {
 			messageId: id,
 			text: row.bodyText,
+			// Read from the sanitised document, so a hidden element or a script is
+			// already out of it and every link carries its real target.
+			markdown: htmlToMarkdown(result.document),
 			hasHtml: true,
 			remoteImages: result.remoteImages,
 			suspicious: result.suspicious,
 			links: result.links,
 		};
 	}
-	return { messageId: id, text: row.bodyText, hasHtml: false, remoteImages: 0, suspicious: false, links: [] };
+	return { messageId: id, text: row.bodyText, markdown: null, hasHtml: false, remoteImages: 0, suspicious: false, links: [] };
 }
 
 async function requireThread(id: string, db: Db): Promise<MailThreadSummary> {

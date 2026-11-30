@@ -54,9 +54,28 @@ import { announceAll, closeForSentDraft } from "./agent-actions";
 import { fillVariables, chipsToTokens, missingMessage, variablesUsed } from "../../shared/mail-variables";
 import { valuesFor } from "./mail-blocks";
 import { clientsFor } from "./mail-recipients";
+import { htmlToMarkdown, markdownToHtml } from "./mail-markdown";
 import { renderTemplate } from "./mail-templates";
 
 export type Actor = "user" | "agent";
+
+/** Written for a person and for an agent, so both adapters can show `message` as it is. */
+export class MailBodyError extends Error {
+	readonly code = "invalid-body";
+	constructor(message: string) {
+		super(message);
+		this.name = "MailBodyError";
+	}
+}
+
+const ONE_BODY =
+	"Pass body_text for plain text or body_markdown for bold, italic, underline, lists and links, not both.";
+
+/** A message body is written one way: as plain text, as the Markdown subset, or as HTML from the window. */
+function assertOneBody(input: { bodyText?: string | null; bodyHtml?: string | null; bodyMarkdown?: string }): void {
+	if (input.bodyMarkdown === undefined) return;
+	if (input.bodyText !== undefined || input.bodyHtml) throw new MailBodyError(ONE_BODY);
+}
 
 /**
  * Fired whenever a message reaches the queue, so the sender can run at once
@@ -339,6 +358,11 @@ function requireRow(id: string, db: Db): Row {
 	return row;
 }
 
+/** The stored body as the Markdown subset, so an agent can read its formatting and write it back. */
+function markdownOf(row: { bodyText: string; bodyHtml: string | null }): string {
+	return htmlToMarkdown(row.bodyHtml || textToHtml(row.bodyText));
+}
+
 export async function get(id: string, db: Db = getDb()): Promise<MailOutboxMessage | null> {
 	const row = db
 		.select({ outbox: mailOutbox, clientName: clients.name })
@@ -347,13 +371,16 @@ export async function get(id: string, db: Db = getDb()): Promise<MailOutboxMessa
 		.where(and(eq(mailOutbox.id, id), isNull(mailOutbox.deletedAt)))
 		.get();
 	if (!row) return null;
-	return toRecord(
-		row.outbox,
-		row.clientName,
-		attachmentsFor(db, [id]).get(id) ?? [],
-		clientsOf(db, [id]).get(id) ?? [],
-		filesFor(db, [id]).get(id) ?? [],
-	);
+	return {
+		...toRecord(
+			row.outbox,
+			row.clientName,
+			attachmentsFor(db, [id]).get(id) ?? [],
+			clientsOf(db, [id]).get(id) ?? [],
+			filesFor(db, [id]).get(id) ?? [],
+		),
+		bodyMarkdown: markdownOf(row.outbox),
+	};
 }
 
 /**
@@ -610,6 +637,14 @@ export async function createDraft(input: MailDraftInput, db: Db = getDb()): Prom
 	if (input.templateId) {
 		throw new Error("A template cannot be saved as a draft. Fill it and send it in one step instead.");
 	}
+	assertOneBody(input);
+	if (input.bodyText === undefined && !input.bodyHtml && input.bodyMarkdown === undefined) {
+		throw new MailBodyError(ONE_BODY);
+	}
+	if (input.bodyMarkdown !== undefined) {
+		const { bodyMarkdown, ...rest } = input;
+		return insertDraft({ ...rest, bodyText: "", bodyHtml: markdownToHtml(bodyMarkdown) }, db);
+	}
 	return insertDraft(input, db);
 }
 
@@ -682,8 +717,21 @@ async function insertDraft(input: MailDraftInput, db: Db): Promise<MailOutboxMes
  * draft: sending it is a separate, confirmed step.
  */
 export async function createReply(input: MailReplyInput, db: Db = getDb()): Promise<MailOutboxMessage> {
-	const text = input.bodyText.trim();
-	if (!text) throw new Error("A reply needs some text. Write what you want to say above the quoted message.");
+	assertOneBody(input);
+	// What the person wrote, as HTML and as the plain twin, before the quote goes under it.
+	const written =
+		input.bodyMarkdown !== undefined
+			? markdownToHtml(input.bodyMarkdown)
+			: textToHtml((input.bodyText ?? "").trim());
+	const text =
+		input.bodyMarkdown !== undefined
+			? htmlToText(chipsToTokens(written))
+			: (input.bodyText ?? "").trim();
+	if (!text) {
+		throw new Error(
+			"A reply needs some text. Pass body_text or body_markdown with what you want to say above the quoted message.",
+		);
+	}
 	const mode = input.mode ?? "reply";
 	const seed = await replySeed(input.messageId, { mode }, db);
 	const to = input.to ?? seed.to;
@@ -703,7 +751,7 @@ export async function createReply(input: MailReplyInput, db: Db = getDb()): Prom
 			...(input.bcc ? { bcc: input.bcc } : {}),
 			subject: seed.subject,
 			bodyText: quote ? `${text}\n\n${seed.quotedText}` : text,
-			bodyHtml: `${textToHtml(text)}${quote ? seed.quotedHtml : ""}`,
+			bodyHtml: `${written}${quote ? seed.quotedHtml : ""}`,
 			replyToMessageId: seed.replyToMessageId,
 			clientId: seed.clientId,
 			documentIds: input.documentIds ?? [],
@@ -766,7 +814,12 @@ export async function updateDraft(id: string, patch: MailDraftPatch, db: Db = ge
 	if (patch.cc !== undefined) values.ccJson = JSON.stringify(cleanAddresses(patch.cc, "Cc"));
 	if (patch.bcc !== undefined) values.bccJson = JSON.stringify(cleanAddresses(patch.bcc, "Bcc"));
 	if (patch.subject !== undefined) values.subject = patch.subject.trim();
-	if (patch.bodyText !== undefined || patch.bodyHtml !== undefined) {
+	assertOneBody(patch);
+	if (patch.bodyMarkdown !== undefined) {
+		const body = await bodies({ bodyText: "", bodyHtml: markdownToHtml(patch.bodyMarkdown) });
+		values.bodyText = body.bodyText;
+		values.bodyHtml = body.bodyHtml;
+	} else if (patch.bodyText !== undefined || patch.bodyHtml !== undefined) {
 		const body = await bodies({
 			bodyText: patch.bodyText ?? (patch.bodyHtml ? "" : row.bodyText),
 			bodyHtml: patch.bodyHtml === undefined ? (patch.bodyText !== undefined ? null : row.bodyHtml) : patch.bodyHtml,

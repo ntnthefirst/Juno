@@ -116,7 +116,10 @@ function splitQuote(line: string): TextLine {
 	return { depth, text: rest };
 }
 
-const QUOTE_STYLE = `margin:8px 0 8px 0;padding-left:12px;border-left:2px solid ${LINE};color:${INK_MUTED};`;
+/** Inline, because the message leaves the app and a stylesheet does not. */
+export const PARAGRAPH_STYLE = "margin:0 0 12px 0;";
+
+export const QUOTE_STYLE = `margin:8px 0 8px 0;padding-left:12px;border-left:2px solid ${LINE};color:${INK_MUTED};`;
 
 /**
  * Lines as HTML. Runs of plain lines are paragraphs, split on blank lines, and
@@ -143,7 +146,7 @@ function renderLines(lines: TextLine[]): string {
 					.split("\n")
 					.map((line) => escapeHtml(line))
 					.join("<br>");
-				out.push(`<p style="margin:0 0 12px 0;">${body}</p>`);
+				out.push(`<p style="${PARAGRAPH_STYLE}">${body}</p>`);
 			}
 		}
 		index = end;
@@ -222,5 +225,5 @@ export function quoteHtmlForReply(original: { fromLine: string; sentAt: string; 
 		.replace(/\r\n/g, "\n")
 		.split("\n")
 		.map((line) => splitQuote(`> ${line}`));
-	return `<p style="margin:0 0 12px 0;">${escapeHtml(header)}</p>${renderLines(quoted)}`;
+	return `<p style="${PARAGRAPH_STYLE}">${escapeHtml(header)}</p>${renderLines(quoted)}`;
 }

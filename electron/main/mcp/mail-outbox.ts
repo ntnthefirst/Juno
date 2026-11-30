@@ -42,6 +42,19 @@ const ADDRESS_LIST = {
 	},
 };
 
+/**
+ * What body_markdown understands. One place, so the three tools that take it say
+ * the same thing. The conversion is in services/mail-markdown.ts.
+ */
+const MARKDOWN_SUBSET =
+	"Markdown, this subset only: paragraphs split by a blank line, a single line break inside a " +
+	"paragraph, **bold**, *italic*, <u>underline</u> (the only HTML accepted), lists with `- ` or " +
+	"`1. ` at the start of a line (indent a line by two spaces for one nested level), links as " +
+	"[text](url) where url is https: or mailto: (any other address is written as plain text), and " +
+	"quote lines starting with `> `. Everything else is literal text, escaped: no raw HTML, no " +
+	"images, no headings. Write `\\*` for a star that must stay a star. {{client_name}}, " +
+	"{{first_name}}, {{project}}, {{date}} and {{my_name}} are filled in when the message is sent.";
+
 function templateInput(args: Record<string, unknown>): MailTemplateSendInput {
 	return {
 		accountId: String(args.account_id),
@@ -339,7 +352,10 @@ export const mailOutboxTools: ToolDescriptor[] = [
 	{
 		name: "mail.outbox.get",
 		title: "Read an outbox message",
-		description: "One composed message in full, including its state and any error.",
+		description:
+			"One composed message in full, including its state and any error. bodyMarkdown is the body in the " +
+			"same Markdown subset body_markdown writes, so read it, change it and send it back with " +
+			"mail.outbox.update. A reply's quoted original is in it as `> ` lines.",
 		readOnly: true,
 		requiresConfirmation: false,
 		inputSchema: {
@@ -354,8 +370,9 @@ export const mailOutboxTools: ToolDescriptor[] = [
 		name: "mail.draft",
 		title: "Write a draft",
 		description:
-			"Writes a plain draft and opens it in the editor for a person. Nothing is sent. The text is " +
-			"turned into HTML in the house style. Use it for a new mail. To answer a received message " +
+			"Writes a draft and opens it in the editor for a person. Nothing is sent. Give the body as " +
+			"exactly one of body_text (plain text, no formatting) or body_markdown (bold, italic, " +
+			"underline, lists, links, quotes); either is turned into HTML in the house style. Use it for a new mail. To answer a received message " +
 			"use mail.reply, which works out the recipients, subject and quote itself; " +
 			"reply_to_message_id here only threads a draft whose addresses you chose. To send the " +
 			"draft ask with mail.send. A template is never a draft: use mail.send_from_template. " +
@@ -370,13 +387,17 @@ export const mailOutboxTools: ToolDescriptor[] = [
 				cc: ADDRESS_LIST,
 				bcc: ADDRESS_LIST,
 				subject: { type: "string" },
-				body_text: { type: "string" },
+				body_text: { type: "string", description: "Plain text. Exactly one of body_text or body_markdown." },
+				body_markdown: {
+					type: "string",
+					description: "The body as " + MARKDOWN_SUBSET + " Exactly one of body_text or body_markdown.",
+				},
 				reply_to_message_id: { type: ["string", "null"], description: "A mail.messages id." },
 				client_id: { type: ["string", "null"] },
 				project_id: { type: ["string", "null"] },
 				document_ids: { type: "array", items: { type: "string" } },
 			},
-			required: ["account_id", "to", "subject", "body_text"],
+			required: ["account_id", "to", "subject"],
 			additionalProperties: false,
 		},
 		handler: async (args) => {
@@ -386,7 +407,8 @@ export const mailOutboxTools: ToolDescriptor[] = [
 				cc: addresses(args.cc),
 				bcc: addresses(args.bcc),
 				subject: String(args.subject),
-				bodyText: String(args.body_text),
+				...(args.body_text !== undefined ? { bodyText: String(args.body_text) } : {}),
+				...(args.body_markdown !== undefined ? { bodyMarkdown: String(args.body_markdown) } : {}),
 				replyToMessageId: (args.reply_to_message_id as string | null) ?? null,
 				clientId: (args.client_id as string | null) ?? null,
 				projectId: (args.project_id as string | null) ?? null,
@@ -404,7 +426,8 @@ export const mailOutboxTools: ToolDescriptor[] = [
 			"alone. Juno works out the recipients (the sender, or Reply-To), the Re: subject, the " +
 			"threading headers and the client, and puts the original quoted under your text. Read " +
 			"the thread first with mail.threads.get and mail.messages.body, then pass the id of the " +
-			"message you are answering. body_text is plain text, never HTML, and only your part: do " +
+			"message you are answering. Give your text as exactly one of body_text (plain text) or " +
+			"body_markdown (bold, italic, underline, lists, links), never HTML, and only your part: do " +
 			"not repeat the quote. mode reply_all keeps everyone on the original, and forward needs " +
 			"a to. It writes a draft and opens it in the editor for a person. Nothing is sent: to send " +
 			"it ask with mail.send.",
@@ -414,7 +437,15 @@ export const mailOutboxTools: ToolDescriptor[] = [
 			type: "object",
 			properties: {
 				message_id: { type: "string", description: "A mail.messages id, the message being answered." },
-				body_text: { type: "string", description: "The new text, plain, without the quoted original." },
+				body_text: {
+					type: "string",
+					description: "The new text, plain, without the quoted original. Exactly one of body_text or body_markdown.",
+				},
+				body_markdown: {
+					type: "string",
+					description:
+						"The new text as " + MARKDOWN_SUBSET + " Without the quoted original. Exactly one of body_text or body_markdown.",
+				},
 				mode: { type: "string", enum: ["reply", "reply_all", "forward"], description: "Default reply." },
 				to: { ...ADDRESS_LIST, description: "Only to replace the worked-out recipients. Required for a forward." },
 				cc: { ...ADDRESS_LIST, description: "Only to replace the worked-out Cc." },
@@ -422,13 +453,14 @@ export const mailOutboxTools: ToolDescriptor[] = [
 				include_quote: { type: "boolean", description: "Default true." },
 				document_ids: { type: "array", items: { type: "string" } },
 			},
-			required: ["message_id", "body_text"],
+			required: ["message_id"],
 			additionalProperties: false,
 		},
 		handler: async (args) =>
 			outbox.createReply({
 				messageId: String(args.message_id),
-				bodyText: String(args.body_text),
+				...(args.body_text !== undefined ? { bodyText: String(args.body_text) } : {}),
+				...(args.body_markdown !== undefined ? { bodyMarkdown: String(args.body_markdown) } : {}),
 				...(args.mode === "reply" || args.mode === "reply_all" || args.mode === "forward"
 					? { mode: args.mode }
 					: {}),
@@ -508,8 +540,10 @@ export const mailOutboxTools: ToolDescriptor[] = [
 		title: "Edit a draft",
 		description:
 			"Changes a draft that has not been sent: its recipients, subject or body. Only the fields you pass " +
-			"change, and a list you pass replaces the whole list. body_text is plain text and is turned into HTML " +
-			"in the house style. A draft, a message waiting for approval and one that failed can be changed; " +
+			"change, and a list you pass replaces the whole list. The body is one of body_text (plain text) or " +
+			"body_markdown (bold, italic, underline, lists, links; read the current one from bodyMarkdown on " +
+			"mail.outbox.get), never both, and it replaces the whole body. It is turned into HTML in the house " +
+			"style. A draft, a message waiting for approval and one that failed can be changed; " +
 			"one waiting for approval becomes a draft again, so ask with mail.send once more. A message that is " +
 			"queued, sending or sent is refused. " +
 			"Nothing is sent; to send it ask with mail.send. Find the id with mail.outbox.list.",
@@ -523,7 +557,11 @@ export const mailOutboxTools: ToolDescriptor[] = [
 				cc: ADDRESS_LIST,
 				bcc: ADDRESS_LIST,
 				subject: { type: "string" },
-				body_text: { type: "string" },
+				body_text: { type: "string", description: "Plain text. Not together with body_markdown." },
+				body_markdown: {
+					type: "string",
+					description: "The whole new body as " + MARKDOWN_SUBSET + " Not together with body_text.",
+				},
 				client_id: { type: ["string", "null"] },
 				project_id: { type: ["string", "null"] },
 				document_ids: { type: "array", items: { type: "string" }, description: "Replaces the attached documents." },
@@ -538,6 +576,7 @@ export const mailOutboxTools: ToolDescriptor[] = [
 				...(args.bcc !== undefined ? { bcc: addresses(args.bcc) } : {}),
 				...(args.subject !== undefined ? { subject: String(args.subject) } : {}),
 				...(args.body_text !== undefined ? { bodyText: String(args.body_text) } : {}),
+				...(args.body_markdown !== undefined ? { bodyMarkdown: String(args.body_markdown) } : {}),
 				...(args.client_id !== undefined ? { clientId: args.client_id as string | null } : {}),
 				...(args.project_id !== undefined ? { projectId: args.project_id as string | null } : {}),
 				...(Array.isArray(args.document_ids) ? { documentIds: args.document_ids.map(String) } : {}),

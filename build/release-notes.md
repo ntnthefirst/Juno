@@ -2,6 +2,14 @@
 
 Newest first. The rules for writing an entry are in `.claude/rules/release-notes.md`.
 
+## 1.4.1
+Released: 2026-11-30
+
+PDF previews show their real text again.
+
+### Fixes
+- A PDF with its own fonts, such as one saved from Pages or Word, used to preview as rows of symbols.
+
 ## 1.4.0
 Released: 2026-11-20
 

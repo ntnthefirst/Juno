@@ -6,24 +6,30 @@
  *
  * The worker is a bundled asset on the app's own origin, so the content policy
  * needs nothing beyond `'self'`.
+ *
+ * The legacy build, as in the main process (services/file-jobs.ts). The modern
+ * build calls JavaScript the bundled Chromium does not have yet
+ * (`Math.sumPrecise` when it converts an embedded font), and when that throws
+ * pdf.js treats every embedded font as missing and draws the raw glyph codes in
+ * a fallback font: a contract from Pages or LibreOffice came out as
+ * `! " # $ %`. The legacy build carries the polyfills.
  */
-import type { PDFPageProxy } from "pdfjs-dist";
+import type { PDFPageProxy } from "pdfjs-dist/legacy/build/pdf.mjs";
 
-export type { PDFDocumentProxy, PDFPageProxy } from "pdfjs-dist";
+export type { PDFDocumentProxy, PDFPageProxy } from "pdfjs-dist/legacy/build/pdf.mjs";
 
 /**
  * pdf.js transfers the buffer it is given, so it gets a copy.
  *
  * Errors only. At its default level pdf.js warns about every font it has to
- * substitute and every newer JavaScript feature the bundled Chromium lacks, and
- * falls back correctly each time. Those warnings reach the console of a file
- * that renders perfectly, and the smoke run treats any console output from the
- * renderer as a failure.
+ * substitute, and those warnings reach the console of a file that renders
+ * perfectly, and the smoke run treats any console output from the renderer as
+ * a failure.
  */
 export async function openPdf(data: Uint8Array) {
 	const [pdfjs, worker] = await Promise.all([
-		import("pdfjs-dist"),
-		import("pdfjs-dist/build/pdf.worker.min.mjs?url"),
+		import("pdfjs-dist/legacy/build/pdf.mjs"),
+		import("pdfjs-dist/legacy/build/pdf.worker.min.mjs?url"),
 	]);
 	pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
 	return pdfjs.getDocument({ data: data.slice(), verbosity: pdfjs.VerbosityLevel.ERRORS }).promise;
@@ -42,7 +48,7 @@ export function renderTextLayer(
 ): { done: Promise<void>; cancel: () => void } {
 	let cancelled = false;
 	let layer: { cancel: () => void } | null = null;
-	const done = import("pdfjs-dist").then(async (pdfjs) => {
+	const done = import("pdfjs-dist/legacy/build/pdf.mjs").then(async (pdfjs) => {
 		if (cancelled) return;
 		container.replaceChildren();
 		container.style.setProperty("--total-scale-factor", String(scale));

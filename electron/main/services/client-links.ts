@@ -87,7 +87,8 @@ export async function create(input: ClientLinkInput, db: Db = getDb()): Promise<
 	return insertLink(input, db);
 }
 
-export async function update(id: string, patch: ClientLinkPatch, db: Db = getDb()): Promise<ClientLink> {
+/** The synchronous body of `update`, so a caller can compose it into one transaction. */
+export function updateLink(id: string, patch: ClientLinkPatch, db: Db): ClientLink {
 	liveLink(id, db);
 	const values: Partial<typeof clientLinks.$inferInsert> = { updatedAt: now() };
 	if (patch.url !== undefined) values.url = normaliseUrl(patch.url);
@@ -96,7 +97,12 @@ export async function update(id: string, patch: ClientLinkPatch, db: Db = getDb(
 	return db.update(clientLinks).set(values).where(eq(clientLinks.id, id)).returning().get();
 }
 
-export async function remove(id: string, db: Db = getDb()): Promise<ClientLink> {
+export async function update(id: string, patch: ClientLinkPatch, db: Db = getDb()): Promise<ClientLink> {
+	return updateLink(id, patch, db);
+}
+
+/** The synchronous body of `remove`, so a caller can compose it into one transaction. */
+export function removeLink(id: string, db: Db): ClientLink {
 	const stamp = now();
 	const row = db
 		.update(clientLinks)
@@ -106,6 +112,10 @@ export async function remove(id: string, db: Db = getDb()): Promise<ClientLink> 
 		.get();
 	if (!row) throw new Error(`No link with id "${id}" to remove. It may already be deleted.`);
 	return row;
+}
+
+export async function remove(id: string, db: Db = getDb()): Promise<ClientLink> {
+	return removeLink(id, db);
 }
 
 export async function restore(id: string, db: Db = getDb()): Promise<ClientLink> {

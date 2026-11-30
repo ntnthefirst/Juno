@@ -84,11 +84,8 @@ export async function create(input: ClientEmailInput, db: Db = getDb()): Promise
 	return insertEmail(input, db);
 }
 
-export async function update(
-	id: string,
-	patch: ClientEmailPatch,
-	db: Db = getDb(),
-): Promise<ClientEmail> {
+/** The synchronous body of `update`, so a caller can compose it into one transaction. */
+export function updateEmail(id: string, patch: ClientEmailPatch, db: Db): ClientEmail {
 	return db.transaction((tx) => {
 		liveEmail(id, tx);
 
@@ -101,7 +98,12 @@ export async function update(
 	});
 }
 
-export async function remove(id: string, db: Db = getDb()): Promise<ClientEmail> {
+export async function update(id: string, patch: ClientEmailPatch, db: Db = getDb()): Promise<ClientEmail> {
+	return updateEmail(id, patch, db);
+}
+
+/** The synchronous body of `remove`, so a caller can compose it into one transaction. */
+export function removeEmail(id: string, db: Db): ClientEmail {
 	const stamp = now();
 	const row = db
 		.update(clientEmails)
@@ -111,6 +113,10 @@ export async function remove(id: string, db: Db = getDb()): Promise<ClientEmail>
 		.get();
 	if (!row) throw new Error(`No email with id "${id}" to remove. It may already be deleted.`);
 	return row;
+}
+
+export async function remove(id: string, db: Db = getDb()): Promise<ClientEmail> {
+	return removeEmail(id, db);
 }
 
 export async function restore(id: string, db: Db = getDb()): Promise<ClientEmail> {

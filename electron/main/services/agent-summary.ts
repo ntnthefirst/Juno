@@ -157,6 +157,10 @@ function special(toolName: string, args: Record<string, unknown>, db: Db): strin
 		// A request an older version parked. The tool is gone; the sentence still reads.
 		case "mail.send_from_template":
 			return named ? `Send a mail from the template "${named}"` : "Send a mail from a template";
+		case "clients.update_details":
+			return named ? `Change the details of "${named}"` : "Change a client's details";
+		case "clients.remove_details":
+			return named ? `Remove details from "${named}"` : "Remove details from a client";
 		case "mail.sync":
 			return "Fetch new mail";
 		case "documents.import":

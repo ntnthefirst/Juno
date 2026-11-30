@@ -258,6 +258,59 @@ export type ContactInput = Partial<Omit<Contact, keyof Standard>> & {
 
 export type ContactPatch = Partial<Omit<Contact, keyof Standard | "clientId">>;
 
+/* ------------------------------------------------------------ whole client */
+
+export type ClientDetailKind = "emails" | "phones" | "addresses" | "links" | "contacts";
+
+/** A client with everything that hangs off it, in one read. */
+export interface ClientProfile {
+	client: Client;
+	emails: ClientEmail[];
+	phones: ClientPhone[];
+	addresses: ClientAddress[];
+	links: ClientLink[];
+	contacts: Contact[];
+	projects: {
+		total: number;
+		open: number;
+		/** Open ones first, and at most twenty. */
+		items: { id: string; name: string; status: string | null; dueOn: IsoDate | null; open: boolean }[];
+	};
+	counts: { documents: number; threads: number };
+}
+
+/**
+ * Adds and edits across a client's details, saved together or not at all.
+ * An edit names its row with `id` and carries only the fields that change.
+ */
+export interface ClientDetailChanges {
+	clientId: string;
+	add?: {
+		emails?: Omit<ClientEmailInput, "clientId">[];
+		phones?: Omit<ClientPhoneInput, "clientId">[];
+		addresses?: Omit<ClientAddressInput, "clientId">[];
+		links?: Omit<ClientLinkInput, "clientId">[];
+		contacts?: Omit<ContactInput, "clientId">[];
+	};
+	update?: {
+		emails?: (ClientEmailPatch & { id: string })[];
+		phones?: (ClientPhonePatch & { id: string })[];
+		addresses?: (ClientAddressPatch & { id: string })[];
+		links?: (ClientLinkPatch & { id: string })[];
+		contacts?: (ContactPatch & { id: string })[];
+	};
+}
+
+/** Rows to take off a client, by id, across its details. */
+export interface ClientDetailRemovals {
+	clientId: string;
+	emailIds?: string[];
+	phoneIds?: string[];
+	addressIds?: string[];
+	linkIds?: string[];
+	contactIds?: string[];
+}
+
 /* ----------------------------------------------------------------- projects */
 
 /** app keeps the files under userData, custom keeps them in `storagePath`. */
@@ -515,6 +568,30 @@ export interface ProjectStorageInfo {
 	/** Managed files only. A linked file is not Juno's to count. */
 	fileCount: number;
 	byteSize: number;
+}
+
+/** A project with what belongs to it, in one read. */
+export interface ProjectProfile {
+	project: Project;
+	clientName: string | null;
+	/** The status as it reads, or null for none. */
+	status: string | null;
+	links: ProjectLink[];
+	storage: ProjectStorageInfo;
+	files: {
+		total: number;
+		/** At most twenty-five, in the project's own order. */
+		items: {
+			id: string;
+			fileName: string;
+			kind: ProjectAssetKind;
+			mimeType: string | null;
+			byteSize: number | null;
+			caption: string | null;
+			exists: boolean;
+		}[];
+	};
+	counts: { documents: number; threads: number; commands: number };
 }
 
 /** How the projects screen is drawn. Kept in settings.json, not the database. */

@@ -619,6 +619,93 @@ describe("actions on a selection", () => {
 	});
 });
 
+describe("a client's details in one call", () => {
+	type Parked = { status: string; actionId: string; summary: string };
+
+	async function hyge() {
+		const intake = await import("../services/client-intake");
+		const profile = await import("../services/client-profile");
+		const client = await intake.createWithContact({
+			name: "Hyge bv",
+			emails: [{ email: "info@hyge.be" }, { email: "facturatie@hyge.be", label: "Facturatie" }],
+			contacts: [{ name: "Jan Peeters" }],
+		});
+		return { client, read: async () => (await profile.full(client.id))! };
+	}
+
+	it("reads the whole client without asking", async () => {
+		const { client } = await hyge();
+		const read = (await callTool("clients.get_full", { client_id: client.id })) as { emails: unknown[]; contacts: unknown[] };
+		expect(read.emails).toHaveLength(2);
+		expect(read.contacts).toHaveLength(1);
+		expect(permissions.rowOf("clients.get_full")).toBe("read");
+		expect(permissions.rowOf("projects.get_full")).toBe("read");
+	});
+
+	it("parks adds and edits as one request in plain words, and runs them at once when changes are allowed", async () => {
+		const { client, read } = await hyge();
+		expect(permissions.rowOf("clients.update_details")).toBe("change");
+		const args = {
+			client_id: client.id,
+			add_phones: [{ phone: "+32 470 12 34 56", label: "Gsm" }],
+			update_emails: [{ id: (await read()).emails[1]!.id, is_primary: true }],
+		};
+		const parked = (await callTool("clients.update_details", args)) as Parked;
+		expect(parked.status).toBe("pending");
+		expect(parked.summary).toBe("Change 2 details of Hyge bv");
+		const [pending] = await actions.list({ states: ["pending"] });
+		expect(pending!.preview).toContain("- Phone +32 470 12 34 56 (Gsm), primary");
+		expect(pending!.preview).toContain("- Email facturatie@hyge.be (Facturatie): made primary");
+		expect((await read()).phones).toHaveLength(0);
+
+		await actions.approve(parked.actionId);
+		expect((await read()).phones).toHaveLength(1);
+		expect((await read()).emails[0]).toMatchObject({ email: "facturatie@hyge.be", isPrimary: true });
+
+		await permissions.setPermissions({ change: "allow" });
+		const direct = (await callTool("clients.update_details", {
+			client_id: client.id,
+			add_links: [{ url: "hyge.be" }],
+		})) as { links: unknown[] };
+		expect(direct.links).toHaveLength(1);
+	});
+
+	it("parks a removal whatever the levels say, names every row, and removes nothing until approved", async () => {
+		const { client, read } = await hyge();
+		forceSettings({ read: "allow", change: "allow", drafts: "allow", send: "allow", delete: "allow" });
+		expect(permissions.rowOf("clients.remove_details")).toBe("delete");
+		expect(permissions.isLockedTool("clients.remove_details")).toBe(true);
+		const before = await read();
+
+		const parked = (await callTool("clients.remove_details", {
+			client_id: client.id,
+			email_ids: [before.emails[1]!.id],
+			contact_ids: [before.contacts[0]!.id],
+		})) as Parked;
+		expect(parked.status).toBe("pending");
+		expect(parked.summary).toBe("Remove 2 details of Hyge bv");
+		const [pending] = await actions.list({ states: ["pending"] });
+		expect(pending!.preview).toContain("- Email facturatie@hyge.be (Facturatie)");
+		expect(pending!.preview).toContain("- Contact Jan Peeters");
+		expect(await read()).toEqual(before);
+
+		await actions.approve(parked.actionId);
+		expect((await read()).emails).toHaveLength(1);
+		expect((await read()).contacts).toHaveLength(0);
+	});
+
+	it("has no way to remove through the tool that adds, and refuses a dead request at once", async () => {
+		const { client } = await hyge();
+		const schema = toolByName("clients.update_details")!.inputSchema as { properties: Record<string, unknown> };
+		expect(Object.keys(schema.properties).filter((key) => /remove|delete|_ids$/.test(key))).toEqual([]);
+		await expect(callTool("clients.remove_details", { client_id: client.id, phone_ids: ["missing"] })).rejects.toThrow(
+			/No phone with id "missing"/,
+		);
+		await expect(callTool("clients.update_details", { client_id: client.id })).rejects.toThrow(/Nothing to change/);
+		expect(await actions.list({})).toHaveLength(0);
+	});
+});
+
 describe("calendar subscriptions", () => {
 	/** Decision 74: making Juno fetch an address is the owner's call, every time an agent asks. */
 	const FETCHING = [

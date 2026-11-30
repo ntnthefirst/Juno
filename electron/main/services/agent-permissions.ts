@@ -210,6 +210,7 @@ export const TOOL_ROWS: Record<AgentPermissionKind, string[]> = {
 		"documents.import",
 		"documents.import_from_mail",
 		"documents.import_from_thread",
+		"documents.import_message",
 		"documents.link",
 		"documents.move",
 		"documents.move_many",

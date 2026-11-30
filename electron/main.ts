@@ -29,7 +29,8 @@ import { configureClaudeDesktop } from "./main/services/claude-desktop";
 import { serverStatus, startAgentSurface, startAutomationScheduler, stopAgentSurface } from "./main/mcp";
 import { registerAppScheme, registerAppSchemePrivileges } from "./main/scheme";
 import { configureBackups, createBeforeMigrations, setCloseHook } from "./main/services/backup";
-import { configureDocuments, printPdf } from "./main/services/document-pdf";
+import { configureDocuments, printForeignPage, printPdf } from "./main/services/document-pdf";
+import { configureMailDocuments } from "./main/services/mail-document";
 import { configureConversion } from "./main/services/document-convert";
 import { configureAgentPictures } from "./main/services/agent-pictures";
 import { rasterise } from "./main/services/picture-raster";
@@ -157,6 +158,8 @@ if (!app.requestSingleInstanceLock()) {
 			powerpointAvailable: powerpointInstalled,
 			convertWithPowerPoint,
 		});
+		// A mail is kept as a document by printing it in a window that fetches nothing (decision 88).
+		configureMailDocuments({ printPage: printForeignPage });
 		// An agent looks at a picture or a page through a window nobody sees (decision 87).
 		configureAgentPictures({ rasterise });
 		// A Word file or a deck is previewed as the PDF its own program makes,

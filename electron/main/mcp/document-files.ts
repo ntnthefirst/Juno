@@ -4,6 +4,7 @@ import * as compare from "../services/document-compare";
 import * as convert from "../services/document-convert";
 import * as imports from "../services/document-import";
 import * as fromMail from "../services/document-mail";
+import * as mailDocument from "../services/mail-document";
 import * as organise from "../services/document-organise";
 import * as preview from "../services/file-preview";
 import type { ToolDescriptor } from "./types";
@@ -309,6 +310,37 @@ export const documentFileTools: ToolDescriptor[] = [
 				attachmentId: String(args.attachment_id),
 				versionOf: optionalId(args.version_of) ?? null,
 				...(args.title !== undefined ? { title: String(args.title) } : {}),
+				...placeArgs(args),
+			}),
+	},
+	{
+		name: "documents.import_message",
+		title: "Keep a whole mail as a document",
+		description:
+			"Keeps one received message as a PDF document: its From, To, Cc, Date and Subject, then its body " +
+			"as it reads, with the pictures that came inside it. Pictures it only links to are not loaded, and " +
+			"the result says how many. Without a place it goes where the conversation is filed: its project, " +
+			"or else its client, or else Files. The title is the subject and the date unless you give one. With " +
+			"include_attachments its attachments are kept as documents of their own in the same place, each " +
+			"checked as documents.import_from_thread checks them.",
+		readOnly: false,
+		requiresConfirmation: true,
+		inputSchema: {
+			type: "object",
+			properties: {
+				message_id: { type: "string", description: "The message's id, from mail.threads.get." },
+				title: { type: "string", description: "Defaults to the subject and the day it was sent." },
+				include_attachments: { type: "boolean", description: "Default false." },
+				...PLACE_PROPERTIES,
+			},
+			required: ["message_id"],
+			additionalProperties: false,
+		},
+		handler: async (args) =>
+			mailDocument.keepMessage({
+				messageId: String(args.message_id),
+				...(args.title !== undefined ? { title: String(args.title) } : {}),
+				...(args.include_attachments !== undefined ? { includeAttachments: args.include_attachments === true } : {}),
 				...placeArgs(args),
 			}),
 	},

@@ -5,7 +5,7 @@
  * kept apart from documents.ts, which stays testable in plain Node. Signing
  * lives in pdf-sign.ts for the same reason.
  */
-import { BrowserWindow } from "electron";
+import { BrowserWindow, session } from "electron";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -74,12 +74,42 @@ export async function printPdf(options: Omit<RenderOptions, "fileName">): Promis
 		isSpecimen: options.isSpecimen,
 		language: options.language,
 	}).replace("<style>", `<style>${embeddedFontCss()}`);
+	return printHtmlPage(html);
+}
 
+let offlineReady = false;
+
+/** A session that reaches nothing but the page it was handed: for printing what somebody else wrote. */
+function offlineSession() {
+	const own = session.fromPartition("juno-print-offline");
+	if (!offlineReady) {
+		offlineReady = true;
+		own.webRequest.onBeforeRequest((details, callback) => {
+			callback({ cancel: !/^(data|file|about):/i.test(details.url) });
+		});
+		own.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
+	}
+	return own;
+}
+
+/**
+ * Prints a whole page that is not a document of the owner's own: a received
+ * mail (services/mail-document.ts). The page is already sanitised and carries
+ * its own policy; the window adds that it runs no script and its session
+ * cancels every request to the network, so a picture or a stylesheet the
+ * sanitiser somehow let through is still never fetched (security.md section 4).
+ */
+export async function printForeignPage(html: string): Promise<Buffer> {
+	return printHtmlPage(html.replace("<style>", `<style>${embeddedFontCss()}`), { offline: true });
+}
+
+async function printHtmlPage(html: string, options: { offline?: boolean } = {}): Promise<Buffer> {
 	const window = new BrowserWindow({
 		show: false,
 		width: 900,
 		height: 1200,
 		webPreferences: {
+			...(options.offline ? { session: offlineSession() } : {}),
 			offscreen: true,
 			// Nothing in a document may run. The body is rendered from the operator's
 			// own template, but it quotes client data, and a contract has no reason

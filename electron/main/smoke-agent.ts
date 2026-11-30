@@ -8,15 +8,22 @@
  * services/picture-raster.ts, which no unit test can start, so this is the one
  * proof that it loads pdf.js from the installed package and draws a page that
  * is not blank.
+ *
+ * When the run has mail in it (the demo run), the newest message is also kept
+ * as a document through the real printer (decision 88), and the PDF is read
+ * back for its headers.
  */
 import { nativeImage } from "electron";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { PDFDocument, StandardFonts } from "pdf-lib";
 import { serverStatus } from "./mcp";
+import * as actions from "./services/agent-actions";
 import * as connections from "./services/agent-connections";
 import { importFile } from "./services/document-import";
 import * as documents from "./services/documents";
+import * as threads from "./services/mail-threads";
+import { readText } from "./services/pdf-text";
 
 type Block = { type: string; text?: string; data?: string; mimeType?: string };
 type Reply = { result?: { content?: Block[]; structuredContent?: unknown; isError?: boolean }; error?: { message?: string } };
@@ -96,6 +103,46 @@ function inked(bytes: Buffer): { width: number; height: number; share: number } 
 	return { width, height, share: seen === 0 ? 0 : dark / seen };
 }
 
+/**
+ * Keeps the newest fetched message as a document, the way an agent asks for
+ * it: the call parks, a person approves, and the printer makes the PDF.
+ */
+async function keepNewestMail(url: string, token: string, kept: string[]): Promise<string> {
+	for (const summary of await threads.listThreads({ limit: 20 })) {
+		const thread = await threads.getThread(summary.id);
+		const message = thread?.messages.find((entry) => entry.bodyFetched && !entry.bodyError);
+		if (!message) continue;
+
+		const [block] = await call(url, token, "documents.import_message", { message_id: message.id, client_id: null, project_id: null });
+		let result = JSON.parse(block?.text ?? "null") as {
+			status?: string;
+			actionId?: string;
+			document?: { id: string; title: string; pdfPath: string | null };
+		};
+		if (result.status === "pending" && result.actionId) {
+			const approved = await actions.approve(result.actionId);
+			result = approved.result as typeof result;
+		}
+		const document = result.document;
+		if (!document?.pdfPath) throw new Error(`Smoke: keeping a mail answered ${JSON.stringify(result).slice(0, 200)}`);
+		kept.push(document.id);
+		const bytes = readFileSync(document.pdfPath);
+		const text = (await readText(new Uint8Array(bytes))) ?? "";
+		// The header is what the printer adds, so finding it says the page was laid out before it was printed.
+		for (const label of ["From", "Date", "Subject"]) {
+			if (!text.includes(label)) throw new Error(`Smoke: a kept mail's PDF has no ${label} line: ${text.slice(0, 200)}`);
+		}
+		const subject = message.subject.trim().split(/\s+/)[0] ?? "";
+		if (subject && !text.includes(subject)) throw new Error(`Smoke: a kept mail's PDF does not name its subject: ${text.slice(0, 200)}`);
+		if (process.env.JUNO_SMOKE_SHOT) {
+			mkdirSync(process.env.JUNO_SMOKE_SHOT, { recursive: true });
+			writeFileSync(join(process.env.JUNO_SMOKE_SHOT, "agent-kept-mail.pdf"), bytes);
+		}
+		return `pdf/${bytes.length}`;
+	}
+	return "none in this run";
+}
+
 export async function checkAgentReads(): Promise<void> {
 	const status = await serverStatus();
 	if (!status.running) throw new Error(`Smoke: the agent server is not running: ${status.error ?? "no reason given"}`);
@@ -162,7 +209,10 @@ export async function checkAgentReads(): Promise<void> {
 			throw new Error(`Smoke: the SVG was drawn ${drawnLogo.width} wide with ${Math.round(drawnLogo.share * 100)}% of it painted`);
 		}
 		const total = pages.concat(pictures).reduce((sum, block) => sum + (block.data?.length ?? 0), 0);
-		console.log(`SMOKE_AGENT batch=text pdf=${sizes.join(",")} picture=${scaled.width}x${scaled.height} svg=png base64=${total}`);
+		const mail = await keepNewestMail(status.url, made.token, kept);
+		console.log(
+			`SMOKE_AGENT batch=text pdf=${sizes.join(",")} picture=${scaled.width}x${scaled.height} svg=png base64=${total} mail=${mail}`,
+		);
 	} finally {
 		for (const id of kept) await documents.remove(id).catch(() => undefined);
 		connections.revoke(made.connection.id);

@@ -2181,6 +2181,27 @@ export interface SaveThreadAttachmentsResult {
 	outcomes: SavedAttachment[];
 }
 
+/** One received message to keep as a PDF document. */
+export interface KeepMessageInput {
+	messageId: string;
+	/** Left out with projectId, it goes where the conversation is filed. Null for both is Files. */
+	clientId?: string | null;
+	projectId?: string | null;
+	/** Defaults to the subject and the day it was sent. */
+	title?: string;
+	/** Also keep the message's attachments as documents of their own, in the same place. */
+	includeAttachments?: boolean;
+}
+
+export interface KeepMessageResult {
+	/** The document the mail became, without its body. */
+	document: Omit<DocumentRecord, "bodyHtml">;
+	/** What became of each attachment, when they were asked for and the message has any. */
+	attachments: SaveThreadAttachmentsResult | null;
+	/** Pictures the message only pointed at, which are not in the PDF. */
+	remoteImagesLeftOut: number;
+}
+
 export interface DocumentMoveInput {
 	/** The place to keep it, by the owner rule (decision 48). A project with a client brings its client. */
 	clientId?: string | null;

@@ -172,6 +172,8 @@ function special(toolName: string, args: Record<string, unknown>, db: Db): strin
 			return typeof args.file_name === "string" && args.file_name ? `Keep "${clip(args.file_name)}" as a document` : "Keep a file as a document";
 		case "documents.import_from_thread":
 			return named ? `Keep the attachments of "${named}" as documents` : "Keep a conversation's attachments as documents";
+		case "documents.import_message":
+			return named ? `Keep the mail "${named}" as a document` : "Keep a mail as a document";
 		case "documents.list_from_thread":
 			return named ? `Look at the attachments of "${named}"` : "Look at a conversation's attachments";
 		case "time.start":

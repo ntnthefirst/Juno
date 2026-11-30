@@ -633,6 +633,83 @@ export function renderBody(
 	return { document: result.document, scriptNonce: result.scriptNonce, remoteImages: 0 };
 }
 
+function escapeHtml(value: string): string {
+	return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+function people(list: MailAddress[]): string {
+	return list.map((person) => (person.name ? `${person.name} <${person.address}>` : person.address)).join(", ");
+}
+
+/** The day and time a message was sent, on this machine's clock, for a header a person reads. */
+function sentLine(iso: string): string {
+	const date = new Date(iso);
+	if (Number.isNaN(date.getTime())) return iso;
+	return new Intl.DateTimeFormat("en-GB", { dateStyle: "long", timeStyle: "short" }).format(date);
+}
+
+/**
+ * A message as a page to print and keep (services/mail-document.ts): its
+ * headers, then its body made safe exactly as the reader's is. Inline pictures
+ * that came with the message are in it. Remote ones are not, and are counted.
+ * Null for a message that does not exist; refused for one whose body has not
+ * been fetched, because a page with headers and no letter is not the mail.
+ */
+export function printable(
+	id: string,
+	db: Db = getDb(),
+): { html: string; message: MailMessage; summary: MailThreadSummary; remoteImages: number } | null {
+	const row = db
+		.select()
+		.from(mailMessages)
+		.where(and(eq(mailMessages.id, id), isNull(mailMessages.deletedAt)))
+		.get();
+	if (!row) return null;
+	const thread = db
+		.select({ thread: mailThreads, clientName: clients.name })
+		.from(mailThreads)
+		.leftJoin(clients, eq(mailThreads.clientId, clients.id))
+		.where(and(eq(mailThreads.id, row.threadId), isNull(mailThreads.deletedAt)))
+		.get();
+	if (!thread) return null;
+	if (row.bodyFetchedAt === null || (row.bodyHtml === null && row.bodyText === null)) {
+		throw new Error("This message's body has not been downloaded yet. Sync the account, then try again.");
+	}
+	const message = toMessage(row, attachmentsFor(db, [id]).get(id) ?? [], folderLabels(db, [row.folderId]).get(row.folderId));
+	const files = message.attachments.filter((attachment) => !attachment.isInline).map((attachment) => attachment.filename);
+
+	const lines: [label: string, value: string][] = [
+		["From", message.from ? people([message.from]) : ""],
+		["To", people(message.to)],
+		["Cc", people(message.cc)],
+		["Date", sentLine(message.sentAt ?? message.internalDate)],
+		["Subject", message.subject || "(no subject)"],
+		["Attachments", files.join(", ")],
+	];
+	const headerRows = lines
+		.filter(([, value]) => value.length > 0)
+		.map(([label, value]) => `<tr><th>${label}</th><td>${escapeHtml(value)}</td></tr>`)
+		.join("");
+	const lead = (remoteImages: number) =>
+		`<div class="juno-mail-head"><table>${headerRows}</table>` +
+		(remoteImages > 0
+			? `<p>${remoteImages} remote ${remoteImages === 1 ? "picture was" : "pictures were"} not loaded.</p>`
+			: "") +
+		"</div>";
+
+	let html: string;
+	let remoteImages = 0;
+	if (row.bodyHtml) {
+		// Once to count what is left out, so the header can say so, and once with the header in place.
+		remoteImages = sanitiseHtml(row.bodyHtml).remoteImages;
+		html = sanitiseHtml(row.bodyHtml, { inlineImages: inlineImages(db, id), print: { lead: lead(remoteImages) } }).document;
+	} else {
+		html = textDocumentBody(row.bodyText ?? "", { print: { lead: lead(0) } }).document;
+	}
+	const [summary] = summarise(db, [thread]);
+	return { html, message, summary: summary!, remoteImages };
+}
+
 /** What the reader needs beside the frame. See MailMessageBody. */
 export async function getBody(id: string, db: Db = getDb()): Promise<MailMessageBody | null> {
 	const row = db

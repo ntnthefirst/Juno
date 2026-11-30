@@ -29,6 +29,12 @@ export interface SanitiseOptions {
 	allowRemoteImages?: boolean;
 	/** Inline attachments by Content-ID, as data URLs, for `cid:` references. */
 	inlineImages?: Map<string, string>;
+	/**
+	 * For a copy kept as a PDF (services/mail-document.ts): `lead` is trusted
+	 * markup the caller built, put before the body, and the document carries
+	 * print rules and no script at all.
+	 */
+	print?: { lead: string };
 }
 
 export interface SanitisedBody {
@@ -179,6 +185,29 @@ mark.juno-find-current { background: #f2b34a; }
 table { max-width: 100%; }
 `;
 
+/** A printed copy: paper margins, nothing clipped, and the header block the caller leads with. */
+const PRINT_CSS = `
+@page { size: A4; margin: 16mm 14mm; }
+html, body { overflow: visible !important; }
+body { padding: 0; }
+.juno-mail-head { margin: 0 0 18px; padding: 0 0 12px; border-bottom: 1px solid #d9d6cf; font: 12px/1.5 Inter, -apple-system, "Segoe UI", sans-serif; color: #1c1b19; }
+.juno-mail-head table { border-collapse: collapse; }
+.juno-mail-head th { text-align: left; font-weight: 600; padding: 0 14px 2px 0; vertical-align: top; white-space: nowrap; color: #5c5a55; }
+.juno-mail-head td { padding: 0 0 2px; }
+.juno-mail-head p { margin: 8px 0 0; color: #5c5a55; }
+`;
+
+/** A printed copy runs nothing and loads nothing but what is in it. */
+const PRINT_POLICY = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'";
+
+function printDocument(lead: string, body: string, css: string, extra = ""): string {
+	return (
+		'<!doctype html><html><head><meta charset="utf-8">' +
+		`<meta http-equiv="Content-Security-Policy" content="${escapeAttribute(PRINT_POLICY)}">` +
+		`<style>${BASE_CSS}${extra}${PRINT_CSS}</style><style>${css}</style></head><body>${lead}${body}</body></html>`
+	);
+}
+
 function escapeAttribute(value: string): string {
 	return value.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 }
@@ -311,6 +340,10 @@ export function sanitiseHtml(raw: string, options: SanitiseOptions = {}): Saniti
 
 	const links = collectLinks(body);
 
+	if (options.print) {
+		return { document: printDocument(options.print.lead, body, css), scriptNonce, remoteImages, suspicious, links };
+	}
+
 	const document =
 		'<!doctype html><html><head><meta charset="utf-8">' +
 		`<meta http-equiv="Content-Security-Policy" content="${escapeAttribute(frameCsp(Boolean(options.allowRemoteImages), scriptNonce))}">` +
@@ -335,9 +368,14 @@ export function textDocument(text: string): string {
 	return textDocumentBody(text).document;
 }
 
-export function textDocumentBody(text: string): SanitisedBody {
+export function textDocumentBody(text: string, options: Pick<SanitiseOptions, "print"> = {}): SanitisedBody {
 	const scriptNonce = createNonce();
 	const body = plainTextToQuotedMarkup(text);
+	if (options.print) {
+		// A wrapper keeps the line breaks of the text and leaves the header's own layout alone.
+		const document = printDocument(options.print.lead, `<div style="white-space: pre-wrap">${body}</div>`, "");
+		return { document, scriptNonce, remoteImages: 0, suspicious: false, links: [] };
+	}
 	const document =
 		'<!doctype html><html><head><meta charset="utf-8">' +
 		`<meta http-equiv="Content-Security-Policy" content="${escapeAttribute(frameCsp(false, scriptNonce))}">` +

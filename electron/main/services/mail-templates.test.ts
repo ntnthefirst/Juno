@@ -6,6 +6,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { MailContainer, MailLayout, MailNode } from "../../shared/types";
 import { createDrizzle, type Db } from "../db";
@@ -68,16 +69,26 @@ function allRows() {
 	return db.select().from(mailTemplates).all();
 }
 
+/** Every row that is not deleted, hidden ones included. */
+function live() {
+	return allRows().filter((row) => row.deletedAt === null);
+}
+
+/** What deleting a template did while there was a screen that could. */
+function softDelete(id: string): void {
+	db.update(mailTemplates).set({ deletedAt: "2026-06-01T10:00:00.000Z" }).where(eq(mailTemplates.id, id)).run();
+}
+
 describe("an install that already has the four templates", () => {
 	it("keeps them exactly as they are and gets no example", async () => {
 		installTheRetiredFour();
 		// Every launch gives them inputs for the record values they read before
 		// anything can edit them; a save that still named a record would be refused.
 		await templates.adoptRecordValues(db);
-		// One edited, one hidden, so every state an owner could have left them in
+		// One edited in an older version, one hidden, so every state an owner could have left them in
 		// is in the comparison.
-		const [first, second] = await templates.listAll(db);
-		await templates.update(first!.id, { subject: "Mijn onderwerp" }, db);
+		const [first, second] = live();
+		db.update(mailTemplates).set({ subject: "Mijn onderwerp", customisedAt: "2026-06-01T10:00:00.000Z" }).where(eq(mailTemplates.id, first!.id)).run();
 		await templates.hide(second!.id, db);
 		const before = allRows();
 
@@ -103,7 +114,7 @@ describe("an install that already has the four templates", () => {
 
 	it("gets no example even when it has data and the four are all gone from the list", async () => {
 		installTheRetiredFour();
-		for (const row of await templates.listAll(db)) await templates.hide(row.id, db);
+		for (const row of live()) await templates.hide(row.id, db);
 		await clientsService.create({ name: "obet" }, db);
 
 		await templates.ensureMailTemplatesSeeded(db);
@@ -117,13 +128,13 @@ describe("a first install", () => {
 		const result = await templates.ensureMailTemplatesSeeded(db);
 
 		expect(result).toEqual({ created: 1, updated: 0 });
-		const list = await templates.listAll(db);
+		const list = await templates.list(db);
 		expect(list).toHaveLength(1);
 		const example = list[0]!;
 		expect(example.layout).not.toBeNull();
 		expect(example.bodyHtml).toContain("Voorbeeldbericht");
 		expect(list.map((row) => row.key)).not.toEqual(expect.arrayContaining(RETIRED_KEYS));
-		for (const key of RETIRED_KEYS) expect(await templates.getByKey(key, db)).toBeNull();
+		for (const key of RETIRED_KEYS) expect(allRows().some((row) => row.key === key)).toBe(false);
 		// The owner's from the first minute: not a system row, so nothing about it
 		// is a shipped default to reset or to restore.
 		expect(example.isSystem).toBe(false);
@@ -138,52 +149,56 @@ describe("a first install", () => {
 	it("does not add a second one on the next launch", async () => {
 		await templates.ensureMailTemplatesSeeded(db);
 		await templates.ensureMailTemplatesSeeded(db);
-		expect(await templates.listAll(db)).toHaveLength(1);
+		expect(live()).toHaveLength(1);
 	});
 
 	it("does not bring the example back after it is deleted", async () => {
 		await templates.ensureMailTemplatesSeeded(db);
-		const [example] = await templates.listAll(db);
-		await templates.remove(example!.id, db);
-		expect(await templates.listAll(db)).toHaveLength(0);
+		const [example] = live();
+		softDelete(example!.id);
+		expect(live()).toHaveLength(0);
 
 		await templates.ensureMailTemplatesSeeded(db);
 
-		expect(await templates.listAll(db)).toHaveLength(0);
+		expect(live()).toHaveLength(0);
 		expect(await templates.list(db)).toHaveLength(0);
 	});
 
 	it("does not bring it back either when the version marker is lost", async () => {
 		await templates.ensureMailTemplatesSeeded(db);
-		const [example] = await templates.listAll(db);
-		await templates.remove(example!.id, db);
+		const [example] = live();
+		softDelete(example!.id);
 		await settings.setMailTemplateSeedVersion(0);
 
 		await templates.ensureMailTemplatesSeeded(db);
 
 		// The deleted row is still a row, and a table with a row in it is not a
 		// first install.
-		expect(await templates.listAll(db)).toHaveLength(0);
+		expect(live()).toHaveLength(0);
 	});
 
-	it("is left alone once the owner has edited it", async () => {
+	it("stays out of the list once it is hidden, and is not written again", async () => {
 		await templates.ensureMailTemplatesSeeded(db);
-		const [example] = await templates.listAll(db);
-		const edited = await templates.update(example!.id, { subject: "Mijn onderwerp" }, db);
+		const [example] = await templates.list(db);
+		await templates.hide(example!.id, db);
+		await settings.setMailTemplateSeedVersion(0);
 
 		await templates.ensureMailTemplatesSeeded(db);
 
-		expect((await templates.get(edited.id, db))!.subject).toBe("Mijn onderwerp");
+		expect(await templates.list(db)).toHaveLength(0);
+		// Hidden, never deleted: the row is still there and still resolves by id.
+		expect(live()).toHaveLength(1);
+		expect((await templates.get(example!.id, db))!.hiddenAt).not.toBeNull();
 	});
 
 	it("is not added by a later version to an install that has been through this one", async () => {
 		await templates.ensureMailTemplatesSeeded(db);
-		const [example] = await templates.listAll(db);
-		await templates.remove(example!.id, db);
+		const [example] = live();
+		softDelete(example!.id);
 
 		await templates.ensureMailTemplatesSeeded(db, { version: MAIL_TEMPLATE_SEED_VERSION + 1, example: exampleTemplate });
 
-		expect(await templates.listAll(db)).toHaveLength(0);
+		expect(live()).toHaveLength(0);
 		expect(await settings.getMailTemplateSeedVersion()).toBe(MAIL_TEMPLATE_SEED_VERSION + 1);
 	});
 });
@@ -206,69 +221,13 @@ function nodesOf(layout: MailLayout): MailNode[] {
 describe("the example", () => {
 	async function example() {
 		await templates.ensureMailTemplatesSeeded(db);
-		const [row] = await templates.listAll(db);
+		const [row] = await templates.list(db);
 		return row!;
 	}
 
 	it("compiles from its own canvas", async () => {
 		const row = await example();
 		expect(compileLayout(row.layout!, row.inputs)).toBe(row.bodyHtml);
-	});
-
-	const typed = {
-		client_name: "obet",
-		contact_name: "Laura",
-		sender_name: "Nathan Peeters",
-		business_name: "Juno",
-		address: "Kerkstraat 1, 9000 Gent",
-		vat_number: "BE0123456789",
-		foto: "https://www.example.com/foto.jpg",
-	};
-
-	it("previews with every value it asks for typed in", async () => {
-		const row = await example();
-
-		const preview = await templates.previewDraft({ subject: row.subject, layout: row.layout, inputs: row.inputs, extras: typed });
-
-		expect(preview.missing).toEqual([]);
-		expect(preview.subject).toBe("Voorbeeld: bericht voor obet");
-		expect(preview.bodyHtml).toContain("Beste Laura,");
-		expect(preview.bodyHtml).toContain("Juno");
-		expect(preview.bodyHtml).toContain("Ondernemingsnummer BE0123456789");
-		expect(preview.bodyHtml).toContain("Kerkstraat 1, 9000 Gent");
-		expect(preview.bodyText).toContain("Beste Laura,");
-	});
-
-	it("leaves out the optional business lines rather than marking them, when they are left empty", async () => {
-		const row = await example();
-		const rest = { ...typed, address: "", vat_number: "" };
-
-		const preview = await templates.previewDraft({ subject: row.subject, layout: row.layout, inputs: row.inputs, extras: rest });
-
-		expect(preview.missing).toEqual([]);
-		expect(preview.bodyHtml).not.toContain("Ondernemingsnummer");
-	});
-
-	it("reads nothing from a client or from the owner's details", async () => {
-		await settings.setOwner({ businessName: "Juno", firstName: "Nathan" });
-		await clientsService.create({ name: "obet" }, db);
-		const row = await example();
-		expect(row.placeholders.every((path) => path.startsWith("document."))).toBe(true);
-
-		const preview = await templates.previewDraft({ subject: row.subject, layout: row.layout, inputs: row.inputs });
-		expect(preview.bodyHtml).not.toContain(">Juno<");
-		expect(preview.missing).toEqual(
-			expect.arrayContaining(["document.business_name", "document.client_name", "document.contact_name"]),
-		);
-	});
-
-	it("asks for the picture, and marks it missing until it has one", async () => {
-		const row = await example();
-		expect(row.inputs.find((input) => input.key === "foto")).toMatchObject({ kind: "image", required: true });
-		expect(row.placeholders).toContain("document.foto");
-
-		const preview = await templates.previewDraft({ subject: row.subject, layout: row.layout, inputs: row.inputs });
-		expect(preview.missing).toContain("document.foto");
 	});
 
 	it("shows one of each part of the editor", async () => {
@@ -371,38 +330,26 @@ describe("own inputs only", () => {
 	});
 
 	it("refuses a placeholder for an input it does not declare", async () => {
-		const made = await templates.create(
-			{
-				name: "Groet",
-				subject: "Hallo {{ document.naam }}",
-				bodyHtml: "<p>Beste {{ document.naam }}</p>",
-				inputs: [{ key: "naam", label: "Naam", kind: "text", required: true }],
-			},
-			db,
-		);
-		await expect(templates.update(made.id, { inputs: [] }, db)).rejects.toThrow(/document\.naam/);
+		await expect(
+			templates.create({ name: "Groet", subject: "Hallo {{ document.naam }}", bodyHtml: "<p>Beste {{ document.naam }}</p>" }, db),
+		).rejects.toThrow(/document\.naam/);
 	});
+});
 
-	it("fills in what was typed, and a date as it reads in Belgium", async () => {
-		const made = await templates.create(
-			{
-				name: "Termijn",
-				subject: "Tegen {{ document.due_on }}",
-				bodyHtml: "<p>Beste {{ document.naam }}</p>",
-				inputs: [
-					{ key: "naam", label: "Naam", kind: "text", required: true },
-					{ key: "due_on", label: "Tegen", kind: "date", required: true },
-				],
-			},
-			db,
-		);
-		const rendered = await templates.renderTemplate(
-			{ templateId: made.id, extras: { naam: "Laura", due_on: "2026-11-14" } },
-			db,
-		);
-		expect(rendered.missing).toEqual([]);
-		expect(rendered.subject).toBe("Tegen 14/11/2026");
-		expect(rendered.bodyText).toContain("Beste Laura");
+describe("a canvas in hand", () => {
+	it("is shown as the whole message it would be sent as, and stores nothing", async () => {
+		await templates.ensureMailTemplatesSeeded(db);
+		const [row] = await templates.list(db);
+		const before = JSON.stringify(allRows());
+
+		const preview = await templates.previewLayout({ layout: row!.layout! });
+
+		expect(preview.bodyHtml).toContain("<!doctype html>");
+		expect(preview.markup).toBe(compileLayout(row!.layout!));
+		expect(preview.bodyHtml).toContain(preview.markup);
+		expect(preview.bodyText).not.toContain("<p");
+		expect(JSON.stringify(allRows())).toBe(before);
+		await expect(templates.previewLayout({ layout: "een tekst" as unknown as MailLayout })).rejects.toThrow(/could not be read/);
 	});
 });
 
@@ -423,7 +370,7 @@ describe("adoptRecordValues", () => {
 			.run();
 
 		expect(await templates.adoptRecordValues(db)).toEqual({ converted: 1 });
-		const [row] = await templates.listAll(db);
+		const [row] = await templates.list(db);
 
 		expect(row!.subject).toBe("Voor {{ document.client_name }}");
 		expect(row!.bodyHtml).toContain("{{document.client_contact_name}}");

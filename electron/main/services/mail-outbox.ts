@@ -2,18 +2,22 @@
  * The outbox: drafts, the way a message is queued, and the queue the sender
  * reads.
  *
- * An agent writes drafts and nothing else. A message reaches `queued` through
- * `requestSend`, which only the window calls, when a person presses Send in the
- * editor, and there is no MCP tool that sends, queues or approves one
- * (.claude/rules/mcp.md section 4). The sender in ./mail-send.ts reads `queued`
- * and nothing else. `pending` is a state older versions wrote for a message an
- * agent had asked to send; nothing writes it any more, and such a row opens in
- * the editor like a draft.
+ * There is one way to send: a draft, through `requestSend`. A person reaches
+ * it by pressing Send in the editor, and an agent by asking with `mail.send`,
+ * which parks under Agent until a person approves it (.claude/rules/mcp.md
+ * section 4). The sender in ./mail-send.ts reads `queued` and nothing else.
+ * `pending` is a state older versions wrote for a message an agent had asked
+ * to send; nothing writes it any more, and such a row opens in the editor like
+ * a draft.
+ *
+ * A draft is plain or styled (decision 85). A styled one carries the canvas it
+ * is laid out on in `layout_json`, and its HTML is compiled from that on every
+ * write, so nothing below this file learns a canvas exists. A styled mail is
+ * never a reply or a forward.
  *
  * Decision 9 still holds here: an invoice nudge carries a title and an amount
  * typed by the owner, and Juno never numbers or issues one.
  */
-import { createHash } from "node:crypto";
 import { and, asc, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import type {
 	MailAddress,
@@ -32,7 +36,7 @@ import type {
 	MailReplyInput,
 	MailReplyMode,
 	MailReplySeed,
-	MailTemplateSendInput,
+	MailLayout,
 } from "../../shared/types";
 import { getDb, type Db } from "../db";
 import { now, uuidv7 } from "../db/columns";
@@ -55,7 +59,8 @@ import { fillVariables, chipsToTokens, missingMessage, variablesUsed } from "../
 import { valuesFor } from "./mail-blocks";
 import { clientsFor } from "./mail-recipients";
 import { htmlToMarkdown, markdownToHtml } from "./mail-markdown";
-import { renderTemplate } from "./mail-templates";
+import { canvasDocument, compileLayout, normaliseLayout, parseLayout, serialiseLayout } from "./mail-layout";
+import { VARIABLE_NAMES } from "../../shared/mail-variables";
 
 export type Actor = "user" | "agent";
 
@@ -68,13 +73,56 @@ export class MailBodyError extends Error {
 	}
 }
 
+/** Refused for the window and for an agent alike: a styled mail starts a conversation, it never answers one. */
+export class MailStyledReplyError extends Error {
+	readonly code = "styled-reply";
+	constructor() {
+		super(
+			"A styled mail cannot be a reply or a forward. Write the answer as a plain mail, or start a new styled mail to the same people.",
+		);
+		this.name = "MailStyledReplyError";
+	}
+}
+
 const ONE_BODY =
 	"Pass body_text for plain text or body_markdown for bold, italic, underline, lists and links, not both.";
 
-/** A message body is written one way: as plain text, as the Markdown subset, or as HTML from the window. */
-function assertOneBody(input: { bodyText?: string | null; bodyHtml?: string | null; bodyMarkdown?: string }): void {
+const LAYOUT_ALONE =
+	"A styled mail's body is its layout. Pass layout alone, without body_text, body_markdown or HTML.";
+
+const STYLED_BODY =
+	"This is a styled mail, so its body is its layout. Pass layout to change it, with mail.outbox.get to read the current one.";
+
+/**
+ * A message body is written one way: as plain text, as the Markdown subset, as
+ * HTML from the window, or as a canvas.
+ */
+function assertOneBody(input: {
+	bodyText?: string | null;
+	bodyHtml?: string | null;
+	bodyMarkdown?: string;
+	layout?: MailLayout | null;
+}): void {
+	const plain = input.bodyText !== undefined || Boolean(input.bodyHtml) || input.bodyMarkdown !== undefined;
+	if (input.layout && plain) throw new MailBodyError(LAYOUT_ALONE);
 	if (input.bodyMarkdown === undefined) return;
 	if (input.bodyText !== undefined || input.bodyHtml) throw new MailBodyError(ONE_BODY);
+}
+
+/**
+ * What a canvas is stored as: the canvas itself, the whole message it compiles
+ * to, and the text twin of that. A variable typed on the canvas stays a
+ * {{name}} token in all three and takes its value when the message is sent.
+ */
+function styledBody(layout: MailLayout): { layoutJson: string; bodyHtml: string; bodyText: string } {
+	const normalised = normaliseLayout(layout);
+	const layoutJson = normalised ? serialiseLayout(normalised) : null;
+	if (!normalised || !layoutJson) throw new MailBodyError("That layout could not be read. Nothing was saved.");
+	return {
+		layoutJson,
+		bodyHtml: canvasDocument(normalised),
+		bodyText: htmlToText(chipsToTokens(compileLayout(normalised))),
+	};
 }
 
 /**
@@ -334,7 +382,7 @@ function toRecord(
 		clientName,
 		clients: messageClients,
 		projectId: row.projectId,
-		templateId: row.templateId,
+		styled: row.layoutJson !== null,
 		requestedBy: row.requestedBy as Actor,
 		approvedAt: row.approvedAt,
 		queuedAt: row.queuedAt,
@@ -379,7 +427,9 @@ export async function get(id: string, db: Db = getDb()): Promise<MailOutboxMessa
 			clientsOf(db, [id]).get(id) ?? [],
 			filesFor(db, [id]).get(id) ?? [],
 		),
-		bodyMarkdown: markdownOf(row.outbox),
+		...(row.outbox.layoutJson === null
+			? { bodyMarkdown: markdownOf(row.outbox) }
+			: { layout: parseLayout(row.outbox.layoutJson) }),
 	};
 }
 
@@ -546,9 +596,9 @@ export function outgoingForThread(threadId: string, db: Db = getDb()): MailThrea
 }
 
 /**
- * Turns a text body into the stored pair: the text as typed, and the text as
- * HTML in the house shell. A body that arrived as HTML from a template keeps
- * its HTML and gets a text twin.
+ * Turns a plain body into the stored pair: the text as typed, and the text as
+ * bare paragraphs of HTML. A body that arrived as HTML from the window's
+ * editor keeps its HTML and gets a text twin.
  */
 async function bodies(input: { bodyText: string; bodyHtml?: string | null }): Promise<{ bodyText: string; bodyHtml: string }> {
 	if (input.bodyHtml) {
@@ -560,8 +610,8 @@ async function bodies(input: { bodyText: string; bodyHtml?: string | null }): Pr
 	return {
 		bodyText: input.bodyText,
 		// Bare paragraphs, the same as what the editor produces for a mail somebody
-		// types. The house card, accent line and footer belong to templates: a plain
-		// mail from an agent must not look different from one written by hand.
+		// types: a plain mail from an agent must not look different from one
+		// written by hand.
 		bodyHtml: textToHtml(input.bodyText),
 	};
 }
@@ -629,15 +679,15 @@ function replyHeaders(db: Db, replyToMessageId: string | null | undefined): {
 }
 
 /**
- * A plain draft. A template is never saved as one: it is filled and sent in one
- * step by sendFromTemplate, so a draft that names a template is refused here
- * for the window and for an agent alike.
+ * A draft: plain, from text, Markdown or the window's HTML, or styled, from a
+ * canvas. A styled one is never a reply, for the window and for an agent alike.
  */
 export async function createDraft(input: MailDraftInput, db: Db = getDb()): Promise<MailOutboxMessage> {
-	if (input.templateId) {
-		throw new Error("A template cannot be saved as a draft. Fill it and send it in one step instead.");
-	}
 	assertOneBody(input);
+	if (input.layout) {
+		if (input.replyToMessageId) throw new MailStyledReplyError();
+		return insertDraft(input, db);
+	}
 	if (input.bodyText === undefined && !input.bodyHtml && input.bodyMarkdown === undefined) {
 		throw new MailBodyError(ONE_BODY);
 	}
@@ -660,7 +710,9 @@ async function insertDraft(input: MailDraftInput, db: Db): Promise<MailOutboxMes
 	const cc = cleanAddresses(input.cc, "Cc");
 	const bcc = cleanAddresses(input.bcc, "Bcc");
 	const reply = replyHeaders(db, input.replyToMessageId);
-	const body = await bodies({ bodyText: input.bodyText ?? "", bodyHtml: input.bodyHtml });
+	const body = input.layout
+		? styledBody(input.layout)
+		: { layoutJson: null, ...(await bodies({ bodyText: input.bodyText ?? "", bodyHtml: input.bodyHtml })) };
 	const stamp = now();
 	const id = uuidv7();
 
@@ -676,6 +728,7 @@ async function insertDraft(input: MailDraftInput, db: Db): Promise<MailOutboxMes
 				subject: input.subject?.trim() ?? "",
 				bodyText: body.bodyText,
 				bodyHtml: body.bodyHtml,
+				layoutJson: body.layoutJson,
 				messageId: messageIdFor(account.email),
 				inReplyTo: reply.inReplyTo,
 				referencesJson: JSON.stringify(reply.references),
@@ -684,7 +737,6 @@ async function insertDraft(input: MailDraftInput, db: Db): Promise<MailOutboxMes
 				clientId: input.clientId ?? reply.clientId,
 				// A reply carries on the job its conversation is filed under.
 				projectId: input.projectId ?? reply.projectId,
-				templateId: input.templateId ?? null,
 				requestedBy: input.actor ?? "user",
 				createdAt: stamp,
 				updatedAt: stamp,
@@ -717,6 +769,8 @@ async function insertDraft(input: MailDraftInput, db: Db): Promise<MailOutboxMes
  * draft: sending it is a separate, confirmed step.
  */
 export async function createReply(input: MailReplyInput, db: Db = getDb()): Promise<MailOutboxMessage> {
+	// The type has no layout, and a caller that passes one anyway is told why not.
+	if ((input as { layout?: unknown }).layout) throw new MailStyledReplyError();
 	assertOneBody(input);
 	// What the person wrote, as HTML and as the plain twin, before the quote goes under it.
 	const written =
@@ -761,49 +815,6 @@ export async function createReply(input: MailReplyInput, db: Db = getDb()): Prom
 	);
 }
 
-/**
- * What a template makes of the values typed for it, as the draft input it
- * would be sent from. The client and project file the message and fill in
- * nothing. A template starts a new message; it is never a reply.
- */
-async function draftOf(input: MailTemplateSendInput, db: Db): Promise<MailDraftInput> {
-	const rendered = await renderTemplate(
-		{
-			templateId: input.templateId,
-			...(input.extras ? { extras: input.extras } : {}),
-		},
-		db,
-	);
-	return {
-		accountId: input.accountId,
-		to: input.to,
-		...(input.cc ? { cc: input.cc } : {}),
-		...(input.bcc ? { bcc: input.bcc } : {}),
-		subject: rendered.subject,
-		bodyText: rendered.bodyText,
-		bodyHtml: rendered.bodyHtml,
-		clientId: input.clientId ?? null,
-		projectId: input.projectId ?? null,
-		documentIds: input.documentIds ?? [],
-	};
-}
-
-/**
- * Fills a template and queues it, as one operation, for a person who pressed
- * the button for it. Nothing of it is kept as a draft, so when the send is
- * refused (a recipient missing, a placeholder with no value) the row made along
- * the way is removed again.
- */
-export async function sendFromTemplate(input: MailTemplateSendInput, db: Db = getDb()): Promise<MailOutboxMessage> {
-	const made = await insertDraft({ ...(await draftOf(input, db)), templateId: input.templateId }, db);
-	try {
-		return await requestSend(made.id, db);
-	} catch (cause) {
-		await remove(made.id, db);
-		throw cause;
-	}
-}
-
 export async function updateDraft(id: string, patch: MailDraftPatch, db: Db = getDb()): Promise<MailOutboxMessage> {
 	const row = requireRow(id, db);
 	if (row.state !== "draft" && row.state !== "failed" && row.state !== "pending") {
@@ -815,7 +826,17 @@ export async function updateDraft(id: string, patch: MailDraftPatch, db: Db = ge
 	if (patch.bcc !== undefined) values.bccJson = JSON.stringify(cleanAddresses(patch.bcc, "Bcc"));
 	if (patch.subject !== undefined) values.subject = patch.subject.trim();
 	assertOneBody(patch);
-	if (patch.bodyMarkdown !== undefined) {
+	const styled = row.layoutJson !== null;
+	if (patch.layout) {
+		if (row.replyToMessageId || patch.replyToMessageId) throw new MailStyledReplyError();
+		Object.assign(values, styledBody(patch.layout));
+	} else if (styled && patch.layout === null) {
+		throw new MailBodyError(
+			"A styled mail stays styled: its layout cannot be taken away. Delete it and write a plain mail instead.",
+		);
+	} else if (styled && (patch.bodyText !== undefined || patch.bodyHtml !== undefined || patch.bodyMarkdown !== undefined)) {
+		throw new MailBodyError(STYLED_BODY);
+	} else if (patch.bodyMarkdown !== undefined) {
 		const body = await bodies({ bodyText: "", bodyHtml: markdownToHtml(patch.bodyMarkdown) });
 		values.bodyText = body.bodyText;
 		values.bodyHtml = body.bodyHtml;
@@ -829,8 +850,8 @@ export async function updateDraft(id: string, patch: MailDraftPatch, db: Db = ge
 	}
 	if (patch.clientId !== undefined) values.clientId = patch.clientId;
 	if (patch.projectId !== undefined) values.projectId = patch.projectId;
-	if (patch.templateId !== undefined) values.templateId = patch.templateId;
 	if (patch.replyToMessageId !== undefined) {
+		if (patch.replyToMessageId && styled) throw new MailStyledReplyError();
 		const reply = replyHeaders(db, patch.replyToMessageId);
 		values.replyToMessageId = patch.replyToMessageId;
 		values.inReplyTo = reply.inReplyTo;
@@ -886,8 +907,16 @@ async function filledBody(row: Row, db: Db): Promise<{ bodyText: string; bodyHtm
 	return { bodyText: filled.text, bodyHtml: filled.html };
 }
 
-/** The marker the template renderer leaves where a value was missing. */
+/** The marker the template renderer left where a value was missing, in a message an older version filled. */
 const MISSING_MARKER = /\[ontbreekt: ([\w.]+)\]/g;
+
+/**
+ * Curly braces left on a canvas that are not one of the variables a message
+ * fills in: a placeholder of a saved design that was never written over, or a
+ * condition around a line. Nothing fills those in any more, so the reader
+ * would get the braces.
+ */
+const LEFTOVER_PLACEHOLDER = new RegExp(`\\{\\{(?!(?:${VARIABLE_NAMES.join("|")})\\}\\})[^{}]*\\}\\}`, "g");
 
 /** Documents and files attached to a message that has not gone out. */
 function attachmentCount(db: Db, outboxId: string): number {
@@ -913,8 +942,19 @@ function validateSendable(row: Row, account: typeof mailAccounts.$inferSelect, a
 	}
 	if (gaps.size > 0) {
 		throw new Error(
-			`The message still has a placeholder without a value: ${[...gaps].join(", ")}. Fill in the record or the field, then fill the template in again.`,
+			`The message still has a placeholder without a value: ${[...gaps].join(", ")}. Write the text it stands for in its place.`,
 		);
+	}
+	if (row.layoutJson !== null) {
+		const left = new Set<string>();
+		for (const text of [row.subject, row.bodyText]) {
+			for (const match of text.matchAll(LEFTOVER_PLACEHOLDER)) left.add(match[0]);
+		}
+		if (left.size > 0) {
+			throw new Error(
+				`The message still has ${[...left].join(", ")} in it, which nothing fills in. Write the text it stands for in its place.`,
+			);
+		}
 	}
 	if (!account.smtpHost) {
 		throw new Error(`${account.email} has no outgoing server. Add one in account settings.`);
@@ -999,83 +1039,11 @@ export async function verifyDraftUnchanged(id: string, seal: string | null, db: 
 	}
 }
 
-function templateSeal(subject: string, bodyHtml: string): string {
-	return createHash("sha256").update(subject).update("\n").update(bodyHtml).digest("hex");
-}
 
 /**
- * The same for a template: the message the template makes right now, from
- * these values, which is what is sent if it is approved. Nothing is
- * written; a template is never kept as a draft.
- */
-export async function reviewTemplateSend(input: MailTemplateSendInput, db: Db = getDb()): Promise<SendReview> {
-	const account = db.select().from(mailAccounts).where(eq(mailAccounts.id, input.accountId)).get();
-	if (!account || account.deletedAt) throw new Error("That mail account does not exist.");
-	const to = cleanAddresses(input.to, "To");
-	const cc = cleanAddresses(input.cc, "Cc");
-	const bcc = cleanAddresses(input.bcc, "Bcc");
-	if (to.length === 0) throw new Error("The message has nobody in To.");
-	if (!account.smtpHost) throw new Error(`${account.email} has no outgoing server. Add one in account settings.`);
-
-	const rendered = await renderTemplate(
-		{
-			templateId: input.templateId,
-			...(input.extras ? { extras: input.extras } : {}),
-		},
-		db,
-	);
-	if (rendered.missing.length > 0) {
-		throw new Error(
-			`The template still has a placeholder without a value: ${rendered.missing.join(", ")}. Pass a value for each in extras, by input key.`,
-		);
-	}
-	const attachments: string[] = [];
-	for (const documentId of new Set(input.documentIds ?? [])) {
-		const document = db
-			.select({ title: documents.title })
-			.from(documents)
-			.where(and(eq(documents.id, documentId), isNull(documents.deletedAt)))
-			.get();
-		if (!document) throw new Error("One of the documents to attach does not exist.");
-		attachments.push(`${document.title}.pdf`);
-	}
-	return {
-		summary: summaryOf(rendered.subject, to),
-		preview: messagePreview({
-			from: account.fromName ? `${account.fromName} <${account.email}>` : account.email,
-			to,
-			cc,
-			bcc,
-			subject: rendered.subject,
-			attachments,
-			bodyText: rendered.bodyText,
-		}),
-		seal: templateSeal(rendered.subject, rendered.bodyHtml),
-	};
-}
-
-/** Refuses an approval when the template changed what it would say. */
-export async function verifyTemplateUnchanged(
-	input: MailTemplateSendInput,
-	seal: string | null,
-	db: Db = getDb(),
-): Promise<void> {
-	const rendered = await renderTemplate(
-		{
-			templateId: input.templateId,
-			...(input.extras ? { extras: input.extras } : {}),
-		},
-		db,
-	);
-	if (seal === null || templateSeal(rendered.subject, rendered.bodyHtml) !== seal) {
-		throw new Error("The template now says something different from what was approved. Ask again.");
-	}
-}
-
-/**
- * Queues a message for sending. Only the window calls this, when a person
- * presses Send, so the press is the confirmation and there is nothing for an
- * agent to ask for: it has no route here.
+ * Queues a message for sending. The window calls this when a person presses
+ * Send, and the Agent tab when a person approves an agent's `mail.send`.
+ * Either way a person decided, with the whole message in front of them.
  */
 export async function requestSend(id: string, db: Db = getDb()): Promise<MailOutboxMessage> {
 	const row = requireRow(id, db);

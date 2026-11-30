@@ -1364,6 +1364,9 @@ address, not by a second server.
 
 **Amended by decision 44.** The writing half stands: an agent's drafts open in
 the editor. The half that said an agent cannot ask to send at all was reversed.
+**And by decision 85:** nobody fills a template any more, so
+`mail.draft_from_template` has no successor. An agent starts a styled draft
+as a copy with `mail.styled.create`.
 
 Decision 22 let an agent ask to send: `mail.send` parked a draft in `pending`
 and the window showed a banner to approve or reject it. It was the right gate
@@ -1398,6 +1401,11 @@ looking at the finished message. Nothing in the product has asked for that, and
 decision 9 and the confirmation rule both argue against it.
 
 ## 44. An agent sends a draft or a template, and a person approves it under Agent
+
+**Amended by decision 85.** There is one way to send now, a draft through
+`mail.send`. `mail.send_from_template` is gone, because a styled mail is a
+draft and a template is no longer something that is sent. Everything below
+about the approval, the preview and the seal stands for the draft.
 
 Decision 43 took sending away from the agent altogether. That went further than
 the problem. What was wrong with decision 22 was where the approval lived: a
@@ -1493,6 +1501,12 @@ with the handshake. Then it is given the URL like every other client and the
 bridge goes.
 
 ## 47. A mail template fills in only what it asks for, after the recipient is chosen
+
+**Amended by decision 85.** Link, Fill and Review are gone, with the page a
+template was read on. A mail template is a saved design that a styled mail is
+copied from, and its inputs are read once, when the copy is made: each is
+written out as its starting value or its label. The rule below still decides
+what a design may hold, and the conversion on launch still runs.
 
 Decision 41 applied to mail. A mail template used to read the client, the
 project and the owner's settings, so what it said depended on which client was
@@ -1938,8 +1952,8 @@ the one-main-window rule), and Paste on a blank area (nothing says what a
 paste would make outside an editor).
 
 The mail reader's "..." (`reader` context), an unsent message in the list
-(`outbox`) and a template in the Styled mail column (`template`) are native
-too. The drawn `ContextMenu` stays for menus that are not one record's: the New
+(`outbox`) and a card in the Styled mail column (`styled`, which was
+`template` until decision 85) are native too. The drawn `ContextMenu` stays for menus that are not one record's: the New
 menu, filters, view options and overflow lists, a folder or account in the mail
 tree (they depend on expand and sync state only the tree holds), a timeline
 entry, an automation or request row, the template list (it acts on
@@ -2850,7 +2864,8 @@ that is not an exception on the Overview.
   the services, the channels and the agent tools (`templates.*`,
   `templates.components.*`, `templates.import_docx`, `documents.generate`)
   with their permission rows. A first install is given no example any more.
-  Mail templates and Styled mail are a separate thing and stay as they are.
+  Mail templates and Styled mail are a separate thing and stay as they are
+  (until decision 85, which makes a styled mail an ordinary mail).
 - **The rows stay, soft deleted.** Migration 0036 sets `deleted_at` on every
   document template, its pictures, every component and their pictures, and
   drops no table: a document made from a template keeps the `template_id` it
@@ -3025,3 +3040,81 @@ waiting message until it pushed the folders up.
 
 **What would reverse this:** a server-side Outbox folder that Juno writes to,
 which would make it an ordinary special folder.
+
+## 85. A styled mail is a mail, and a new one starts from a copy
+
+Styled mail was a template: laid out once on a screen of its own, then used
+through Link, Fill and Review, which filled in the values it asked for and
+sent it in one step (decisions 44 and 47). Nothing of that was a mail. It
+could not be left half written, it was not in Drafts, it could not be opened
+again after it went, and the next one like it meant filling the same fields
+in once more. What a person wanted was the mail they sent last month, with
+two lines changed.
+
+So a styled mail is an ordinary mail that happens to be laid out on the
+canvas, and that is all it is.
+
+- **It is a draft from the start.** `mail_outbox` carries the canvas in
+  `layout_json` (migration 0037, null on a plain mail), and `body_html` is
+  compiled from it on every write, the invariant `mail_templates` always had,
+  so the sender, the reader and the Sent copy never learn a canvas exists.
+  The editor (the canvas editor of decision 37 and after, with To, Subject,
+  the paperclip, Delete and Send over the sheet) saves to Drafts after a
+  pause, as the plain composer does, and only when something changed, so
+  looking at a draft never moves the seal of an agent's request to send it.
+  A draft whose `layout` is set opens in that editor from Drafts, from Outbox
+  and from an agent; any other opens in the composer.
+- **A new one is a copy.** The Styled mail column in Mail is a Start from
+  list (`services/mail-styled.ts`): styled mails, drafts and sent ones,
+  newest first, then the saved designs. "Use a copy" makes a draft with the
+  source's canvas and subject and nobody in To, and "New, empty" makes one
+  from a blank canvas. Recipients are never copied: who an earlier mail went
+  to says nothing about who this one is for.
+- **The old templates stay, as saved designs.** No row of `mail_templates`
+  is changed or deleted. Each is a card that can be copied, and can be taken
+  out of the list, which sets `hidden_at` (decision 16). There is no screen
+  that manages them, nothing edits one, and a first install still gets the
+  one example. A design written as HTML before the canvas is read into a
+  canvas when it is copied.
+- **There is no fill step.** A design that declared inputs has each
+  `{{document.<key>}}` written out in the copy as the input's starting value,
+  or its label when it has none, to be written over in place. An input block
+  becomes a paragraph or a picture, a picture with nothing to start from is
+  the editor's empty picture, a line kept only while a value was present is
+  kept, and one kept only while it was absent goes. The five variables of
+  decision 66 are the one thing still filled in, when the message is sent,
+  for a canvas as for a plain mail; any other braces left on a canvas stop
+  the send, because nothing would fill them.
+- **A styled mail is never a reply or a forward.** Those quote what they
+  answer and thread under it, and a canvas has no place for either. The
+  service refuses a layout on a draft that answers a message, and
+  `createReply` takes none, for the window and an agent alike
+  (`MailStyledReplyError`).
+- **There is one way to send, for a person and for an agent.** A draft,
+  through `requestSend`: Send in the editor, or `mail.send`, which parks
+  under Agent as before. `mail.send_from_template` and the tools that wrote
+  templates are gone. An agent reads what can be copied (`mail.styled.list`,
+  `mail.styled.get`), starts a styled draft (`mail.styled.create`, in the
+  drafts row beside `mail.draft`), and changes its layout, recipients and
+  subject with `mail.outbox.update`.
+- **What went with it.** The Styled mail screen, the template page, Link,
+  Fill and Review, the inputs editor and the Input element of the canvas
+  toolbar; the `mail-templates` screen; the service functions that edited,
+  duplicated, rendered and removed a template; `sendFromTemplate` and its
+  review; and `mail_outbox.template_id` as something written or read. The
+  column stays, because the schema only ever grows.
+
+This amends decision 44 (one way to send, not two), decision 43 (a template
+is no longer filled by anyone), decision 47 (nothing fills a mail template's
+inputs any more; they are read once, when a design is copied) and decision
+82, which said mail templates and Styled mail stay as they are.
+
+A request an agent parked with a tool that is gone can still be read under
+Agent and can no longer be approved: the answer is that the tool does not
+exist, and the agent asks again with a draft.
+
+**What would reverse this:** the same message going to many people with one
+value changed in each, often enough that copying and writing over it by hand
+is the slow part. That is a mail merge, and it would be built as one: a list
+of recipients over one styled draft, not a template with a form in front of
+it.

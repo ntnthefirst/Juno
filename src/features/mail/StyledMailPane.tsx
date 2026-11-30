@@ -1,21 +1,23 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import type { MailTemplate } from "@shared/types";
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import type { MailOutboxMessage, StyledSource, StyledSourceKind } from "@shared/types";
 import { Button } from "../../components/Button";
 import { Icon } from "../../components/Icon";
 import { LoadPicturesNotice } from "../../components/LoadPicturesNotice";
+import { RowsSkeleton } from "../../components/RowsSkeleton";
 import { messageOf } from "../../lib/errors";
 import { framed } from "../../lib/framed-preview";
-import { requestOpen } from "../../lib/open-entity";
-import { useRemotePictures } from "../../lib/remote-pictures";
 import { contextMenuFor } from "../../lib/native-menu";
-import { useCanvasFonts } from "../templates/mail/canvas/use-canvas-fonts";
-import { UseMailTemplateScreen } from "../templates/UseMailTemplateScreen";
-import { RowsSkeleton } from "../../components/RowsSkeleton";
+import { useRemotePictures } from "../../lib/remote-pictures";
+import { StyledSourceCard } from "./StyledSourceCard";
 
 type StyledMailPaneProps = {
+	/** The account a new styled mail is written from: the one in view, or the first. Null while there is none. */
+	accountId: string | null;
 	onClose: () => void;
-	/** A message was queued from a template. */
-	onSent: () => void;
+	/** A new styled draft was made, as a copy or empty, and is ready to open in the editor. */
+	onStarted: (draft: MailOutboxMessage) => void;
+	/** Raised by the screen when its mail changed, so a draft made or sent meanwhile is listed. */
+	version?: number;
 	/**
 	 * False while the composer is open and on top of this column, so one press
 	 * of Escape closes one thing.
@@ -23,127 +25,165 @@ type StyledMailPaneProps = {
 	escapeCloses?: boolean;
 };
 
-type Rendered = { templateId: string; subject: string; html: string } | { templateId: string; error: string };
+const PAGE = 24;
+
+const keyOf = (source: { kind: StyledSourceKind; id: string }) => `${source.kind}:${source.id}`;
 
 const ICON_BUTTON =
-	"flex h-8 w-8 flex-none items-center justify-center rounded-[var(--radius-md)] text-[var(--ink-muted)] transition-colors duration-[var(--duration-fast)] ease-[var(--ease)] hover:bg-[var(--hover)] hover:text-[var(--ink)]";
+	"flex h-8 w-8 flex-none items-center justify-center rounded-[var(--radius-md)] text-[var(--ink-muted)] transition-colors duration-[var(--duration-fast)] ease-[var(--ease)] hover:bg-[var(--hover)] hover:text-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus";
 
 /**
- * Styled mail beside the mailbox, as a column on the right rather than a
- * screen of its own: the templates as a list, the one picked shown below as it
- * will read, and the steps to send it in the same column once it is chosen.
+ * Styled mail beside the mailbox, as a column on the right: what a new styled
+ * mail can start from (decision 85).
  *
- * A click picks a template and shows it. A double click, Enter or Use starts
- * sending it, and the steps (who it goes to, what it asks for, how it reads)
- * replace the list in the column, so the mailbox stays in view the whole time.
- * The column widens to show a message at the width a reader sees it, and
- * narrows back again. Writing and changing templates is still the styled mail
- * screen, one press away.
+ * A styled mail is a mail, written and sent like any other, that happens to be
+ * laid out on the canvas. A new one starts as a copy of an earlier one, a
+ * draft or one that was sent, or of a saved design, which is what the mail
+ * templates of earlier versions are now. A click picks a card. A double click,
+ * Enter or "Use a copy" makes the copy, saves it to Drafts and opens it in the
+ * editor; "New, empty" does the same from a blank canvas. Nothing is sent from
+ * here, and the mailbox stays in view the whole time.
  */
-export function StyledMailPane({ onClose, onSent, escapeCloses = true }: StyledMailPaneProps) {
-	const [templates, setTemplates] = useState<MailTemplate[] | null>(null);
-	const [loadError, setLoadError] = useState<string | null>(null);
-	const [search, setSearch] = useState("");
-	const [selectedId, setSelectedId] = useState<string | null>(null);
-	const [usingId, setUsingId] = useState<string | null>(null);
+export function StyledMailPane({ accountId, onClose, onStarted, version = 0, escapeCloses = true }: StyledMailPaneProps) {
+	const [sources, setSources] = useState<StyledSource[] | null>(null);
+	const [nextCursor, setNextCursor] = useState<string | null>(null);
+	const [error, setError] = useState<string | null>(null);
+	const [selectedKey, setSelectedKey] = useState<string | null>(null);
 	const [wide, setWide] = useState(false);
-	const [rendered, setRendered] = useState<Rendered | null>(null);
-	const rows = useRef(new Map<string, HTMLButtonElement>());
+	const [wideHtml, setWideHtml] = useState<{ key: string; html: string } | null>(null);
+	const [busy, setBusy] = useState(false);
+	const cards = useRef(new Map<string, HTMLButtonElement>());
 
+	// The first page, read again whenever the screen says its mail changed.
 	useEffect(() => {
 		let cancelled = false;
-		window.juno.mail.templates
-			.list()
-			.then((list) => {
+		window.juno.mail.styled
+			.list({ limit: PAGE })
+			.then((page) => {
 				if (cancelled) return;
-				setTemplates(list);
-				setSelectedId((current) => current ?? list[0]?.id ?? null);
+				setSources(page.items);
+				setNextCursor(page.nextCursor);
+				// What was picked stays picked while it is still listed. One that went,
+				// a draft sent or deleted meanwhile, hands the pick to the first card.
+				setSelectedKey((current) =>
+					current && page.items.some((item) => keyOf(item) === current)
+						? current
+						: page.items[0]
+							? keyOf(page.items[0])
+							: null,
+				);
 			})
 			.catch((cause: unknown) => {
-				if (!cancelled) setLoadError(messageOf(cause));
+				if (!cancelled) setError(messageOf(cause));
 			});
 		return () => {
 			cancelled = true;
 		};
-	}, []);
+	}, [version]);
 
-	// Escape steps back out of sending first, then closes the column.
+	async function showMore() {
+		if (!nextCursor) return;
+		try {
+			const page = await window.juno.mail.styled.list({ limit: PAGE, cursor: nextCursor });
+			setSources((current) => [...(current ?? []), ...page.items]);
+			setNextCursor(page.nextCursor);
+		} catch (cause: unknown) {
+			setError(messageOf(cause));
+		}
+	}
+
 	useEffect(() => {
 		if (!escapeCloses) return;
 		const onKey = (event: KeyboardEvent) => {
 			if (event.key !== "Escape" || event.defaultPrevented || document.querySelector("[role='dialog'], [role='menu']")) return;
-			if (usingId) setUsingId(null);
-			else onClose();
+			onClose();
 		};
 		window.addEventListener("keydown", onKey);
 		return () => window.removeEventListener("keydown", onKey);
-	}, [usingId, onClose, escapeCloses]);
+	}, [onClose, escapeCloses]);
 
-	const needle = search.trim().toLowerCase();
-	const shown = useMemo(
-		() =>
-			(templates ?? []).filter((template) =>
-				needle
-					? [template.name, template.subject, template.description ?? ""].join(" ").toLowerCase().includes(needle)
-					: true,
-			),
-		[templates, needle],
-	);
-	const selected = templates?.find((template) => template.id === selectedId) ?? null;
-	const using = templates?.find((template) => template.id === usingId) ?? null;
+	const selected = sources?.find((source) => keyOf(source) === selectedKey) ?? null;
 
-	// Rendered with nothing typed, so every input shows its [ontbreekt: ...]
-	// marker and it is plain which parts change each time.
+	// The picked one at reading size, while the column is wide.
 	useEffect(() => {
-		if (!selectedId) return;
+		if (!wide || !selected) return;
+		const key = keyOf(selected);
 		let cancelled = false;
-		window.juno.mail.templates
-			.render({ templateId: selectedId })
-			.then((result) => {
-				if (!cancelled) setRendered({ templateId: selectedId, subject: result.subject, html: result.bodyHtml });
+		window.juno.mail.styled
+			.preview(selected.kind, selected.id)
+			.then((preview) => {
+				if (!cancelled) setWideHtml({ key, html: preview.bodyHtml });
 			})
 			.catch((cause: unknown) => {
-				if (!cancelled) setRendered({ templateId: selectedId, error: messageOf(cause) });
+				if (!cancelled) setError(messageOf(cause));
 			});
 		return () => {
 			cancelled = true;
 		};
-	}, [selectedId]);
+	}, [wide, selected]);
+	const shownWide = wide && selected && wideHtml?.key === keyOf(selected) ? wideHtml.html : null;
+	const remote = useRemotePictures(shownWide ?? "");
 
-	const current = rendered && rendered.templateId === selectedId ? rendered : null;
-	const fonts = useCanvasFonts(selected?.layout?.fonts ?? []);
-	const remote = useRemotePictures(current && "html" in current ? current.html : "");
-
-	function onListKey(event: React.KeyboardEvent) {
-		if (shown.length === 0) return;
-		const index = shown.findIndex((template) => template.id === selectedId);
-		if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-			event.preventDefault();
-			const next = shown[Math.min(Math.max(index + (event.key === "ArrowDown" ? 1 : -1), 0), shown.length - 1)];
-			if (next) {
-				setSelectedId(next.id);
-				rows.current.get(next.id)?.focus();
-			}
+	/** A new styled draft, saved to Drafts and handed to the screen to open. */
+	async function start(from: StyledSource | null) {
+		if (busy) return;
+		if (!accountId) {
+			setError("Add a mail account under Settings before writing a styled mail.");
+			return;
 		}
-		if (event.key === "Enter" && selectedId) {
-			event.preventDefault();
-			setUsingId(selectedId);
+		setBusy(true);
+		setError(null);
+		try {
+			onStarted(await window.juno.mail.styled.create({ accountId, from: from ? { kind: from.kind, id: from.id } : null }));
+		} catch (cause: unknown) {
+			setError(messageOf(cause));
+		} finally {
+			setBusy(false);
 		}
 	}
 
-	// The platform's menu for a template (decision 59). It says "Show narrow"
-	// while this one is the template shown at full size.
-	function menuFor(template: MailTemplate) {
+	async function removeDesign(source: StyledSource) {
+		setError(null);
+		try {
+			await window.juno.mail.styled.hideDesign(source.id);
+			const left = (sources ?? []).filter((entry) => keyOf(entry) !== keyOf(source));
+			setSources(left);
+			setSelectedKey((current) => (current === keyOf(source) ? (left[0] ? keyOf(left[0]) : null) : current));
+		} catch (cause: unknown) {
+			setError(messageOf(cause));
+		}
+	}
+
+	function onListKey(event: ReactKeyboardEvent) {
+		if (!sources || sources.length === 0) return;
+		const index = sources.findIndex((source) => keyOf(source) === selectedKey);
+		if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+			event.preventDefault();
+			const next = sources[Math.min(Math.max(index + (event.key === "ArrowDown" ? 1 : -1), 0), sources.length - 1)];
+			if (next) {
+				setSelectedKey(keyOf(next));
+				cards.current.get(keyOf(next))?.focus();
+			}
+		}
+		if (event.key === "Enter" && selected) {
+			event.preventDefault();
+			void start(selected);
+		}
+	}
+
+	// The platform's menu for a card (decision 59). It says "Show narrow" while
+	// this one is the card shown wide, and only a saved design can leave the list.
+	function menuFor(source: StyledSource) {
+		const key = keyOf(source);
 		return contextMenuFor(
-			{ kind: "template", id: template.id, ...(wide && selectedId === template.id ? { context: "detail" as const } : {}) },
+			{ kind: "styled", id: source.id, ...(wide && selectedKey === key ? { context: "detail" as const } : {}) },
 			{
-				"use-template": () => setUsingId(template.id),
+				"use-copy": () => void start(source),
 				"show-wide": () => {
-					setSelectedId(template.id);
-					setWide((value) => !(value && selectedId === template.id));
+					setSelectedKey(key);
+					setWide((value) => !(value && selectedKey === key));
 				},
-				"open-template": () => requestOpen({ kind: "mail-template", id: template.id, mode: "view" }),
-				edit: () => requestOpen({ kind: "mail-template", id: template.id, mode: "edit" }),
+				"remove-from-list": () => void removeDesign(source),
 			},
 		);
 	}
@@ -151,155 +191,95 @@ export function StyledMailPane({ onClose, onSent, escapeCloses = true }: StyledM
 	return (
 		<aside
 			aria-label="Styled mail"
-			className="animate-slide flex h-full min-h-0 flex-none flex-col border-l border-[var(--line)] bg-[var(--surface)]"
-			style={{ width: wide ? "min(760px, 62%)" : "360px" }}
+			className="animate-slide flex h-full min-h-0 flex-none border-l border-[var(--line)] bg-[var(--surface)]"
+			style={{ width: wide ? "min(980px, 70%)" : "420px" }}
 		>
-			{using ? (
-				<UseMailTemplateScreen
-					key={using.id}
-					template={using}
-					variant="panel"
-					onBack={() => setUsingId(null)}
-					onCreated={() => {
-						setUsingId(null);
-						onSent();
-					}}
-				/>
-			) : (
-				<>
-					<div className="flex flex-none items-center gap-1 px-4 pt-3 pb-2">
-						<h2 className="min-w-0 flex-1 truncate text-base font-[var(--weight-semibold)]">
-							Styled mail
-						</h2>
-						<button
-							type="button"
-							onClick={() => setWide((value) => !value)}
-							aria-label={wide ? "Show narrow" : "Show full size"}
-							title={wide ? "Show narrow" : "Show full size"}
-							aria-pressed={wide}
-							className={ICON_BUTTON}
-						>
-							<Icon name={wide ? "collapse" : "expand"} size={16} />
-						</button>
-						<button type="button" onClick={onClose} aria-label="Close" title="Close" className={ICON_BUTTON}>
-							<Icon name="close" size={16} />
-						</button>
+			{wide ? (
+				<div className="flex min-h-0 min-w-0 flex-1 flex-col border-r border-[var(--line)] bg-[var(--sunken)] p-4">
+					<div className="flex-none">
+						<LoadPicturesNotice pending={remote.pending} onConfirm={remote.confirm} />
 					</div>
+					{shownWide && selected ? (
+						<iframe
+							title={`Preview of ${selected.name || "this mail"}`}
+							srcDoc={framed(shownWide, "", remote.pictures)}
+							sandbox=""
+							referrerPolicy="no-referrer"
+							className="block min-h-0 w-full flex-1 rounded-[var(--radius-md)] border border-[var(--line)] bg-[var(--canvas-paper)]"
+						/>
+					) : (
+						<p className="text-sm text-[var(--ink-muted)]">{selected ? "Rendering." : "Pick a card to see it here."}</p>
+					)}
+				</div>
+			) : null}
 
-					<div className="flex-none px-4 pb-2">
-						<label className="flex h-8 items-center gap-2 rounded-[var(--radius-md)] border border-[var(--line)] bg-[var(--surface)] px-2.5 focus-within:border-[var(--accent)]">
-							<Icon name="search" size={14} className="flex-none text-[var(--ink-muted)]" />
-							<input
-								type="search"
-								value={search}
-								onChange={(event) => setSearch(event.target.value)}
-								placeholder="Find a template"
-								aria-label="Find a template"
-								className="min-w-0 flex-1 bg-transparent text-dense text-[var(--ink)] outline-none placeholder:text-[var(--ink-muted)]"
-							/>
-						</label>
-					</div>
+			<div className="flex h-full min-h-0 w-[420px] flex-none flex-col">
+				<div className="flex h-16 flex-none items-center gap-1 border-b border-[var(--line)] pr-3 pl-6">
+					<h2 className="min-w-0 flex-1 truncate text-lg font-[var(--weight-semibold)]">Styled mail</h2>
+					<Button size="dense" disabled={busy} onClick={() => void start(null)}>
+						New, empty
+					</Button>
+					{wide ? (
+						<button type="button" onClick={() => setWide(false)} aria-label="Show narrow" title="Show narrow" className={ICON_BUTTON}>
+							<Icon name="collapse" size={16} />
+						</button>
+					) : null}
+					<button type="button" onClick={onClose} aria-label="Close" title="Close" className={ICON_BUTTON}>
+						<Icon name="close" size={16} />
+					</button>
+				</div>
 
-					<ul
-						aria-label="Templates"
-						onKeyDown={onListKey}
-						className="max-h-[38%] flex-none overflow-y-auto border-b border-[var(--line)] px-2 pb-2"
-					>
-						{loadError ? (
-							<li role="alert" data-selectable className="px-2 py-2 text-sm text-[var(--risk)]">
-								{loadError}
-							</li>
-						) : templates === null ? (
-							<li><RowsSkeleton rows={4} divided={false} trailing={false} /></li>
-						) : shown.length === 0 ? (
-							<li className="px-2 py-2 text-sm text-[var(--ink-muted)]">
-								{needle ? "Nothing matches." : "No styled mail yet. Make one in Styled mail."}
-							</li>
-						) : (
-							shown.map((template) => {
-								const active = template.id === selectedId;
+				<div className="min-h-0 flex-1 overflow-y-auto px-6 pt-5 pb-4">
+					<h3 className="pb-3 text-overline text-[var(--ink-muted)] uppercase">Start from</h3>
+					{error ? (
+						<p role="alert" data-selectable className="mb-3 border-l-2 border-[var(--risk)] pl-3 text-sm text-[var(--risk)]">
+							{error}
+						</p>
+					) : null}
+					{sources === null ? (
+						error ? null : (
+							<RowsSkeleton rows={3} divided={false} trailing={false} />
+						)
+					) : sources.length === 0 ? (
+						<p className="max-w-[62ch] text-sm text-[var(--ink-muted)]">
+							No styled mail yet. Start an empty one, and it will be here to copy the next time.
+						</p>
+					) : (
+						<ul aria-label="Start from" onKeyDown={onListKey} className="flex flex-col gap-3">
+							{sources.map((source) => {
+								const key = keyOf(source);
 								return (
-									<li key={template.id}>
-										<button
-											type="button"
-											ref={(element) => {
-												if (element) rows.current.set(template.id, element);
-												else rows.current.delete(template.id);
-											}}
-											onClick={() => setSelectedId(template.id)}
-											onDoubleClick={() => setUsingId(template.id)}
-											onContextMenu={menuFor(template)}
-											aria-current={active ? "true" : undefined}
-											title="Double click to use"
-											className={[
-												"flex w-full flex-col rounded-[var(--radius-md)] px-2 py-1.5 text-left transition-colors duration-[var(--duration-fast)] ease-[var(--ease)]",
-												active ? "bg-[var(--accent-soft)]" : "hover:bg-[var(--hover)]",
-											].join(" ")}
-										>
-											<span
-												className={`truncate text-dense font-[var(--weight-medium)] ${active ? "text-[var(--accent)]" : "text-[var(--ink)]"}`}
-											>
-												{template.name}
-											</span>
-											<span className="truncate text-sm text-[var(--ink-muted)]">
-												{template.description || template.subject}
-											</span>
-										</button>
-									</li>
+									<StyledSourceCard
+										key={key}
+										source={source}
+										selected={key === selectedKey}
+										onSelect={() => setSelectedKey(key)}
+										onUse={() => void start(source)}
+										onContextMenu={menuFor(source)}
+										buttonRef={(element) => {
+											if (element) cards.current.set(key, element);
+											else cards.current.delete(key);
+										}}
+									/>
 								);
-							})
-						)}
-					</ul>
+							})}
+						</ul>
+					)}
+					{nextCursor ? (
+						<div className="pt-3">
+							<Button size="dense" onClick={() => void showMore()}>
+								Show more
+							</Button>
+						</div>
+					) : null}
+				</div>
 
-					<div className="flex min-h-0 flex-1 flex-col px-4 pt-3 pb-3">
-						{selected ? (
-							<>
-								<div className="flex flex-none items-start gap-2">
-									<div className="min-w-0 flex-1">
-										<p className="truncate text-dense font-[var(--weight-semibold)]">{selected.name}</p>
-										<p className="truncate text-sm text-[var(--ink-muted)]">
-											{current && "subject" in current ? current.subject : selected.subject}
-										</p>
-									</div>
-									<Button size="dense" variant="primary" onClick={() => setUsingId(selected.id)}>
-										Use
-									</Button>
-								</div>
-								<div className="mt-2 flex-none">
-									<LoadPicturesNotice pending={remote.pending} onConfirm={remote.confirm} />
-								</div>
-								{current && "error" in current ? (
-									<p role="alert" data-selectable className="mt-2 text-sm text-[var(--risk)]">
-										{current.error}
-									</p>
-								) : current ? (
-									<div className="mt-1 min-h-0 flex-1 overflow-hidden rounded-[var(--radius-md)] border border-[var(--line)]">
-										<iframe
-											title={`Preview of ${selected.name}`}
-											srcDoc={framed(current.html, fonts.css, remote.pictures)}
-											sandbox=""
-											referrerPolicy="no-referrer"
-											className="block h-full w-full bg-[var(--surface)]"
-										/>
-									</div>
-								) : (
-									<p className="mt-2 text-sm text-[var(--ink-muted)]">Rendering.</p>
-								)}
-							</>
-						) : (
-							<p className="text-sm text-[var(--ink-muted)]">Pick a template to see it here.</p>
-						)}
-					</div>
-
-					<div className="flex flex-none items-center justify-between gap-2 border-t border-[var(--line)] px-4 py-2">
-						<span className="text-micro text-[var(--ink-muted)]">Double click a template to use it.</span>
-						<Button size="dense" onClick={() => requestOpen({ kind: "screen", screen: "mail-templates" })}>
-							Manage
-						</Button>
-					</div>
-				</>
-			)}
-
+				<div className="flex flex-none items-center justify-end border-t border-[var(--line)] px-6 py-4">
+					<Button variant="primary" disabled={busy || !selected} onClick={() => (selected ? void start(selected) : undefined)}>
+						Use a copy
+					</Button>
+				</div>
+			</div>
 		</aside>
 	);
 }

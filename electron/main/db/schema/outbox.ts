@@ -81,6 +81,13 @@ export const mailOutbox = sqliteTable(
 		bodyText: text("body_text").notNull().default(""),
 		/** The rendered HTML, in the house style. Null means text only. */
 		bodyHtml: text("body_html"),
+		/**
+		 * The canvas a styled mail is laid out on (decision 85). Null means a
+		 * plain mail. When set, `body_html` is always compiled from it, the
+		 * invariant `mail_templates` has, so nothing below the editor learns that
+		 * a canvas exists.
+		 */
+		layoutJson: text("layout_json"),
 		/** Generated once at creation, so a retry never sends under a new id. */
 		messageId: text("message_id").notNull(),
 		/** Threading headers, copied from the message being answered. */
@@ -91,6 +98,7 @@ export const mailOutbox = sqliteTable(
 		threadId: text("thread_id").references(() => mailThreads.id),
 		clientId: text("client_id").references(() => clients.id),
 		projectId: text("project_id").references(() => projects.id),
+		/** Written by versions that sent a template in one step. Nothing writes or reads it any more (decision 85). */
 		templateId: text("template_id").references(() => mailTemplates.id),
 		/** user or agent. An agent's message waits for a person. */
 		requestedBy: text("requested_by").notNull().default("user"),

@@ -3,6 +3,7 @@ import type { IconName } from "../../components/Icon";
 import { requestOpenClient } from "../../lib/open-client";
 import { offerDraft } from "../../lib/open-draft";
 import { requestOpen, type OpenTarget } from "../../lib/open-entity";
+import { requestScreenAction } from "../../lib/screen-actions";
 
 export const KIND_ICONS: Record<AgentEntityKind, IconName> = {
 	client: "client",
@@ -36,7 +37,7 @@ export function isOpenable(entity: AgentEntityRef): boolean {
 /**
  * Opens the record a request names, as far as that is possible: the record
  * itself for a client, a project, a document, a conversation, a draft, an
- * event, a reminder or a styled mail, and otherwise the screen it lives on.
+ * event or a reminder, and otherwise the screen it lives on.
  */
 export async function openEntity(entity: AgentEntityRef): Promise<void> {
 	switch (entity.kind) {
@@ -47,7 +48,8 @@ export async function openEntity(entity: AgentEntityRef): Promise<void> {
 			requestOpen({ kind: "reminder", id: entity.id });
 			return;
 		case "mailTemplate":
-			requestOpen({ kind: "mail-template", id: entity.id, mode: "view" });
+			// A saved design has no page of its own: it is a card in the Start from column of Mail.
+			requestScreenAction("mail", "styled-mail");
 			return;
 		case "client":
 			requestOpenClient(entity.id, entity.label ?? "Client");

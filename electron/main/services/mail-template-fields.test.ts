@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { TemplateInput } from "../../shared/types";
-import { adoptRecordPlaceholders, foreignMailPlaceholders, keyForPath, mailContext } from "./mail-template-fields";
+import { adoptRecordPlaceholders, foreignMailPlaceholders, keyForPath } from "./mail-template-fields";
 
 const naam: TemplateInput = { key: "naam", label: "Naam", kind: "text", required: true };
 
@@ -17,22 +17,6 @@ describe("keyForPath", () => {
 		expect(keyForPath("owner.businessName")).toBe("owner_business_name");
 		expect(keyForPath("document.dueOn")).toBe("due_on");
 		expect(keyForPath("project.agreedValue")).toBe("project_agreed_value");
-	});
-});
-
-describe("mailContext", () => {
-	it("reports a required input left blank, and not an optional one", () => {
-		const optional: TemplateInput = { key: "btw", label: "Btw", kind: "text", required: false };
-		expect(mailContext([naam, optional], { naam: "  " }).missing).toEqual(["document.naam"]);
-	});
-
-	it("takes a picture as bytes or an https address, and nothing else", () => {
-		const foto: TemplateInput = { key: "foto", label: "Foto", kind: "image", required: true };
-		const at = (value: string) => (mailContext([foto], { foto: value }).context.document as Record<string, string>).foto;
-		expect(at("https://www.example.com/foto.jpg")).toBe("https://www.example.com/foto.jpg");
-		expect(at("data:image/png;base64,AAAA")).toBe("data:image/png;base64,AAAA");
-		expect(at("file:///C:/geheim.png")).toMatch(/^data:image\/svg\+xml/);
-		expect(mailContext([foto], { foto: "javascript:alert(1)" }).missing).toEqual(["document.foto"]);
 	});
 });
 

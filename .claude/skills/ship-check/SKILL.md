@@ -111,8 +111,7 @@ prefix so they appear in future sweeps.
 **Every remaining `TODO(asset)` and `TODO(copy)` goes in the Step 8 report**, one
 line each, in plain language, saying what is missing and why it matters. A
 `TODO(copy)` sitting in a contract template is a release blocker, not a footnote:
-a missing clause in a document someone signs is the worst kind of gap
-([template-new](../template-new/SKILL.md)).
+a missing clause in a document someone signs is the worst kind of gap.
 
 ## Step 6 — Sweep for AI tells
 
@@ -150,8 +149,9 @@ With the packaged build running, walk every screen:
       that pushes its own container.
 - [ ] Empty, loading and error states on every screen, forced by hand.
 - [ ] Tab through each screen: visible focus everywhere, Escape closes dialogs.
-- [ ] Render one document template and one email template to preview, including
-      the case where every optional field is empty.
+- [ ] Start a styled mail as a copy of a saved design and look at its preview,
+      including a design that asked for values, each of which has to read as
+      words and not as braces.
 - [ ] Console has no errors.
 - [ ] The MCP tool list is complete: every service verb has a tool, and
       everything that sends, signs, deletes or files refuses without confirmation

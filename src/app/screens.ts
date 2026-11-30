@@ -5,7 +5,6 @@ export type ScreenId =
 	| "overview"
 	| "calendar"
 	| "mail"
-	| "mail-templates"
 	| "notes"
 	| "files"
 	| "clients"
@@ -38,7 +37,6 @@ export const SCREEN_LABELS: Record<ScreenId, string> = {
 	overview: "Overview",
 	calendar: "Calendar",
 	mail: "Mail",
-	"mail-templates": "Styled mail",
 	notes: "Notes",
 	files: "Files",
 	clients: "Clients",
@@ -52,7 +50,6 @@ export const SIDEBAR_ENTRY: Record<ScreenId, ScreenId> = {
 	overview: "overview",
 	calendar: "calendar",
 	mail: "mail",
-	"mail-templates": "mail",
 	notes: "notes",
 	files: "files",
 	clients: "clients",
@@ -73,7 +70,6 @@ export const NEW_ON: Partial<Record<ScreenId, { screen: ScreenId; label: string 
 	clients: { screen: "clients", label: "New client" },
 	projects: { screen: "projects", label: "New project" },
 	mail: { screen: "mail", label: "New message" },
-	"mail-templates": { screen: "mail", label: "New message" },
 	notes: { screen: "notes", label: "New note" },
 	files: { screen: "files", label: "New page" },
 };
@@ -116,7 +112,6 @@ const MAIL_NEW: NewMenuEntry[] = [
 
 export const NEW_MENUS: Partial<Record<ScreenId, NewMenuEntry[]>> = {
 	mail: MAIL_NEW,
-	"mail-templates": MAIL_NEW,
 	calendar: [
 		{ screen: "calendar", label: "New event", icon: "calendar" },
 		{ screen: "calendar", action: "new-reminder", label: "New reminder", icon: "reminders" },

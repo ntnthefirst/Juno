@@ -24,12 +24,12 @@ import type {
 	MailRulePatch,
 	MailRuleRunQuery,
 	MailReplyMode,
-	MailTemplateDraft,
-	MailTemplateSendInput,
-	MailTemplateInput,
-	MailTemplatePatch,
+	MailLayoutPreviewInput,
 	MailThreadIdsQuery,
 	MailThreadListQuery,
+	StyledDraftInput,
+	StyledSourceKind,
+	StyledSourceQuery,
 } from "../../shared/types";
 import * as actions from "../services/mail-actions";
 import * as accounts from "../services/mail-accounts";
@@ -49,6 +49,7 @@ import * as recipients from "../services/mail-recipients";
 import * as rules from "../services/mail-rules";
 import { isHttpsLink } from "../../shared/mail-link";
 import * as sender from "../services/mail-send";
+import * as styled from "../services/mail-styled";
 import * as sync from "../services/mail-sync";
 import * as templates from "../services/mail-templates";
 import * as threads from "../services/mail-threads";
@@ -194,14 +195,15 @@ export function registerMailIpc(): void {
 		await shell.openExternal(url);
 	});
 
-	ipcMain.handle("mail.templates.list", () => templates.list());
-	ipcMain.handle("mail.templates.get", (_event, id: string) => templates.get(id));
-	ipcMain.handle("mail.templates.create", (_event, input: MailTemplateInput) => templates.create(input));
-	ipcMain.handle("mail.templates.update", (_event, id: string, patch: MailTemplatePatch) =>
-		templates.update(id, patch),
+	// Styled mail: what a new one starts from, and making one as a copy. It is a
+	// draft afterwards, written and sent through mail.outbox like any other.
+	ipcMain.handle("mail.styled.list", (_event, query?: StyledSourceQuery) => styled.styledSources(query ?? {}));
+	ipcMain.handle("mail.styled.get", (_event, kind: StyledSourceKind, id: string) => styled.styledSource(kind, id));
+	ipcMain.handle("mail.styled.preview", (_event, kind: StyledSourceKind, id: string) =>
+		styled.styledPreview(kind, id),
 	);
-	ipcMain.handle("mail.templates.listAll", () => templates.listAll());
-	ipcMain.handle("mail.templates.remove", (_event, id: string) => templates.remove(id));
+	ipcMain.handle("mail.styled.create", (_event, input: StyledDraftInput) => styled.createStyledDraft(input));
+	ipcMain.handle("mail.styled.hideDesign", (_event, id: string) => styled.hideDesign(id));
 	ipcMain.handle("mail.blocks.list", (_event, kind?: ComposeBlockKind) => blocks.list(kind));
 	ipcMain.handle("mail.blocks.get", (_event, id: string) => blocks.get(id));
 	ipcMain.handle("mail.blocks.create", (_event, input: ComposeBlockInput) => blocks.create(input));
@@ -230,26 +232,17 @@ export function registerMailIpc(): void {
 	ipcMain.handle("mail.blocks.render", (_event, id: string, context: ComposeBlockContext) =>
 		blocks.render(id, context),
 	);
-	ipcMain.handle("mail.templates.hide", (_event, id: string) => templates.hide(id));
-	ipcMain.handle("mail.templates.unhide", (_event, id: string) => templates.unhide(id));
-	ipcMain.handle("mail.templates.duplicate", (_event, id: string) => templates.duplicate(id));
 	ipcMain.handle("mail.templates.parseBody", (_event, html: string) => templates.parseBody(html));
 	ipcMain.handle("mail.templates.loadPicture", (_event, address: string) => pictures.loadPicture(address));
 	ipcMain.handle("mail.templates.loadGoogleFont", (_event, request: GoogleFontRequest) => fonts.loadGoogleFont(request));
 	ipcMain.handle("mail.templates.convertBlock", (_event, input: MailBlockConversion) => templates.convertBlock(input));
-	ipcMain.handle("mail.templates.preview", (_event, draft: MailTemplateDraft) =>
-		templates.previewDraft(draft),
-	);
-	ipcMain.handle("mail.templates.render", (_event, input: Parameters<typeof templates.renderTemplate>[0]) =>
-		templates.renderTemplate(input),
+	ipcMain.handle("mail.templates.preview", (_event, input: MailLayoutPreviewInput) =>
+		templates.previewLayout(input),
 	);
 
 	ipcMain.handle("mail.outbox.list", (_event, query?: MailOutboxListQuery) => outbox.list(query ?? {}));
 	ipcMain.handle("mail.outbox.get", (_event, id: string) => outbox.get(id));
 	ipcMain.handle("mail.outbox.counts", (_event, accountId?: string) => outbox.counts(accountId));
-	ipcMain.handle("mail.outbox.sendFromTemplate", (_event, input: MailTemplateSendInput) =>
-		outbox.sendFromTemplate(input),
-	);
 	ipcMain.handle("mail.outbox.createDraft", (_event, input: MailDraftInput) => outbox.createDraft(input));
 	ipcMain.handle("mail.outbox.updateDraft", (_event, id: string, patch: MailDraftPatch) =>
 		outbox.updateDraft(id, patch),

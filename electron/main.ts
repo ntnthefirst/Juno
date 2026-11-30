@@ -63,7 +63,7 @@ import * as mailRules from "./main/services/mail-rules";
 import * as mailSync from "./main/services/mail-sync";
 import * as calendarSubscriptions from "./main/services/calendar-subscriptions";
 import { ensureMailBlocksSeeded } from "./main/services/mail-blocks";
-import { adoptRecordValues, ensureMailTemplatesSeeded } from "./main/services/mail-templates";
+import { adoptRecordValues, create as createSavedDesign, ensureMailTemplatesSeeded } from "./main/services/mail-templates";
 import { configureMailTransport } from "./main/services/mail-transport";
 import { configureMailThreads } from "./main/services/mail-threads";
 import { ensureSeeded } from "./main/services/seed";
@@ -546,7 +546,22 @@ if (!app.requestSingleInstanceLock()) {
 									isSpecimen: false,
 								})
 							).toString("base64");
-							const created = (await window.webContents.executeJavaScript(`(async () => {
+							// A saved design of the walk's own, the way an install that used mail
+						// templates has them: hand-written HTML that asks for three values. No
+						// window makes one any more, so it is written by the service. A copy
+						// of it is how the walk reaches a canvas that was read from HTML.
+						await createSavedDesign({
+							name: "Herinnering betaling",
+							subject: "Herinnering: {{ document.title }}",
+							bodyHtml:
+								"<p>Beste {{ document.contact_name }},</p><p>Volgens mijn administratie staat {{ document.title }} nog open. Mogelijk is de betaling al onderweg.</p><p>Met vriendelijke groeten,<br>{{ document.sender_name }}</p>",
+							inputs: [
+								{ key: "title", label: "Document", kind: "text", required: true },
+								{ key: "contact_name", label: "Aanspreking", kind: "text", required: true },
+								{ key: "sender_name", label: "Uw naam", kind: "text", required: true },
+							],
+						});
+						const created = (await window.webContents.executeJavaScript(`(async () => {
 								const b = window.juno;
 								const statuses = await b.reference.getSet("client_status");
 								const active = statuses.items.find((i) => i.key === "active") ?? statuses.items[0];
@@ -616,19 +631,6 @@ if (!app.requestSingleInstanceLock()) {
 								// in-memory mailbox the main process swapped in above. This is
 								// what exercises the credential store, the scheme host and the
 								// reader's frame policy.
-								// A hand-written template of the walk's own. A fresh install ships
-								// none of the old ones, and the walk below still needs one that is
-								// HTML only, to read in the code view and to lay out on a canvas.
-								await b.mail.templates.create({
-									name: "Herinnering betaling",
-									subject: "Herinnering: {{ document.title }}",
-									bodyHtml: "<p>Beste {{ document.contact_name }},</p><p>Volgens mijn administratie staat {{ document.title }} nog open. Mogelijk is de betaling al onderweg.</p><p>Met vriendelijke groeten,<br>{{ document.sender_name }}</p>",
-									inputs: [
-										{ key: "title", label: "Document", kind: "text", required: true },
-										{ key: "contact_name", label: "Aanspreking", kind: "text", required: true },
-										{ key: "sender_name", label: "Uw naam", kind: "text", required: true },
-									],
-								});
 								// Two addresses and a number, so the lists under Your business are
 								// photographed with something in them. The second one is the case
 								// the lists exist for: an address that is kept and never read.
@@ -1361,7 +1363,7 @@ if (!app.requestSingleInstanceLock()) {
 										"Page",
 										"Agent",
 										"Agent log",
-										"Mail templates",
+										"Styled mail",
 									]
 								: ["Clients"];
 							for (const screen of screens) {
@@ -1380,7 +1382,7 @@ if (!app.requestSingleInstanceLock()) {
 											? "Projects"
 										: screen === "Project record" || screen === "Projects as a list"
 											? "Projects"
-											: screen === "Drafts" || screen === "Mail templates"
+											: screen === "Drafts" || screen === "Styled mail"
 												? "Mail"
 												: screen === "Reminders"
 														? "Overview"
@@ -1493,24 +1495,36 @@ if (!app.requestSingleInstanceLock()) {
 								}
 								if (route && !(await pressText(route)))
 									throw new Error(`Smoke: no "${route}" to press on the way to ${screen}`);
-								if (screen === "Mail templates") {
+								if (screen === "Styled mail") {
 									// Styled mail is a column beside the mailbox, opened from the
-									// title bar, and its Manage button leads to the full screen.
+									// title bar: what a new styled mail can start from (decision 85).
+									// The two saved designs are the example a first install is given
+									// and the hand-written one the walk made.
 									const pane = (await window.webContents.executeJavaScript(
 										`(async () => {
+											const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 											const toggle = [...document.querySelectorAll("header button")].find((el) => el.textContent.trim() === "Styled mail");
 											if (!toggle) return "no styled mail button in the title bar";
 											if (toggle.getAttribute("aria-pressed") !== "true") toggle.click();
-											await new Promise((r) => setTimeout(r, 900));
+											await wait(900);
 											const aside = document.querySelector("aside[aria-label='Styled mail']");
 											if (!aside) return "the styled mail column did not open";
-											if (!aside.querySelector("iframe")) return "the column shows no preview";
+											const cards = () => [...aside.querySelectorAll("ul[aria-label='Start from'] li")].map((el) => el.textContent);
+											for (let tries = 0; tries < 30 && cards().length === 0; tries++) await wait(150);
+											if (!cards().some((text) => text.includes("Herinnering betaling") && text.includes("Saved design"))) return "the saved design is not a card: " + cards().join(" | ");
+											if (!cards().some((text) => text.includes("Voorbeeld met alle onderdelen"))) return "the example is not a card";
+											const buttons = [...aside.querySelectorAll("button")].map((el) => el.textContent.trim());
+											if (!buttons.includes("New, empty")) return "no New, empty";
+											if (!buttons.includes("Use a copy")) return "no Use a copy";
+											if (buttons.includes("Manage")) return "the column still offers Manage";
+											for (let tries = 0; tries < 40 && aside.querySelectorAll("li iframe").length < 2; tries++) await wait(150);
+											if (aside.querySelectorAll("li iframe").length < 2) return "a card does not show its message";
+											if ([...aside.querySelectorAll("li iframe")].some((frame) => frame.getAttribute("sandbox") !== "")) return "a card's frame is not sandboxed";
 											return "ok";
 										})()`,
 									)) as string;
 									if (pane !== "ok") throw new Error(`Smoke: styled mail column ${pane}`);
 									writeFileSync(joinPath(shotDir, `mail-styled-pane.png`), (await capture(window.webContents)).toPNG());
-									if (!(await pressText("Manage"))) throw new Error("Smoke: no Manage in the styled mail column");
 								}
 								if (screen === "Notes") {
 									// The first note opens beside the list, and ticking a line saves it.
@@ -2402,86 +2416,192 @@ if (!app.requestSingleInstanceLock()) {
 										);
 									}
 								}
-								if (screen === "Mail templates") {
-									// Opens a template so the preview path runs for real: the
-									// list renders, the row opens a preview, and the preview asks the
-									// service to fill the template. A typecheck proves none of that,
-									// and the preview is where a template screen would throw. It is
-									// the hand-written one the walk made, which the steps after this
-									// need.
-									const opened = (await window.webContents.executeJavaScript(
-										`(async () => {
-											const wanted = "Herinnering betaling";
-											const row = [...document.querySelectorAll("main ul li button")].find((el) => el.textContent.includes(wanted));
-											if (!row) return "no template row";
-											row.click();
-											await new Promise((r) => setTimeout(r, 900));
-											const main = document.querySelector("main");
-											if (!main) return "no main";
-											const use = [...main.querySelectorAll("button")].find((el) => el.textContent.trim() === "Use");
-											const edit = [...main.querySelectorAll("button")].find((el) => el.textContent.trim() === "Edit" || el.getAttribute("aria-label") === "Edit");
-											if (!use || !edit) return "the preview has no use and edit actions";
-											if (!main.querySelector("iframe")) return "the preview has no frame";
-											return "ok";
-										})()`,
-									)) as string;
-									if (opened !== "ok") throw new Error(`Smoke: ${screen} ${opened}`);
-									// A mail template is read on a page of its own, and the frame is
-									// as tall as the message rather than a fixed box.
-									await new Promise((r) => setTimeout(r, 600));
-									for (const theme of ["light", "dark"] as const) {
-										nativeTheme.themeSource = theme;
-										await window.webContents.executeJavaScript(
-											`document.documentElement.setAttribute("data-theme", ${JSON.stringify(theme)})`,
-										);
-										await new Promise((r) => setTimeout(r, 400));
-										writeFileSync(joinPath(shotDir, `mail-template-page-${theme}.png`), (await capture(window.webContents)).toPNG());
-									}
-								}
-								if (screen === "Mail templates") {
-									// One document underneath every view (docs/editors.md section 2):
-									// switching to Code has to show the very text the body was
-									// rendering, not a blank editor or a stale one. Then onto a
-									// canvas, because the template the walk made is hand-written HTML and
-									// converting one is the only way the canvas is reached at all: a
-									// fresh install ships only the example, and that one is a canvas.
-									const edited = (await window.webContents.executeJavaScript(
+								if (screen === "Styled mail") {
+									// A styled mail is a mail (decision 85): "New, empty" makes a
+									// draft and opens it on the canvas, what is typed saves itself
+									// to Drafts, and it is found there, reopened and deleted like
+									// any draft. A typecheck proves none of that.
+									const shootThemes = async (name: string) => {
+										for (const theme of ["light", "dark"] as const) {
+											nativeTheme.themeSource = theme;
+											await window.webContents.executeJavaScript(
+												`document.documentElement.setAttribute("data-theme", ${JSON.stringify(theme)})`,
+											);
+											await new Promise((r) => setTimeout(r, 400));
+											writeFileSync(joinPath(shotDir, `${name}-${theme}.png`), (await capture(window.webContents)).toPNG());
+										}
+									};
+									const started = (await window.webContents.executeJavaScript(
 										`(async () => {
 											const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-											const edit = [...document.querySelectorAll("main button")].find((el) => el.textContent.trim() === "Edit" || el.getAttribute("aria-label") === "Edit");
-											if (!edit) return "no edit action";
-											edit.click();
-											// The editor loads the template before it paints anything, so
-											// this waits for the panel rather than guessing at how long
-											// a cold read of the row takes.
-											const until = async (find) => {
-												for (let tries = 0; tries < 20; tries++) {
+											const until = async (find, tries = 40) => {
+												for (let at = 0; at < tries; at++) {
 													const found = find();
 													if (found) return found;
 													await wait(150);
 												}
 												return null;
 											};
-											if (!(await until(() => document.querySelector('button[aria-label="Hide the panel"]')))) return "no editor panel";
-											const visual = await until(() => document.querySelector('[aria-label="Message body"]'));
-											if (!visual) return "no visual editor";
-											const visualText = visual.textContent.trim();
-											if (!visualText) return "the visual editor is empty";
+											const aside = document.querySelector("aside[aria-label='Styled mail']");
+											const empty = [...aside.querySelectorAll("button")].find((el) => el.textContent.trim() === "New, empty");
+											empty.click();
+											const fields = await until(() => document.querySelector("[data-styled-fields]"));
+											if (!fields) {
+												const alert = document.querySelector("[role=alert]");
+												return "New, empty opened no editor" + (alert ? ": " + alert.textContent.trim() : "");
+											}
+											if (!document.querySelector('button[aria-label="Drag to change the height of the sheet"]')) return "a new styled mail did not open on a canvas";
+											if (!document.querySelector('button[aria-label="Hide the layers"]')) return "no layers column";
+											if (![...document.querySelectorAll("h3")].some((el) => el.textContent.trim() === "Breakpoints")) return "no design panel";
+											const labels = [...fields.querySelectorAll("label")].map((el) => el.textContent.trim());
+											for (const wanted of ["To", "Subject"]) {
+												if (!labels.some((text) => text.startsWith(wanted))) return "no " + wanted + " field over the canvas";
+											}
+											const buttons = [...fields.querySelectorAll("button")].map((el) => el.textContent.trim());
+											if (!buttons.includes("Send") || !buttons.includes("Delete")) return "no Send and Delete over the canvas";
+											if (!fields.querySelector('button[aria-label="Attach"]')) return "no attach button beside the subject";
+											// Nothing was changed yet, so nothing was written and it says so.
+											const status = () => document.querySelector("[data-styled-status]").textContent.trim();
+											if (status() !== "Saved to drafts") return "a new styled mail says " + status();
+											// The folders make way for it, and the title bar is the way back.
+											if (!document.querySelector("header").textContent.includes("Styled mail")) return "the title bar does not say Styled mail";
+											const subjectLabel = [...fields.querySelectorAll("label")].find((el) => el.textContent.trim().startsWith("Subject"));
+											const subject = document.getElementById(subjectLabel.htmlFor);
+											subject.focus();
+											Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(subject, "Smoke styled mail");
+											subject.dispatchEvent(new Event("input", { bubbles: true }));
+											await wait(200);
+											if (status() !== "Unsaved changes") return "typing a subject did not show as unsaved: " + status();
+											if (!(await until(() => status() === "Saved to drafts", 40))) return "the subject was not saved by itself: " + status();
+											subject.blur();
+											return "ok";
+										})()`,
+									)) as string;
+									if (started !== "ok") throw new Error(`Smoke: a new styled mail ${started}`);
+									await shootThemes("mail-styled-new");
+
+									const kept = (await window.webContents.executeJavaScript(
+										`(async () => {
+											const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+											const until = async (find, tries = 40) => {
+												for (let at = 0; at < tries; at++) {
+													const found = find();
+													if (found) return found;
+													await wait(150);
+												}
+												return null;
+											};
+											// Nothing is selected on a new canvas, so one Escape closes it.
+											window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+											if (!(await until(() => !document.querySelector("[data-styled-fields]")))) return "Escape did not close the editor";
+											// The column is where it was, and what was just written is the first thing to start from.
+											const aside = await until(() => document.querySelector("aside[aria-label='Styled mail']"));
+											if (!aside) return "the styled mail column did not come back";
+											const card = await until(() => [...aside.querySelectorAll("ul[aria-label='Start from'] li")].find((el) => el.textContent.includes("Smoke styled mail")));
+											if (!card) return "the draft is not a card to start from";
+											if (!card.textContent.includes("Draft, edited today")) return "the card does not say it is a draft: " + card.textContent;
+											if (aside.querySelector("ul[aria-label='Start from'] li") !== card) return "the newest styled mail is not listed first";
+											return "ok";
+										})()`,
+									)) as string;
+									if (kept !== "ok") throw new Error(`Smoke: a styled draft ${kept}`);
+									await shootThemes("mail-styled-start-from");
+
+									const reopened = (await window.webContents.executeJavaScript(
+										`(async () => {
+											const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+											const until = async (find, tries = 40) => {
+												for (let at = 0; at < tries; at++) {
+													const found = find();
+													if (found) return found;
+													await wait(150);
+												}
+												return null;
+											};
+											const nav = [...document.querySelectorAll("button")].find((el) => el.textContent.trim().startsWith("Drafts"));
+											if (!nav) return "no drafts entry";
+											nav.click();
+											const row = await until(() => [...document.querySelectorAll("li[data-draft-kind=outbox]")].find((el) => el.textContent.includes("Smoke styled mail")));
+											if (!row) return "the styled mail is not in Drafts";
+											const badge = row.querySelector("[data-styled-badge]");
+											if (!badge || badge.textContent.trim() !== "Styled") return "its row has no Styled badge";
+											const plain = [...document.querySelectorAll("li[data-draft-kind=outbox]")].find((el) => el.textContent.includes("Met logo"));
+											if (plain && plain.querySelector("[data-styled-badge]")) return "a plain draft carries the Styled badge";
+											row.querySelector("button[data-row-id]").click();
+											const fields = await until(() => document.querySelector("[data-styled-fields]"));
+											if (!fields) return "the draft did not reopen in the styled editor";
+											if (document.querySelector("[contenteditable][aria-label=Message]")) return "the draft opened in the plain composer";
+											const subjectLabel = [...fields.querySelectorAll("label")].find((el) => el.textContent.trim().startsWith("Subject"));
+											if (document.getElementById(subjectLabel.htmlFor).value !== "Smoke styled mail") return "the reopened draft lost its subject";
+											// Delete asks first, and Keep leaves it alone.
+											const press = (root, text) => [...root.querySelectorAll("button")].find((el) => el.textContent.trim() === text);
+											press(fields, "Delete").click();
+											const ask = await until(() => document.querySelector("[role=dialog]"));
+											if (!ask || !ask.textContent.includes("Delete this styled mail?")) return "Delete did not ask first";
+											press(ask, "Keep").click();
+											await wait(300);
+											if (!document.querySelector("[data-styled-fields]")) return "Keep closed the editor";
+											press(document.querySelector("[data-styled-fields]"), "Delete").click();
+											const again = await until(() => document.querySelector("[role=dialog]"));
+											press(again, "Delete").click();
+											if (!(await until(() => !document.querySelector("[data-styled-fields]")))) return "deleting did not close the editor";
+											await wait(600);
+											if ([...document.querySelectorAll("li[data-draft-kind=outbox]")].some((el) => el.textContent.includes("Smoke styled mail"))) return "the deleted draft is still in Drafts";
+											return "ok";
+										})()`,
+									)) as string;
+									if (reopened !== "ok") throw new Error(`Smoke: a styled draft ${reopened}`);
+									console.log("SMOKE_DEMO styled mail started empty, saved to Drafts, reopened and deleted");
+								}
+								if (screen === "Styled mail") {
+									// A copy of a saved design, here the hand-written one the walk
+									// made, which is read into a canvas when it is copied. One
+									// document underneath every view (docs/editors.md section 2):
+									// switching to Code has to show the very markup the canvas
+									// compiles to, not a blank editor or a stale one.
+									const edited = (await window.webContents.executeJavaScript(
+										`(async () => {
+											const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+											const until = async (find, tries = 40) => {
+												for (let at = 0; at < tries; at++) {
+													const found = find();
+													if (found) return found;
+													await wait(150);
+												}
+												return null;
+											};
+											const aside = document.querySelector("aside[aria-label='Styled mail']");
+											if (!aside) return "the styled mail column is not open";
+											const card = await until(() => [...aside.querySelectorAll("ul[aria-label='Start from'] li")].find((el) => el.textContent.includes("Herinnering betaling")));
+											if (!card) return "no card for the saved design";
+											card.querySelector("button").click();
+											await wait(200);
+											if (card.querySelector("button").getAttribute("aria-current") !== "true") return "a click did not pick the card";
+											[...aside.querySelectorAll("button")].find((el) => el.textContent.trim() === "Use a copy").click();
+											const fields = await until(() => document.querySelector("[data-styled-fields]"));
+											if (!fields) {
+												const alert = document.querySelector("[role=alert]");
+												return "Use a copy opened no editor" + (alert ? ": " + alert.textContent.trim() : "");
+											}
+											// What the design asked for is written out, to be written over in place.
+											const subjectLabel = [...fields.querySelectorAll("label")].find((el) => el.textContent.trim().startsWith("Subject"));
+											if (document.getElementById(subjectLabel.htmlFor).value !== "Herinnering: Document") return "the copy's subject is " + document.getElementById(subjectLabel.htmlFor).value;
+											// Hand-written markup the canvas has no block for comes across as code, drawn as it reads.
+											const written = () => fields.parentElement.textContent;
+											if (!(await until(() => written().includes("Beste Aanspreking,")))) return "the copy does not write the greeting out";
+											if (written().includes("{{")) return "the copy still has a placeholder on the canvas";
 											const codeView = document.querySelector('button[title="The HTML under it"]');
 											if (!codeView) return "no code view";
 											codeView.click();
+											const code = await until(() => {
+												const editor = document.querySelector('[aria-label="Body HTML"]');
+												return editor && editor.textContent.includes("Volgens mijn administratie") ? editor : null;
+											});
+											if (!code) return "the code view does not show the body the canvas compiles to";
+											const canvasView = document.querySelector('button[title="The canvas"]');
+											if (!canvasView) return "no canvas view";
+											canvasView.click();
 											await wait(400);
-											const code = document.querySelector('[aria-label="Body HTML"]');
-											if (!code) return "no code editor";
-											if (!code.textContent.includes(visualText.slice(0, 20))) return "the code view does not show the same body";
-											const bodyView = document.querySelector('button[title="The body"]');
-											if (!bodyView) return "no body view";
-											bodyView.click();
-											await wait(300);
-											const convert = [...document.querySelectorAll("button")].find((el) => el.textContent.trim() === "Lay this out on a canvas");
-											if (!convert) return "no way onto a canvas";
-											convert.click();
-											await wait(800);
 											if (![...document.querySelectorAll("h3")].some((el) => el.textContent.trim() === "Breakpoints")) return "no breakpoints in the panel";
 											if (!document.querySelector('button[aria-label="Drag to change the height of the sheet"]')) return "no height handle";
 											const addText = document.querySelector('button[aria-label="Add text"]');
@@ -2542,11 +2662,11 @@ if (!app.requestSingleInstanceLock()) {
 											return "ok";
 										})()`,
 									)) as string;
-									if (edited !== "ok") throw new Error(`Smoke: mail template editor ${edited}`);
+									if (edited !== "ok") throw new Error(`Smoke: styled mail editor ${edited}`);
 
 									const inlineImage = await capture(window.webContents);
 									writeFileSync(
-										joinPath(shotDir, `mail-template-inline-edit.png`),
+										joinPath(shotDir, `styled-mail-inline-edit.png`),
 										inlineImage.toPNG(),
 									);
 
@@ -2564,7 +2684,7 @@ if (!app.requestSingleInstanceLock()) {
 										})()`,
 									)) as string;
 									if (closedText !== "ok")
-										throw new Error(`Smoke: mail template editor ${closedText}`);
+										throw new Error(`Smoke: styled mail editor ${closedText}`);
 
 									for (const theme of ["light", "dark"] as const) {
 										nativeTheme.themeSource = theme;
@@ -2574,7 +2694,7 @@ if (!app.requestSingleInstanceLock()) {
 										await new Promise((r) => setTimeout(r, 400));
 										const image = await capture(window.webContents);
 										writeFileSync(
-											joinPath(shotDir, `mail-template-editor-${theme}.png`),
+											joinPath(shotDir, `styled-mail-editor-${theme}.png`),
 											image.toPNG(),
 										);
 									}
@@ -2620,9 +2740,9 @@ if (!app.requestSingleInstanceLock()) {
 											return "ok";
 										})()`,
 									)) as string;
-									if (resized !== "ok") throw new Error(`Smoke: mail template editor ${resized}`);
+									if (resized !== "ok") throw new Error(`Smoke: styled mail editor ${resized}`);
 									writeFileSync(
-										joinPath(shotDir, `mail-template-fixed-width.png`),
+										joinPath(shotDir, `styled-mail-fixed-width.png`),
 										(await capture(window.webContents)).toPNG(),
 									);
 
@@ -2639,7 +2759,7 @@ if (!app.requestSingleInstanceLock()) {
 											return "ok";
 										})()`,
 									)) as string;
-									if (filled !== "ok") throw new Error(`Smoke: mail template editor ${filled}`);
+									if (filled !== "ok") throw new Error(`Smoke: styled mail editor ${filled}`);
 
 									// A breakpoint: the canvas is drawn at its width, a change made
 									// there stays there, and the default is untouched by it.
@@ -2678,9 +2798,9 @@ if (!app.requestSingleInstanceLock()) {
 											return "ok";
 										})()`,
 									)) as string;
-									if (narrowed !== "ok") throw new Error(`Smoke: mail template editor ${narrowed}`);
+									if (narrowed !== "ok") throw new Error(`Smoke: styled mail editor ${narrowed}`);
 									writeFileSync(
-										joinPath(shotDir, `mail-template-breakpoint.png`),
+										joinPath(shotDir, `styled-mail-breakpoint.png`),
 										(await capture(window.webContents)).toPNG(),
 									);
 
@@ -2695,7 +2815,7 @@ if (!app.requestSingleInstanceLock()) {
 											let frame = null;
 											for (let tries = 0; tries < 30 && !frame; tries++) {
 												await wait(150);
-												frame = document.querySelector('iframe[title="Template preview"]');
+												frame = document.querySelector('iframe[title="Message preview"]');
 											}
 											if (!frame) return "the message did not render";
 											const html = frame.getAttribute("srcdoc") || "";
@@ -2706,9 +2826,9 @@ if (!app.requestSingleInstanceLock()) {
 											return "ok";
 										})()`,
 									)) as string;
-									if (sent !== "ok") throw new Error(`Smoke: mail template editor ${sent}`);
+									if (sent !== "ok") throw new Error(`Smoke: styled mail editor ${sent}`);
 									writeFileSync(
-										joinPath(shotDir, `mail-template-sent.png`),
+										joinPath(shotDir, `styled-mail-sent.png`),
 										(await capture(window.webContents)).toPNG(),
 									);
 
@@ -2738,9 +2858,9 @@ if (!app.requestSingleInstanceLock()) {
 											return "ok";
 										})()`,
 									)) as string;
-									if (picked !== "ok") throw new Error(`Smoke: mail template editor ${picked}`);
+									if (picked !== "ok") throw new Error(`Smoke: styled mail editor ${picked}`);
 									writeFileSync(
-										joinPath(shotDir, `mail-template-color-picker.png`),
+										joinPath(shotDir, `styled-mail-color-picker.png`),
 										(await capture(window.webContents)).toPNG(),
 									);
 									const closedPicker = (await window.webContents.executeJavaScript(
@@ -2753,7 +2873,7 @@ if (!app.requestSingleInstanceLock()) {
 										})()`,
 									)) as string;
 									if (closedPicker !== "ok")
-										throw new Error(`Smoke: mail template editor ${closedPicker}`);
+										throw new Error(`Smoke: styled mail editor ${closedPicker}`);
 
 									const keyed = (await window.webContents.executeJavaScript(
 										`(async () => {
@@ -2791,9 +2911,9 @@ if (!app.requestSingleInstanceLock()) {
 											return "ok";
 										})()`,
 									)) as string;
-									if (keyed !== "ok") throw new Error(`Smoke: mail template editor ${keyed}`);
+									if (keyed !== "ok") throw new Error(`Smoke: styled mail editor ${keyed}`);
 									writeFileSync(
-										joinPath(shotDir, `mail-template-shortcuts.png`),
+										joinPath(shotDir, `styled-mail-shortcuts.png`),
 										(await capture(window.webContents)).toPNG(),
 									);
 									await window.webContents.executeJavaScript(
@@ -2848,9 +2968,9 @@ if (!app.requestSingleInstanceLock()) {
 											return "ok";
 										})()`,
 									)) as string;
-									if (converted !== "ok") throw new Error(`Smoke: mail template editor ${converted}`);
+									if (converted !== "ok") throw new Error(`Smoke: styled mail editor ${converted}`);
 									writeFileSync(
-										joinPath(shotDir, `mail-template-code-block.png`),
+										joinPath(shotDir, `styled-mail-code-block.png`),
 										(await capture(window.webContents)).toPNG(),
 									);
 
@@ -2937,7 +3057,7 @@ if (!app.requestSingleInstanceLock()) {
 											let html = "";
 											for (let tries = 0; tries < 40; tries++) {
 												await wait(150);
-												const frame = document.querySelector('iframe[title="Template preview"]');
+												const frame = document.querySelector('iframe[title="Message preview"]');
 												html = frame ? frame.getAttribute("srcdoc") || "" : "";
 												if (html.includes("Genest") && html.includes("Tweede") && html.includes("Apostrof")) break;
 											}
@@ -2956,8 +3076,8 @@ if (!app.requestSingleInstanceLock()) {
 											return "ok";
 										})()`,
 									) as string;
-									if (nested !== "ok") throw new Error(`Smoke: mail template editor ${nested}`);
-									writeFileSync(joinPath(shotDir, `mail-template-nested.png`), (await capture(window.webContents)).toPNG());
+									if (nested !== "ok") throw new Error(`Smoke: styled mail editor ${nested}`);
+									writeFileSync(joinPath(shotDir, `styled-mail-nested.png`), (await capture(window.webContents)).toPNG());
 
 									// The toolbar's groups (TODO 4a). Every group has a button that adds
 									// its last-used element and a chevron that opens its menu; both are
@@ -3002,7 +3122,7 @@ if (!app.requestSingleInstanceLock()) {
 												let html = "";
 												for (let tries = 0; tries < 40; tries++) {
 													await wait(150);
-													const frame = document.querySelector('iframe[title="Template preview"]');
+													const frame = document.querySelector('iframe[title="Message preview"]');
 													html = frame ? frame.getAttribute("srcdoc") || "" : "";
 													if (has(html)) break;
 												}
@@ -3130,8 +3250,8 @@ if (!app.requestSingleInstanceLock()) {
 											return "ok";
 										})()`,
 									) as string;
-									if (grouped !== "ok") throw new Error(`Smoke: mail template editor ${grouped}`);
-									await shootBoth("mail-template-grouped");
+									if (grouped !== "ok") throw new Error(`Smoke: styled mail editor ${grouped}`);
+									await shootBoth("styled-mail-grouped");
 
 									// Columns: added from the key and from the menu, with a cell chosen
 									// as the place a new text lands, and rows and cells changed in the
@@ -3157,7 +3277,7 @@ if (!app.requestSingleInstanceLock()) {
 												let html = "";
 												for (let tries = 0; tries < 40; tries++) {
 													await wait(150);
-													const frame = document.querySelector('iframe[title="Template preview"]');
+													const frame = document.querySelector('iframe[title="Message preview"]');
 													html = frame ? frame.getAttribute("srcdoc") || "" : "";
 													if (has(html)) break;
 												}
@@ -3223,8 +3343,8 @@ if (!app.requestSingleInstanceLock()) {
 											return "ok";
 										})()`,
 									) as string;
-									if (columned !== "ok") throw new Error(`Smoke: mail template editor ${columned}`);
-									await shootBoth("mail-template-columns");
+									if (columned !== "ok") throw new Error(`Smoke: styled mail editor ${columned}`);
+									await shootBoth("styled-mail-columns");
 
 									// Media and the rest, then the menu photographed open.
 									const media = await window.webContents.executeJavaScript(
@@ -3243,7 +3363,7 @@ if (!app.requestSingleInstanceLock()) {
 											await press("i", "KeyI");
 											if (rows("block").length !== blocks + 1) return "I did not add a picture";
 											await press("e", "KeyE");
-											if (rows("block").length !== blocks + 2) return "E did not add an input";
+											if (rows("block").length !== blocks + 2) return "E did not add a divider";
 											await press("E", "KeyE", { shiftKey: true });
 											const other = document.querySelector('[role=menu][aria-label="Other menu"]');
 											if (!other) return "Shift+E did not open the Other menu";
@@ -3260,8 +3380,8 @@ if (!app.requestSingleInstanceLock()) {
 											return "ok";
 										})()`,
 									) as string;
-									if (media !== "ok") throw new Error(`Smoke: mail template editor ${media}`);
-									await shootBoth("mail-template-groups");
+									if (media !== "ok") throw new Error(`Smoke: styled mail editor ${media}`);
+									await shootBoth("styled-mail-groups");
 
 									const linked = await window.webContents.executeJavaScript(
 										`(async () => {
@@ -3276,7 +3396,7 @@ if (!app.requestSingleInstanceLock()) {
 												let html = "";
 												for (let tries = 0; tries < 40; tries++) {
 													await wait(150);
-													const frame = document.querySelector('iframe[title="Template preview"]');
+													const frame = document.querySelector('iframe[title="Message preview"]');
 													html = frame ? frame.getAttribute("srcdoc") || "" : "";
 													if (has(html)) break;
 												}
@@ -3325,9 +3445,6 @@ if (!app.requestSingleInstanceLock()) {
 											// real bridge: inside its link when the link is safe, and a plain
 											// picture when it is not.
 											const viaBridge = await window.juno.mail.templates.preview({
-												subject: "x",
-												bodyHtml: "",
-												inputs: [],
 												layout: {
 													version: 2,
 													children: [
@@ -3367,8 +3484,8 @@ if (!app.requestSingleInstanceLock()) {
 											return "ok";
 										})()`,
 									) as string;
-									if (linked !== "ok") throw new Error(`Smoke: mail template editor ${linked}`);
-									writeFileSync(joinPath(shotDir, `mail-template-converted.png`), (await capture(window.webContents)).toPNG());
+									if (linked !== "ok") throw new Error(`Smoke: styled mail editor ${linked}`);
+									writeFileSync(joinPath(shotDir, `styled-mail-converted.png`), (await capture(window.webContents)).toPNG());
 
 									// The design panel's sections (TODO 4d): Layout holds only how an
 									// element arranges what is in it, Spacing holds padding and margin,
@@ -3386,7 +3503,7 @@ if (!app.requestSingleInstanceLock()) {
 												let html = "";
 												for (let tries = 0; tries < 40; tries++) {
 													await wait(150);
-													const frame = document.querySelector('iframe[title="Template preview"]');
+													const frame = document.querySelector('iframe[title="Message preview"]');
 													html = frame ? frame.getAttribute("srcdoc") || "" : "";
 													if (has(html)) break;
 												}
@@ -3548,8 +3665,8 @@ if (!app.requestSingleInstanceLock()) {
 											return "ok";
 										})()`,
 									) as string;
-									if (spaced !== "ok") throw new Error(`Smoke: mail template editor ${spaced}`);
-									await shootBoth("mail-template-spacing");
+									if (spaced !== "ok") throw new Error(`Smoke: styled mail editor ${spaced}`);
+									await shootBoth("styled-mail-spacing");
 									// The same panel scrolled to Spacing and Appearance, which the
 									// first shot cuts off.
 									// Only the panel's own scroller moves: scrollIntoView would also
@@ -3570,9 +3687,9 @@ if (!app.requestSingleInstanceLock()) {
 											return "ok";
 										})()`,
 									) as string;
-									if (lowered !== "ok") throw new Error(`Smoke: mail template editor ${lowered}`);
+									if (lowered !== "ok") throw new Error(`Smoke: styled mail editor ${lowered}`);
 									await new Promise((r) => setTimeout(r, 300));
-									await shootBoth("mail-template-spacing-lower");
+									await shootBoth("styled-mail-spacing-lower");
 
 									// Actions (TODO 4b): the section after Effects, with an on-click link
 									// and a hover fill added from the real panel on a text, checked in the
@@ -3594,7 +3711,7 @@ if (!app.requestSingleInstanceLock()) {
 												let html = "";
 												for (let tries = 0; tries < 40; tries++) {
 													await wait(150);
-													const frame = document.querySelector('iframe[title="Template preview"]');
+													const frame = document.querySelector('iframe[title="Message preview"]');
 													html = frame ? frame.getAttribute("srcdoc") || "" : "";
 													if (has(html)) break;
 												}
@@ -3698,7 +3815,7 @@ if (!app.requestSingleInstanceLock()) {
 											return "ok";
 										})()`,
 									) as string;
-									if (actioned !== "ok") throw new Error(`Smoke: mail template editor ${actioned}`);
+									if (actioned !== "ok") throw new Error(`Smoke: styled mail editor ${actioned}`);
 
 									// Back on the linked text, with the section scrolled into view for the photograph.
 									const shown = await window.webContents.executeJavaScript(
@@ -3719,13 +3836,13 @@ if (!app.requestSingleInstanceLock()) {
 											return "ok";
 										})()`,
 									) as string;
-									if (shown !== "ok") throw new Error(`Smoke: mail template editor ${shown}`);
-									await shootBoth("mail-template-actions");
+									if (shown !== "ok") throw new Error(`Smoke: styled mail editor ${shown}`);
+									await shootBoth("styled-mail-actions");
 
 									// Escape lets go of what is selected before it leaves, so the
 									// first one drops the block that was just inserted and the second
-									// one walks out. Nothing is saved on the way: the template in the
-									// database is still the hand-written one it was.
+									// one closes the editor. Everything done above is in Drafts by
+									// then: a styled mail saves itself as it is written.
 									for (let press = 0; press < 2; press++) {
 										await window.webContents.executeJavaScript(
 											`document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`,
@@ -3739,252 +3856,85 @@ if (!app.requestSingleInstanceLock()) {
 											);
 											if (!framePanel)
 												throw new Error(
-													"Smoke: mail template editor has no Fonts on the frame panel",
+													"Smoke: styled mail editor has no Fonts on the frame panel",
 												);
 											const frameImage = await capture(window.webContents);
 											writeFileSync(
-												joinPath(shotDir, `mail-template-frame.png`),
+												joinPath(shotDir, `styled-mail-frame.png`),
 												frameImage.toPNG(),
 											);
 										}
 									}
-
-									// Leaving the editor comes back to the template's page, which
-									// is where Use is. Link comes first and Fill second, so two
-									// Nexts reach Review.
-									const usedMail = (await window.webContents.executeJavaScript(
+									const closedCopy = (await window.webContents.executeJavaScript(
 										`(async () => {
-											const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-											const use = [...document.querySelectorAll("main button")].find((el) => el.textContent.trim() === "Use");
-											if (!use) return "no use action";
-											use.click();
-											await wait(600);
-											const rail = [...document.querySelectorAll("main ol li")].map((el) => el.textContent.trim());
-											// The rail draws the current step and the ones already passed, so it grows by one on each Next.
-											if (rail.join(",") !== "1Link") return "the first step is not Link: " + rail.join(",");
-											for (let step = 0; step < 2; step++) {
-												const next = [...document.querySelectorAll("button")].find((el) => el.textContent.trim() === "Next");
-												if (!next) return "no next action";
-												next.click();
-												await wait(600);
-											}
-											await wait(300);
-											const main = document.querySelector("main");
-											if (!main) return "no main";
-											const subjectLabel = [...main.querySelectorAll("p")].find((el) => el.textContent.trim() === "Subject");
-											if (!subjectLabel) return "no rendered subject";
-											const subjectText = subjectLabel.nextElementSibling ? subjectLabel.nextElementSibling.textContent.trim() : "";
-											if (!subjectText) return "the subject did not render";
-											if (!main.querySelector('iframe[title="Message preview"]')) return "no rendered body";
-											return "ok";
+											for (let tries = 0; tries < 40 && document.querySelector("[data-styled-fields]"); tries++) await new Promise((r) => setTimeout(r, 150));
+											return document.querySelector("[data-styled-fields]") ? "Escape did not close the editor" : "ok";
 										})()`,
 									)) as string;
-									if (usedMail !== "ok") throw new Error(`Smoke: using a mail template ${usedMail}`);
-
-									const useMailImage = await capture(window.webContents);
-									writeFileSync(joinPath(shotDir, `use-mail-template.png`), useMailImage.toPNG());
-
-									// Nothing was created yet at this point, so Escape is enough: it
-									// exits the sequence to the template's page, and a second one
-									// leaves that for the list.
-									for (let press = 0; press < 2; press++) {
-										await window.webContents.executeJavaScript(
-											`document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`,
-										);
-										await new Promise((r) => setTimeout(r, 500));
+									if (closedCopy !== "ok") throw new Error(`Smoke: styled mail editor ${closedCopy}`);
+									const smokeOutbox = await import("./main/services/mail-outbox");
+									const copyDraft = (await smokeOutbox.list({ states: ["draft"] })).find((m) => m.subject === "Herinnering: Document");
+									if (!copyDraft?.styled) throw new Error("Smoke: the copy of the saved design was not kept as a styled draft");
+									if (copyDraft.updatedAt === copyDraft.createdAt || !copyDraft.bodyHtml?.startsWith("<!doctype html>")) {
+										throw new Error("Smoke: what was laid out on the canvas was not saved to the draft");
 									}
-
-									// A new template, the way a person makes one: the plus opens into
-									// a name, Enter creates it, and the editor opens on a canvas. This
-									// used to refuse outright, because it created with no subject and
-									// the service requires one.
-									const opened = (await window.webContents.executeJavaScript(
-										`(async () => {
-											const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-											const plus = document.querySelector('button[aria-label="New mail template"]');
-											if (!plus) return "no plus on the list";
-											plus.click();
-											await wait(400);
-											const field = document.querySelector('input[aria-label="New mail template"]');
-											if (!field) return "the plus did not open into a name field";
-											if (document.activeElement !== field) return "the name field did not take the focus";
-											const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
-											setValue.call(field, "Smoke nieuwsbrief");
-											field.dispatchEvent(new Event("input", { bubbles: true }));
-											await wait(200);
-											return "ok";
-										})()`,
-									)) as string;
-									if (opened !== "ok") throw new Error(`Smoke: creating a mail template ${opened}`);
-									writeFileSync(
-										joinPath(shotDir, `mail-template-add.png`),
-										(await capture(window.webContents)).toPNG(),
-									);
-
-									const created = (await window.webContents.executeJavaScript(
-										`(async () => {
-											const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-											const field = document.querySelector('input[aria-label="New mail template"]');
-											field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
-											let panel = null;
-											for (let tries = 0; tries < 20 && !panel; tries++) {
-												await wait(150);
-												panel = document.querySelector('button[aria-label="Hide the panel"]');
-											}
-											if (!panel) {
-												const alert = document.querySelector("[role=alert]");
-												return "no editor opened" + (alert ? ": " + alert.textContent.trim() : "");
-											}
-											const valueOf = (text) => {
-												const label = [...document.querySelectorAll("label")].find((el) => el.textContent.trim() === text);
-												const input = label ? document.getElementById(label.htmlFor) : null;
-												return input ? input.value : null;
-											};
-											if (valueOf("Template name") !== "Smoke nieuwsbrief") return "the editor does not carry the name";
-											if (valueOf("Subject") !== "Smoke nieuwsbrief") return "the subject did not start as the name";
-											if (!document.querySelector('button[aria-label="Drag to change the height of the sheet"]')) return "a new template did not open on a canvas";
-											return "ok";
-										})()`,
-									)) as string;
-									if (created !== "ok") throw new Error(`Smoke: creating a mail template ${created}`);
-									writeFileSync(
-										joinPath(shotDir, `mail-template-new.png`),
-										(await capture(window.webContents)).toPNG(),
-									);
-
-									// Nothing is selected on a new canvas, so one Escape leaves, and the
-									// template is on the list because creating it saved it.
-									const listed = (await window.webContents.executeJavaScript(
-										`(async () => {
-											document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-											await new Promise((r) => setTimeout(r, 600));
-											const rows = [...document.querySelectorAll("main li")].map((el) => el.textContent);
-											return rows.some((text) => text.includes("Smoke nieuwsbrief")) ? "ok" : "the new template is not on the list";
-										})()`,
-									)) as string;
-									if (listed !== "ok") throw new Error(`Smoke: creating a mail template ${listed}`);
+									if (copyDraft.to.length !== 0) throw new Error("Smoke: a copy of a saved design came with recipients");
+									console.log("SMOKE_DEMO styled mail copied from a saved design and saved as it was edited");
 
 									// The example a first install is given. This database is
-									// fresh, so it is here and none of the four retired templates are,
-									// and with a value for everything it asks it has nothing missing.
-									// Nothing in it comes from the demo client.
+									// fresh, so it is here beside the one the walk made and none of
+									// the four retired templates are. Nothing asks for its values any
+									// more: a copy has each written out, with nothing left in braces.
 									// Every picture in it is at a web address, which this window refuses
 									// to load, so the steps below also prove that neither the canvas
 									// nor a preview tries: a refused load fails the run.
 									const exampleFacts = await window.webContents.executeJavaScript(
 										`(async () => {
 											const b = window.juno;
-											const all = await b.mail.templates.listAll();
-											const example = all.find((t) => t.key === "voorbeeld");
+											const page = await b.mail.styled.list({ limit: 100 });
+											const designs = page.items.filter((item) => item.kind === "design");
+											const example = designs.find((item) => item.name === "Voorbeeld met alle onderdelen");
 											if (!example) return "a fresh install has no example";
-											if (all.some((t) => ["contract_cover", "project_kickoff", "invoice_due", "hosting_renewal"].includes(t.key))) return "a fresh install was given a retired template";
-											if (!example.layout) return "the example has no canvas";
-											if (example.isSystem) return "the example is a system row";
-											if (example.placeholders.some((path) => !path.startsWith("document."))) return "the example reads a record: " + example.placeholders.join(", ");
-											const typed = { client_name: "obet", contact_name: "Laura", sender_name: "Nathan Peeters", business_name: "Juno", address: "Kerkstraat 1, 9000 Gent" };
-											const extras = { ...Object.fromEntries(example.inputs.map((input) => [input.key, input.defaultValue || ""])), ...typed };
-											const filled = await b.mail.templates.preview({ subject: example.subject, layout: example.layout, inputs: example.inputs, extras });
-											if (filled.missing.length > 0) return "the example has no value for " + filled.missing.join(", ");
-											if (!filled.bodyHtml.includes("Beste Laura,")) return "the example does not greet the demo client";
-											if (!filled.bodyHtml.includes("Kerkstraat 1, 9000 Gent")) return "the example does not carry the business address";
+											if (designs.length !== 2) return "a fresh install has saved designs it was not given: " + designs.map((item) => item.name).join(", ");
+											const detail = await b.mail.styled.get("design", example.id);
+											if (detail.subject !== "Voorbeeld: bericht voor Klant") return "the example's subject reads " + detail.subject;
+											if (JSON.stringify(detail.layout).includes("{{")) return "a copy of the example would still have a placeholder in it";
+											if (JSON.stringify(detail.layout).includes('"kind":"field"')) return "a copy of the example would still have an input block in it";
+											const shown = await b.mail.styled.preview("design", example.id);
+											if (!shown.bodyHtml.includes("Beste Aanspreking,")) return "the example does not write its greeting out";
+											if (shown.bodyHtml.includes("ontbreekt")) return "the example marks a value as missing";
 											return "ok:" + example.updatedAt;
 										})()`,
 									) as string;
 									if (!exampleFacts.startsWith("ok:")) throw new Error(`Smoke: the example ${exampleFacts}`);
 									const exampleUpdatedAt = exampleFacts.slice(3);
 
-									// Used the way a person would: a client, then what it asks for,
-									// then the review. Picking the client fills in To and nothing in
-									// the message, so the review must say nothing is missing only
-									// once every value has been typed.
-									const exampleReview = await window.webContents.executeJavaScript(
-										`(async () => {
-											const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-											const row = [...document.querySelectorAll("main ul li button")].find((el) => el.textContent.includes("Voorbeeld"));
-											if (!row) return "no row for the example";
-											row.click();
-											await wait(900);
-											const panel = document.querySelector("main");
-											if (!panel || !panel.querySelector("iframe")) return "the example opens no preview";
-											if (!panel.querySelector("iframe").getAttribute("srcdoc").includes("data-juno-remote-image")) return "the preview does not stand a box in for a picture at a web address";
-											const use = [...panel.querySelectorAll("button")].find((el) => el.textContent.trim() === "Use");
-											if (!use) return "no use action";
-											use.click();
-											await wait(700);
-											const next = () => [...document.querySelectorAll("button")].find((el) => el.textContent.trim() === "Next");
-											const clientLabel = [...document.querySelectorAll("label")].find((el) => el.textContent.trim() === "Client");
-											const select = clientLabel ? document.getElementById(clientLabel.htmlFor) : null;
-											if (!select) return "the use flow does not start on Link";
-											const obet = [...select.options].find((option) => option.textContent.trim() === "obet");
-											if (!obet) return "the demo client is not offered";
-											Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(select, obet.value);
-											select.dispatchEvent(new Event("change", { bubbles: true }));
-											await wait(500);
-											next().click();
-											await wait(500);
-											const fieldFor = (label) => {
-												const found = [...document.querySelectorAll("main label")].find((el) => el.textContent.trim().startsWith(label));
-												return found ? document.getElementById(found.htmlFor) : null;
-											};
-											const foto = fieldFor("Foto");
-											if (!foto) return "the Fill step does not ask for the picture";
-											if (!foto.value.startsWith("https://")) return "the picture starts without an address";
-											const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
-											for (const [label, value] of [["Klant", "obet"], ["Aanspreking", "Laura"], ["Uw naam", "Nathan Peeters"], ["Uw bedrijf", "Juno"]]) {
-												const field = fieldFor(label);
-												if (!field) return "the Fill step does not ask for " + label;
-												if (field.value) return label + " was filled in from a record";
-												setValue.call(field, value);
-												field.dispatchEvent(new Event("input", { bubbles: true }));
-												await wait(100);
-											}
-											next().click();
-											let frame = null;
-											for (let tries = 0; tries < 30 && !frame; tries++) {
-												await wait(200);
-												frame = document.querySelector('main iframe[title="Message preview"]');
-											}
-											if (!frame) return "the review shows no message";
-											await wait(600);
-											const main = document.querySelector("main");
-											const gap = main.textContent.indexOf("No value for");
-											if (gap >= 0) return "the review says a value is missing: " + main.textContent.slice(gap, gap + 120);
-											if (!main.textContent.includes("Voorbeeld: bericht voor obet")) return "the subject did not fill in for the demo client";
-											const html = frame.getAttribute("srcdoc") || "";
-											if (!html.includes("Beste Laura,")) return "the review does not greet the demo client";
-											if (/<img[^>]+src="https:/.test(html)) return "the review still asks for a picture at a web address";
-											return "ok";
-										})()`,
-									) as string;
-									if (exampleReview !== "ok") throw new Error(`Smoke: using the example ${exampleReview}`);
-									await shootBoth("mail-template-example-review");
-									// Back to the template's page, then back to the list.
-									for (let press = 0; press < 2; press++) {
-										await window.webContents.executeJavaScript(
-											`document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`,
-										);
-										await new Promise((r) => setTimeout(r, 500));
-									}
-
-									// Opened in the editor: the layers name its parts, the picture at a
-									// web address is a box that says who loads it, and what it asks for
-									// is in the Asks view.
+									// Opened as a copy in the editor: the layers name its parts and the
+									// picture at a web address is a box that says who loads it.
 									const exampleOpen = await window.webContents.executeJavaScript(
 										`(async () => {
 											const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-											const row = [...document.querySelectorAll("main ul li button")].find((el) => el.textContent.includes("Voorbeeld"));
-											if (!row) return "no row for the example";
-											row.click();
-											await wait(900);
-											const edit = [...document.querySelectorAll("main button")].find((el) => el.textContent.trim() === "Edit" || el.getAttribute("aria-label") === "Edit");
-											if (!edit) return "no edit action";
-											edit.click();
-											let ready = null;
-											for (let tries = 0; tries < 30 && !ready; tries++) {
-												await wait(150);
-												ready = document.querySelector('button[aria-label="Hide the panel"]');
+											const until = async (find, tries = 40) => {
+												for (let at = 0; at < tries; at++) {
+													const found = find();
+													if (found) return found;
+													await wait(150);
+												}
+												return null;
+											};
+											const aside = await until(() => document.querySelector("aside[aria-label='Styled mail']"));
+											if (!aside) return "the styled mail column is not open";
+											const card = await until(() => [...aside.querySelectorAll("ul[aria-label='Start from'] li")].find((el) => el.textContent.includes("Voorbeeld met alle onderdelen")));
+											if (!card) return "no card for the example";
+											const frame = await until(() => card.querySelector("iframe"));
+											if (!frame) return "the example's card shows no message";
+											if (!frame.getAttribute("srcdoc").includes("data-juno-remote-image")) return "the card does not stand a box in for a picture at a web address";
+											// A double click uses a copy, the same as the button.
+											card.querySelector("button").dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+											if (!(await until(() => document.querySelector("[data-styled-fields]")))) {
+												const alert = document.querySelector("[role=alert]");
+												return "a double click opened no editor" + (alert ? ": " + alert.textContent.trim() : "");
 											}
-											if (!ready) return "no editor panel";
 											await wait(1500);
 											const layers = [...document.querySelectorAll("[data-layer-kind]")].map((el) => el.textContent.trim());
 											for (const name of ["Kop", "Inhoud", "Twee kolommen", "Vergelijking", "Scheidingslijn", "Voettekst"]) {
@@ -3997,7 +3947,7 @@ if (!app.requestSingleInstanceLock()) {
 									) as string;
 									if (exampleOpen !== "ok") throw new Error(`Smoke: the example in the editor ${exampleOpen}`);
 									// Nothing is selected on opening, so the frame's panel is showing.
-									await shootBoth("mail-template-example");
+									await shootBoth("styled-mail-example");
 
 									// The other half of it: the table, the button, the code and the footer.
 									const exampleLower = await window.webContents.executeJavaScript(
@@ -4010,44 +3960,31 @@ if (!app.requestSingleInstanceLock()) {
 										})()`,
 									) as string;
 									if (exampleLower !== "ok") throw new Error(`Smoke: the example in the editor ${exampleLower}`);
-									await shootBoth("mail-template-example-lower");
-
-									const exampleViews = await window.webContents.executeJavaScript(
-										`(async () => {
-											const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-											const asks = document.querySelector('button[title="What this template asks for"]');
-											if (!asks) return "no asks view";
-											asks.click();
-											await wait(500);
-											if (![...document.querySelectorAll("input")].some((el) => el.value === "foto")) return "the Asks view does not list the picture";
-											return "ok";
-										})()`,
-									) as string;
-									if (exampleViews !== "ok") throw new Error(`Smoke: the example in the editor ${exampleViews}`);
-									writeFileSync(joinPath(shotDir, `mail-template-example-asks.png`), (await capture(window.webContents)).toPNG());
+									await shootBoth("styled-mail-example-lower");
 
 									const exampleSent = await window.webContents.executeJavaScript(
 										`(async () => {
 											const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+											if (document.querySelector('button[title="What this template asks for"]')) return "the editor still has an inputs view";
 											const view = document.querySelector('button[title="The message as it will be sent"]');
 											if (!view) return "no preview view";
 											view.click();
 											let frame = null;
 											for (let tries = 0; tries < 30 && !frame; tries++) {
 												await wait(150);
-												frame = document.querySelector('iframe[title="Template preview"]');
+												frame = document.querySelector('iframe[title="Message preview"]');
 											}
 											if (!frame) return "the message did not render";
 											const html = frame.getAttribute("srcdoc") || "";
 											if (!html.includes("data-juno-remote-image")) return "the preview does not stand a box in for the logo";
 											if (/<img[^>]+src="https:/.test(html)) return "the preview still asks for a picture at a web address";
-											if (html.includes("[ontbreekt: document.foto]")) return "the preview does not use the picture the template offers";
+											if (html.includes("ontbreekt") || html.includes("{{")) return "the preview has a value nobody wrote out";
 											if (!html.includes("@media only screen and (max-width:480px)")) return "the phone breakpoint is not in the message";
 											return "ok";
 										})()`,
 									) as string;
 									if (exampleSent !== "ok") throw new Error(`Smoke: the example in the editor ${exampleSent}`);
-									await shootBoth("mail-template-example-view");
+									await shootBoth("styled-mail-example-view");
 
 									const examplePhone = await window.webContents.executeJavaScript(
 										`(async () => {
@@ -4060,22 +3997,35 @@ if (!app.requestSingleInstanceLock()) {
 										})()`,
 									) as string;
 									if (examplePhone !== "ok") throw new Error(`Smoke: the example in the editor ${examplePhone}`);
-									await shootBoth("mail-template-example-phone");
+									await shootBoth("styled-mail-example-phone");
 
-									// Looking at it changes nothing: leaving writes no save.
+									// Looking at a copy changes nothing about what it was copied from,
+									// and a copy that was only looked at is not written to either. The
+									// drafts the walk made are then taken out again, so the screens
+									// after this one count what they counted before.
 									const exampleLeft = await window.webContents.executeJavaScript(
 										`(async () => {
 											const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-											for (let press = 0; press < 3 && document.querySelector('button[aria-label="Hide the panel"]'); press++) {
-												document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-												await wait(500);
+											for (let press = 0; press < 3 && document.querySelector("[data-styled-fields]"); press++) {
+												window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+												await wait(600);
 											}
-											if (document.querySelector('button[aria-label="Hide the panel"]')) return "Escape did not leave the editor";
-											const example = (await window.juno.mail.templates.listAll()).find((t) => t.key === "voorbeeld");
-											return example ? example.updatedAt : "the example went away";
+											if (document.querySelector("[data-styled-fields]")) return "Escape did not leave the editor";
+											const b = window.juno;
+											const page = await b.mail.styled.list({ limit: 100 });
+											const example = page.items.find((item) => item.kind === "design" && item.name === "Voorbeeld met alle onderdelen");
+											if (!example) return "the example went away";
+											const copies = page.items.filter((item) => item.kind === "draft");
+											const looked = copies.find((item) => item.name === "Voorbeeld: bericht voor Klant");
+											if (!looked) return "the copy of the example is not in the list";
+											const read = await b.mail.outbox.get(looked.id);
+											if (read.updatedAt !== read.createdAt) return "opening the copy wrote to it";
+											for (const copy of copies) await b.mail.outbox.remove(copy.id);
+											await wait(600);
+											return example.updatedAt;
 										})()`,
 									) as string;
-									if (exampleLeft !== exampleUpdatedAt) throw new Error(`Smoke: opening the example wrote to it (${exampleLeft})`);
+									if (exampleLeft !== exampleUpdatedAt) throw new Error(`Smoke: copying the example wrote to it (${exampleLeft})`);
 								}
 								if (screen === "Calendar") {
 									// Opens a recurring occurrence, asks to edit it, answers the

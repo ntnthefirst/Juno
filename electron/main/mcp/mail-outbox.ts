@@ -1,18 +1,28 @@
-import type { MailAddress, MailDraftInput, MailOutboxState, MailTemplateSendInput } from "../../shared/types";
+import type {
+	MailAddress,
+	MailDraftInput,
+	MailLayout,
+	MailOutboxState,
+	StyledSourceKind,
+} from "../../shared/types";
 import * as outbox from "../services/mail-outbox";
 import * as outboxFiles from "../services/mail-outbox-files";
-import * as templates from "../services/mail-templates";
+import * as styled from "../services/mail-styled";
 import type { ToolDescriptor } from "./types";
 
 /**
  * Writing and sending tools.
  *
- * An agent can send mail in exactly two ways: a draft it wrote (`mail.send`) or
- * a template (`mail.send_from_template`). A template is never a draft, so it is
- * filled and sent in one step. Neither runs when it is called. The request is
- * parked under Agent with the whole message as a preview, nothing shows up in
- * the mail screen, and a person approves or rejects it there
- * (.claude/rules/mcp.md section 4). There is no tool that approves.
+ * An agent can send mail in exactly one way: a draft, with `mail.send`. It does
+ * not run when it is called. The request is parked under Agent with the whole
+ * message as a preview, nothing shows up in the mail screen, and a person
+ * approves or rejects it there (.claude/rules/mcp.md section 4). There is no
+ * tool that approves.
+ *
+ * A draft is plain (`mail.draft`, `mail.reply`) or styled, laid out on the
+ * canvas (`mail.styled.create`, decision 85). A styled mail starts as a copy of
+ * an earlier one or of a saved design, and is changed with `mail.outbox.update`
+ * like any draft. It is never a reply.
  *
  * The drafts an agent writes open in the editor like ones a person started.
  *
@@ -55,20 +65,6 @@ const MARKDOWN_SUBSET =
 	"images, no headings. Write `\\*` for a star that must stay a star. {{client_name}}, " +
 	"{{first_name}}, {{project}}, {{date}} and {{my_name}} are filled in when the message is sent.";
 
-function templateInput(args: Record<string, unknown>): MailTemplateSendInput {
-	return {
-		accountId: String(args.account_id),
-		templateId: String(args.template_id),
-		to: addresses(args.to),
-		cc: addresses(args.cc),
-		bcc: addresses(args.bcc),
-		clientId: (args.client_id as string | null) ?? null,
-		projectId: (args.project_id as string | null) ?? null,
-		...(args.extras && typeof args.extras === "object" ? { extras: args.extras as Record<string, string> } : {}),
-		documentIds: Array.isArray(args.document_ids) ? args.document_ids.map(String) : [],
-	};
-}
-
 function addresses(value: unknown): MailAddress[] {
 	if (!Array.isArray(value)) return [];
 	return value
@@ -89,7 +85,7 @@ function addresses(value: unknown): MailAddress[] {
  * one that drifted would be this one.
  */
 const LAYOUT_SCHEMA = {
-	type: ["object", "null"],
+	type: "object",
 	description:
 		"The canvas, a tree. { version: 2, width, widthMode: fill or fixed, minHeight, fill, " +
 		"fonts, customCss, children, breakpoints }. The message is sent with nothing around it: " +
@@ -134,203 +130,107 @@ const LAYOUT_SCHEMA = {
 		"the table's gap are the same at every width); content is the same at every width. Colours are hex, #rrggbbaa for an " +
 		"opacity; images and links https only (a link may also be mailto or tel). Version 1, one level of sections holding blocks, " +
 		"is still accepted and read as each section becoming a section container. Call " +
-		"mail.templates.get on an existing template to see the shape, and mail.templates.preview " +
-		"to check one before proposing it. Null drops the canvas and keeps the HTML it compiled to.",
+		"mail.outbox.get on a styled draft, or mail.styled.get on anything in mail.styled.list, to see " +
+		"the shape. Write {{client_name}}, {{first_name}}, {{project}}, {{date}} or {{my_name}} in a " +
+		"text and it is filled in when the message is sent. Any other {{...}} is refused when sending.",
 };
 
 export const mailOutboxTools: ToolDescriptor[] = [
 	{
-		name: "mail.templates.list",
-		title: "List mail templates",
-		description: "The Dutch mail templates with their placeholders and register (u or je).",
-		readOnly: true,
-		requiresConfirmation: false,
-		inputSchema: { type: "object", properties: {}, additionalProperties: false },
-		handler: async () => templates.list(),
-	},
-	{
-		name: "mail.templates.render",
-		title: "Fill a mail template",
+		name: "mail.styled.list",
+		title: "List what a styled mail can start from",
 		description:
-			"Fills a template with values for its declared inputs and returns the subject, the HTML " +
-			"body and its text twin, plus the placeholders that had no value. Stores nothing: a check " +
-			"before mail.send_from_template.",
+			"Styled mails, the ones laid out on the canvas, newest first: drafts still being written (kind " +
+			"draft) and ones that were sent (kind sent), then the saved designs (kind design), which are the " +
+			"mail templates of earlier versions. Each row is small: kind, id, name (the subject, or a design's " +
+			"name), firstRecipient, sentAt and updatedAt. Read one with mail.styled.get, and start a new mail " +
+			"as a copy of one with mail.styled.create. Returns { items, nextCursor }.",
 		readOnly: true,
 		requiresConfirmation: false,
 		inputSchema: {
 			type: "object",
 			properties: {
-				template_id: { type: "string" },
-				extras: {
-					type: "object",
-					description:
-						"A value for each of the template's declared inputs, by input key (see inputs on " +
-						"mail.templates.get). Nothing is filled in from a client, a project or the owner's " +
-						"details. A date is YYYY-MM-DD; a picture is a data:image address or an https address.",
-					additionalProperties: { type: "string" },
-				},
+				limit: { type: "integer", minimum: 1, maximum: 100, description: "Rows in this page. Default 24." },
+				cursor: { type: ["string", "null"], description: "nextCursor of the page before. Leave out for the first page." },
 			},
-			required: ["template_id"],
 			additionalProperties: false,
 		},
 		handler: async (args) =>
-			templates.renderTemplate({
-				templateId: String(args.template_id),
-				...(args.extras && typeof args.extras === "object"
-					? { extras: args.extras as Record<string, string> }
-					: {}),
+			styled.styledSources({
+				...(args.limit !== undefined ? { limit: Number(args.limit) } : {}),
+				...(typeof args.cursor === "string" ? { cursor: args.cursor } : {}),
 			}),
 	},
 	{
-		name: "mail.templates.get",
-		title: "Read one mail template",
+		name: "mail.styled.get",
+		title: "Read what a styled mail can start from",
 		description:
-			"One template with its subject, its compiled body, the values it asks for and, when it " +
-			"has one, the canvas it is laid out on. Read this before proposing an edit, because " +
-			"mail.templates.update replaces what it is given.",
-		readOnly: true,
-		requiresConfirmation: false,
-		inputSchema: {
-			type: "object",
-			properties: { template_id: { type: "string" } },
-			required: ["template_id"],
-			additionalProperties: false,
-		},
-		handler: async (args) => templates.get(String(args.template_id)),
-	},
-	{
-		name: "mail.templates.preview",
-		title: "Preview a mail template that is not saved",
-		description:
-			"Compiles a subject and a body or a canvas and renders them the way a message would go " +
-			"out, without touching anything stored. This is how to check an edit before proposing " +
-			"it: try a layout here, read the HTML and the missing placeholders back, and only then " +
-			"call mail.templates.update.",
+			"One entry of mail.styled.list in full: its subject and its layout, the canvas a copy of it " +
+			"starts with. For a saved design that asked for values, each is already written out as its " +
+			"starting value or its label, which is the text to replace. Nothing is changed.",
 		readOnly: true,
 		requiresConfirmation: false,
 		inputSchema: {
 			type: "object",
 			properties: {
-				subject: { type: "string" },
-				body_html: { type: "string", description: "Ignored when a layout is given." },
-				layout: LAYOUT_SCHEMA,
-				inputs: { type: "array", description: "The declared inputs, so a field block knows its kind." },
-				extras: {
-					type: "object",
-					description: "A value for each declared input, by input key, to preview it filled in.",
-					additionalProperties: { type: "string" },
-				},
+				kind: { type: "string", enum: ["draft", "sent", "design"], description: "The row's kind, from mail.styled.list." },
+				id: { type: "string", description: "The row's id, from mail.styled.list." },
 			},
-			required: ["subject"],
+			required: ["kind", "id"],
 			additionalProperties: false,
 		},
-		handler: async (args) =>
-			templates.previewDraft({
-				subject: String(args.subject),
-				...(typeof args.body_html === "string" ? { bodyHtml: args.body_html } : {}),
-				...(args.layout !== undefined ? { layout: args.layout as never } : {}),
-				...(Array.isArray(args.inputs) ? { inputs: args.inputs as never } : {}),
-				...(args.extras && typeof args.extras === "object"
-					? { extras: args.extras as Record<string, string> }
-					: {}),
-			}),
+		handler: async (args) => styled.styledSource(String(args.kind) as StyledSourceKind, String(args.id)),
 	},
 	{
-		name: "mail.templates.create",
-		title: "Create a mail template",
+		name: "mail.styled.create",
+		title: "Start a styled mail",
 		description:
-			"A new template of the owner's own, never a system one. The body is Dutch, because a " +
-			"client reads it. Pass a layout to lay it out on the canvas, or body_html to write the " +
-			"HTML by hand. It fills in only its own inputs: declare each value it prints in inputs " +
-			"and write it as {{document.<key>}}. A placeholder naming a client, a project or the " +
-			"owner is refused.",
+			"Makes a new styled draft, a mail laid out on the canvas, and opens it in the editor for a person. " +
+			"Nothing is sent. Pass from_kind and from_id (a row of mail.styled.list) to start from a copy of " +
+			"that mail or saved design: its layout and subject are copied, its recipients are not. Leave both " +
+			"out to start from an empty canvas. It is always a new conversation, never a reply or a forward; " +
+			"answer a message with mail.reply, which is plain. Change the layout, recipients or subject " +
+			"afterwards with mail.outbox.update, and ask to send it with mail.send.",
 		readOnly: false,
-		requiresConfirmation: true,
+		requiresConfirmation: false,
 		inputSchema: {
 			type: "object",
 			properties: {
-				name: { type: "string" },
-				subject: { type: "string" },
-				body_html: { type: "string", description: "Ignored when a layout is given." },
-				description: { type: ["string", "null"] },
-				register: { type: "string", enum: ["u", "je"], description: "Held for the whole template." },
-				inputs: { type: "array" },
-				layout: LAYOUT_SCHEMA,
+				account_id: { type: "string", description: "The account it is sent from, from mail.accounts.list." },
+				from_kind: { type: "string", enum: ["draft", "sent", "design"], description: "With from_id: what to copy." },
+				from_id: { type: "string", description: "With from_kind: the id of the row to copy, from mail.styled.list." },
+				to: ADDRESS_LIST,
+				cc: ADDRESS_LIST,
+				bcc: ADDRESS_LIST,
+				subject: { type: "string", description: "Replaces the subject of what is copied." },
+				client_id: { type: ["string", "null"] },
+				project_id: { type: ["string", "null"] },
 			},
-			required: ["name", "subject"],
+			required: ["account_id"],
 			additionalProperties: false,
 		},
 		handler: async (args) =>
-			templates.create({
-				name: String(args.name),
-				subject: String(args.subject),
-				bodyHtml: typeof args.body_html === "string" ? args.body_html : "<p></p>",
-				description: (args.description as string | null) ?? null,
-				...(args.register === "je" || args.register === "u" ? { register: args.register } : {}),
-				...(Array.isArray(args.inputs) ? { inputs: args.inputs as never } : {}),
-				...(args.layout !== undefined ? { layout: args.layout as never } : {}),
+			styled.createStyledDraft({
+				accountId: String(args.account_id),
+				from:
+					args.from_kind !== undefined && args.from_id !== undefined
+						? { kind: String(args.from_kind) as StyledSourceKind, id: String(args.from_id) }
+						: null,
+				to: addresses(args.to),
+				cc: addresses(args.cc),
+				bcc: addresses(args.bcc),
+				...(args.subject !== undefined ? { subject: String(args.subject) } : {}),
+				clientId: (args.client_id as string | null) ?? null,
+				projectId: (args.project_id as string | null) ?? null,
+				actor: "agent",
 			}),
-	},
-	{
-		name: "mail.templates.update",
-		title: "Edit a mail template",
-		description:
-			"Changes a template in place. Only the fields given are touched, and a layout replaces " +
-			"the whole canvas rather than merging into it, so read the template first and send the " +
-			"canvas back with the change made. The edit is applied to the template as it stands " +
-			"when a person approves it, so a template somebody is editing in the window at the " +
-			"same time keeps their work and takes this on top.",
-		readOnly: false,
-		requiresConfirmation: true,
-		inputSchema: {
-			type: "object",
-			properties: {
-				template_id: { type: "string" },
-				name: { type: "string" },
-				subject: { type: "string" },
-				body_html: { type: "string", description: "Ignored when the template has a canvas." },
-				description: { type: ["string", "null"] },
-				register: { type: "string", enum: ["u", "je"] },
-				inputs: { type: "array" },
-				layout: LAYOUT_SCHEMA,
-			},
-			required: ["template_id"],
-			additionalProperties: false,
-		},
-		handler: async (args) =>
-			templates.update(String(args.template_id), {
-				...(typeof args.name === "string" ? { name: args.name } : {}),
-				...(typeof args.subject === "string" ? { subject: args.subject } : {}),
-				...(typeof args.body_html === "string" ? { bodyHtml: args.body_html } : {}),
-				...(args.description !== undefined ? { description: args.description as string | null } : {}),
-				...(args.register === "je" || args.register === "u" ? { register: args.register } : {}),
-				...(Array.isArray(args.inputs) ? { inputs: args.inputs as never } : {}),
-				...(args.layout !== undefined ? { layout: args.layout as never } : {}),
-			}),
-	},
-	{
-		name: "mail.templates.hide",
-		title: "Hide a mail template",
-		description:
-			"Takes a template out of the pickers. Everything already pointing at it still resolves " +
-			"and still renders, so this is how a shipped template is retired. There is no tool that " +
-			"deletes one.",
-		readOnly: false,
-		requiresConfirmation: true,
-		inputSchema: {
-			type: "object",
-			properties: { template_id: { type: "string" } },
-			required: ["template_id"],
-			additionalProperties: false,
-		},
-		handler: async (args) => templates.hide(String(args.template_id)),
 	},
 	{
 		name: "mail.outbox.list",
 		title: "List the outbox",
 		description:
 			"Every composed message with its state: draft, pending (waiting for a person), queued, " +
-			"sending, sent or failed, newest change first.",
+			"sending, sent or failed, newest change first. styled is true for one laid out on the canvas.",
 		readOnly: true,
 		requiresConfirmation: false,
 		inputSchema: {
@@ -353,9 +253,11 @@ export const mailOutboxTools: ToolDescriptor[] = [
 		name: "mail.outbox.get",
 		title: "Read an outbox message",
 		description:
-			"One composed message in full, including its state and any error. bodyMarkdown is the body in the " +
-			"same Markdown subset body_markdown writes, so read it, change it and send it back with " +
-			"mail.outbox.update. A reply's quoted original is in it as `> ` lines.",
+			"One composed message in full, including its state and any error. For a plain mail bodyMarkdown " +
+			"is the body in the same Markdown subset body_markdown writes, so read it, change it and send it " +
+			"back with mail.outbox.update. A reply's quoted original is in it as `> ` lines. For a styled " +
+			"mail (styled is true) there is no bodyMarkdown: layout is the canvas it is laid out on, and the " +
+			"body is compiled from that, so change the layout and send it back the same way.",
 		readOnly: true,
 		requiresConfirmation: false,
 		inputSchema: {
@@ -375,7 +277,7 @@ export const mailOutboxTools: ToolDescriptor[] = [
 			"underline, lists, links, quotes); either is turned into HTML in the house style. Use it for a new mail. To answer a received message " +
 			"use mail.reply, which works out the recipients, subject and quote itself; " +
 			"reply_to_message_id here only threads a draft whose addresses you chose. To send the " +
-			"draft ask with mail.send. A template is never a draft: use mail.send_from_template. " +
+			"draft ask with mail.send. For a mail laid out on the canvas use mail.styled.create instead. " +
 			"document_ids attach PDFs.",
 		readOnly: false,
 		requiresConfirmation: false,
@@ -430,7 +332,7 @@ export const mailOutboxTools: ToolDescriptor[] = [
 			"body_markdown (bold, italic, underline, lists, links), never HTML, and only your part: do " +
 			"not repeat the quote. mode reply_all keeps everyone on the original, and forward needs " +
 			"a to. It writes a draft and opens it in the editor for a person. Nothing is sent: to send " +
-			"it ask with mail.send.",
+			"it ask with mail.send. A reply is always plain; a styled mail is never a reply.",
 		readOnly: false,
 		requiresConfirmation: false,
 		inputSchema: {
@@ -473,47 +375,6 @@ export const mailOutboxTools: ToolDescriptor[] = [
 			}),
 	},
 	{
-		name: "mail.send_from_template",
-		title: "Ask to send a mail from a template",
-		description:
-			"Fills a mail template with values for its inputs and asks to send it as a new message, in " +
-			"one step. The client and project file the message and fill in nothing. It does not send: the request waits under Agent in Juno, where a person reads " +
-			"the whole filled message and approves or rejects it, and nothing appears in the mail " +
-			"screen. A template is never saved as a draft and cannot be used for a reply or a " +
-			"forward; for those write a draft with mail.reply and ask with mail.send. A request that " +
-			"could not be sent, such as a placeholder without a value or a recipient missing, is " +
-			"refused at once. Check the result with mail.templates.render first when values may be " +
-			"missing. Returns pending.",
-		readOnly: false,
-		requiresConfirmation: true,
-		inputSchema: {
-			type: "object",
-			properties: {
-				account_id: { type: "string" },
-				template_id: { type: "string" },
-				to: ADDRESS_LIST,
-				cc: ADDRESS_LIST,
-				bcc: ADDRESS_LIST,
-				client_id: { type: ["string", "null"] },
-				project_id: { type: ["string", "null"] },
-				extras: {
-					type: "object",
-					description:
-						"A value for each of the template's declared inputs, by input key (see inputs on " +
-						"mail.templates.get). Nothing is filled in from a client, a project or the owner's " +
-						"details. A date is YYYY-MM-DD; a picture is a data:image address or an https address.",
-					additionalProperties: { type: "string" },
-				},
-				document_ids: { type: "array", items: { type: "string" } },
-			},
-			required: ["account_id", "template_id", "to"],
-			additionalProperties: false,
-		},
-		prepare: (args) => outbox.reviewTemplateSend(templateInput(args)),
-		verify: (args, seal) => outbox.verifyTemplateUnchanged(templateInput(args), seal),
-		handler: async (args) => outbox.sendFromTemplate(templateInput(args)),
-	},
-	{
 		name: "mail.send",
 		title: "Ask to send a draft",
 		description:
@@ -521,8 +382,8 @@ export const mailOutboxTools: ToolDescriptor[] = [
 			"where a person reads the whole message and approves or rejects it, and nothing appears " +
 			"in the mail screen. The draft has to be complete (a recipient, a subject, some text or " +
 			"an attachment) or the request is refused at once. If the draft is edited after you ask, " +
-			"the approval is refused and you have to ask again. Returns pending. A template is not a " +
-			"draft: use mail.send_from_template.",
+			"the approval is refused and you have to ask again. Returns pending. This is the one way to " +
+			"send: a plain draft and a styled one are both sent with it.",
 		readOnly: false,
 		requiresConfirmation: true,
 		inputSchema: {
@@ -540,10 +401,12 @@ export const mailOutboxTools: ToolDescriptor[] = [
 		title: "Edit a draft",
 		description:
 			"Changes a draft that has not been sent: its recipients, subject or body. Only the fields you pass " +
-			"change, and a list you pass replaces the whole list. The body is one of body_text (plain text) or " +
-			"body_markdown (bold, italic, underline, lists, links; read the current one from bodyMarkdown on " +
-			"mail.outbox.get), never both, and it replaces the whole body. It is turned into HTML in the house " +
-			"style. A draft, a message waiting for approval and one that failed can be changed; " +
+			"change, and a list you pass replaces the whole list. The body of a plain mail is one of body_text " +
+			"(plain text) or body_markdown (bold, italic, underline, lists, links; read the current one from " +
+			"bodyMarkdown on mail.outbox.get), never both, and it replaces the whole body. It is turned into " +
+			"HTML in the house style. The body of a styled mail is its layout: pass layout with the whole " +
+			"canvas, read from layout on mail.outbox.get, and never a body with it. A layout on a plain draft " +
+			"makes it a styled mail, which a reply cannot become. A draft, a message waiting for approval and one that failed can be changed; " +
 			"one waiting for approval becomes a draft again, so ask with mail.send once more. A message that is " +
 			"queued, sending or sent is refused. " +
 			"Nothing is sent; to send it ask with mail.send. Find the id with mail.outbox.list.",
@@ -562,6 +425,7 @@ export const mailOutboxTools: ToolDescriptor[] = [
 					type: "string",
 					description: "The whole new body as " + MARKDOWN_SUBSET + " Not together with body_text.",
 				},
+				layout: LAYOUT_SCHEMA,
 				client_id: { type: ["string", "null"] },
 				project_id: { type: ["string", "null"] },
 				document_ids: { type: "array", items: { type: "string" }, description: "Replaces the attached documents." },
@@ -576,7 +440,8 @@ export const mailOutboxTools: ToolDescriptor[] = [
 				...(args.bcc !== undefined ? { bcc: addresses(args.bcc) } : {}),
 				...(args.subject !== undefined ? { subject: String(args.subject) } : {}),
 				...(args.body_text !== undefined ? { bodyText: String(args.body_text) } : {}),
-				...(args.body_markdown !== undefined ? { bodyMarkdown: String(args.body_markdown) } : {}),
+					...(args.body_markdown !== undefined ? { bodyMarkdown: String(args.body_markdown) } : {}),
+				...(args.layout !== undefined ? { layout: args.layout as MailLayout } : {}),
 				...(args.client_id !== undefined ? { clientId: args.client_id as string | null } : {}),
 				...(args.project_id !== undefined ? { projectId: args.project_id as string | null } : {}),
 				...(Array.isArray(args.document_ids) ? { documentIds: args.document_ids.map(String) } : {}),

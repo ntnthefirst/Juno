@@ -211,7 +211,7 @@ decided in the service).
 
 **A list's search is in the title bar** (`app/TitleSearch.tsx`), first in the
 right slot, on every screen that filters a list: Clients, Projects, Mail,
-Notes, Files and the Styled mail screen. Ctrl or Cmd F puts the cursor in
+Notes and Files. Ctrl or Cmd F puts the cursor in
 it; an open message or page finds inside itself with the same keys instead, by
 listening on the document, which hears the key first. Ctrl or Cmd Shift F
 opens the palette, like Ctrl or Cmd K. A list's filters are behind the funnel
@@ -242,7 +242,7 @@ application, not the native `title`) and in its `aria-label`.
   draws 48px entries and 24px icons; the screens use the Sidebar, which wins.
 - **A badge is a dot,** and the count goes in the tooltip and the accessible name.
 - **Screens without an entry** light the entry they belong to
-  (`SIDEBAR_ENTRY`): Reminders under Overview, Styled mail under Mail.
+  (`SIDEBAR_ENTRY`): Reminders under Overview.
 
 ### Files and the Documents tabs
 
@@ -265,11 +265,23 @@ the right-click menu are listed in that decision.
 
 Mail does it differently, by the owner's choice. New message and a Styled mail
 button sit in the title bar while Mail is open, and the button opens a column
-on the right (`features/mail/StyledMailPane.tsx`): the templates, the one
-picked shown as it reads, a way to widen it to full size, and a double click
-to send it. Sending happens in that column, with the mailbox still in view.
-The full Styled mail screen, for writing and changing templates, is its
-Manage button.
+on the right (`features/mail/StyledMailPane.tsx`, frame `229:18463`,
+decision 85): "Start from", a list of cards, each an earlier styled mail or a
+saved design with the message in miniature, its name and one line ("Sent to
+Noir koffiebar, 28 Nov", "Draft, edited today", "Saved design"). The picked
+card is `--accent-soft` with an `--accent` border. "New, empty" is the quiet
+button in its header and "Use a copy" the primary one in its foot; a double
+click or Enter uses a copy too, and the card's right-click menu shows it wide.
+Nothing is sent from the column: a copy is a draft, and it opens in the
+styled mail editor.
+
+The styled mail editor (`features/templates/CanvasTemplateEditor.tsx`, frame
+`229:18285`) takes the whole sheet while a styled draft is open, with the way
+back in the title bar: layers at the left, the design panel at the right, and
+over the canvas a `--surface` strip with To, the status, a red Delete and
+Send on one row and the Subject with the paperclip under it. A styled draft
+carries a quiet "Styled" badge (`text-micro`, a `--line` border) on its row
+in Drafts and Outbox.
 
 ### Avatars and the time split
 
@@ -300,9 +312,6 @@ of taste.
 - **A screen renders a form page instead of its list**, not on top of it, so the
   state belongs to the screen. If the pane you are in is too narrow to hold a
   page, the state is in the wrong component.
-- **One exception, by the owner's choice: sending a styled mail from Mail.**
-  Its steps run in the styled mail column (`components/PanelFrame.tsx`), so
-  the mailbox stays in view. It does not spread: every other form is a page.
 - The submit button lives in the page footer, outside the `<form>`, and reaches
   it with `form={id}` from `useId()`.
 - A side panel does not trap focus and does not block a click behind it. That is
@@ -468,7 +477,7 @@ Not for amounts, which are tabular sans.
   button in a 36px row), and 40x40px for anything standalone: toolbar buttons,
   primary actions, anything in a modal. Pad a small icon out to the target rather
   than growing the icon.
-- **One exception, by the owner's choice: the mail template editor.** Its design
+- **One exception, by the owner's choice: the styled mail editor.** Its design
   panel, layers and floating toolbar use Figma's sizes, 28px controls and 34px
   tools, because that editor is a canvas tool and is used like one. It does not
   spread: every other screen keeps the targets above.

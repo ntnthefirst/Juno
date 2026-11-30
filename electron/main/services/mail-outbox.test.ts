@@ -19,8 +19,8 @@ import * as accounts from "./mail-accounts";
 import { configureCredentialStore, MemoryCredentialStore } from "./mail-credentials";
 import { htmlToText, textToHtml } from "./mail-html";
 import * as outbox from "./mail-outbox";
+import { emptyLayout, newBlock } from "./mail-layout";
 import * as sender from "./mail-send";
-import * as templates from "./mail-templates";
 import * as threads from "./mail-threads";
 import {
 	configureMailTransport,
@@ -28,7 +28,7 @@ import {
 	type SmtpConnection,
 } from "./mail-transport";
 import { configureSettings } from "./settings";
-import type { MailOutboxMessage } from "../../shared/types";
+import type { MailLayout, MailOutboxMessage } from "../../shared/types";
 
 const MIGRATIONS = resolve(process.cwd(), "electron/main/db/migrations");
 
@@ -36,29 +36,6 @@ function freshDb(): Db {
 	const connection = openDatabase(":memory:");
 	runMigrations(connection, MIGRATIONS);
 	return createDrizzle(connection);
-}
-
-/**
- * A cover mail of the test's own. No install is promised any template by key,
- * so a test that needs one writes it, the way the owner would.
- */
-async function coverTemplate() {
-	return templates.create(
-		{
-			name: "Contract ter ondertekening",
-			subject: "{{ document.title }} ter ondertekening",
-			bodyHtml:
-				"<p>Beste {{ document.contact_name }},</p>" +
-				"<p>In bijlage vindt u {{ document.title }}.</p>" +
-				"<p>Met vriendelijke groeten,<br>{{ document.sender_name }}</p>",
-			inputs: [
-				{ key: "title", label: "Document", kind: "text", required: true },
-				{ key: "contact_name", label: "Aanspreking", kind: "text", required: true },
-				{ key: "sender_name", label: "Uw naam", kind: "text", required: true },
-			],
-		},
-		db,
-	);
 }
 
 let db: Db;
@@ -346,13 +323,16 @@ describe("the gate", () => {
 		await expect(outbox.requestSend(id, db)).rejects.toThrow(/no outgoing server/);
 	});
 
-	it("refuses to send a template gap to a client", async () => {
-		const cover = await coverTemplate();
-		// Only the title typed: the greeting and the sign-off are gaps.
-		const rendered = await templates.renderTemplate({ templateId: cover.id, extras: { title: "de NDA" } }, db);
-		expect(rendered.missing).toContain("document.contact_name");
+	it("refuses to send a gap an older version left in a message", async () => {
+		// What a template filled with a value missing used to write into the body.
 		const made = await outbox.createDraft(
-			{ accountId, to: [{ name: null, address: "laura@obet.be" }], subject: rendered.subject, bodyText: rendered.bodyText, bodyHtml: rendered.bodyHtml },
+			{
+				accountId,
+				to: [{ name: null, address: "laura@obet.be" }],
+				subject: "de NDA ter ondertekening",
+				bodyText: "Beste [ontbreekt: document.contact_name],",
+				bodyHtml: "<p>Beste <mark>[ontbreekt: document.contact_name]</mark>,</p>",
+			},
 			db,
 		);
 		await expect(outbox.requestSend(made.id, db)).rejects.toThrow(/placeholder without a value: document.contact_name/);
@@ -801,83 +781,172 @@ describe("a body written as Markdown", () => {
 	});
 });
 
-describe("templates", () => {
-	it("renders a template in Dutch from the values typed for it", async () => {
-		const cover = await coverTemplate();
-		const rendered = await templates.renderTemplate(
-			{ templateId: cover.id, extras: { title: "de ontwikkelovereenkomst", contact_name: "Laura" } },
+describe("a styled mail", () => {
+	const to = [{ name: "Laura", address: "laura@obet.be" }];
+
+	/** A canvas with one paragraph on it. */
+	function canvas(html: string): MailLayout {
+		const layout = emptyLayout();
+		const [body] = layout.children;
+		if (body?.kind !== "container") throw new Error("An empty canvas starts with a section.");
+		body.children.push({ ...newBlock("text"), html } as (typeof body.children)[number]);
+		return layout;
+	}
+
+	it("stores the canvas, compiles the body from it and derives the text", async () => {
+		const made = await outbox.createDraft({ accountId, to, subject: "Nieuw dit najaar", layout: canvas("Dag Laura, tot snel.") }, db);
+		expect(made.state).toBe("draft");
+		expect(made.styled).toBe(true);
+		expect(made.bodyHtml).toContain("<!doctype html>");
+		expect(made.bodyHtml).toContain("Dag Laura, tot snel.");
+		expect(made.bodyText).toBe("Dag Laura, tot snel.");
+
+		const read = await outbox.get(made.id, db);
+		expect(read!.layout?.version).toBe(2);
+		expect(JSON.stringify(read!.layout)).toContain("Dag Laura, tot snel.");
+		// The body is the layout's, so there is no Markdown to write back.
+		expect(read!.bodyMarkdown).toBeUndefined();
+		// Lists stay light: the flag, not the canvas.
+		const [listed] = await outbox.list({ states: ["draft"] }, db);
+		expect(listed!.styled).toBe(true);
+		expect(listed!.layout).toBeUndefined();
+	});
+
+	it("recompiles the body when the canvas changes, and leaves a plain mail plain", async () => {
+		const made = await outbox.createDraft({ accountId, to, subject: "x", layout: canvas("Eerste versie.") }, db);
+		const edited = await outbox.updateDraft(made.id, { layout: canvas("Tweede versie."), subject: "y" }, db);
+		expect(edited.bodyHtml).toContain("Tweede versie.");
+		expect(edited.bodyHtml).not.toContain("Eerste versie.");
+		expect(edited.bodyText).toBe("Tweede versie.");
+		expect(edited.subject).toBe("y");
+
+		const plain = await outbox.createDraft({ accountId, to, subject: "x", bodyText: "Gewoon." }, db);
+		expect(plain.styled).toBe(false);
+		expect((await outbox.get(plain.id, db))!.layout).toBeUndefined();
+		// A subject alone does not touch the canvas.
+		const renamed = await outbox.updateDraft(made.id, { subject: "z" }, db);
+		expect(renamed.bodyHtml).toBe(edited.bodyHtml);
+		expect(renamed.styled).toBe(true);
+	});
+
+	it("takes one body: a canvas, or text, or Markdown, never two", async () => {
+		const layout = canvas("Dag.");
+		for (const extra of [{ bodyText: "x" }, { bodyMarkdown: "x" }, { bodyHtml: "<p>x</p>" }]) {
+			await expect(outbox.createDraft({ accountId, to, subject: "x", layout, ...extra }, db)).rejects.toThrow(
+				outbox.MailBodyError,
+			);
+		}
+		const made = await outbox.createDraft({ accountId, to, subject: "x", layout }, db);
+		await expect(outbox.updateDraft(made.id, { layout, bodyText: "x" }, db)).rejects.toThrow(/layout alone/);
+		// A plain body on a styled mail would leave a canvas that no longer says what is sent.
+		await expect(outbox.updateDraft(made.id, { bodyText: "x" }, db)).rejects.toThrow(/its body is its layout/);
+		await expect(outbox.updateDraft(made.id, { bodyMarkdown: "x" }, db)).rejects.toThrow(outbox.MailBodyError);
+		await expect(outbox.updateDraft(made.id, { layout: null }, db)).rejects.toThrow(/stays styled/);
+		await expect(
+			outbox.createDraft({ accountId, to, subject: "x", layout: "een tekst" as unknown as MailLayout }, db),
+		).rejects.toThrow(/could not be read/);
+	});
+
+	describe("and a reply", () => {
+		let messageId: string;
+
+		beforeEach(() => {
+			const folder = db.insert(mailFolders).values({ accountId, path: "INBOX", name: "Inbox" }).returning().get();
+			const thread = db
+				.insert(mailThreads)
+				.values({ accountId, subject: "Vraag", subjectNorm: "vraag", firstMessageAt: "2026-03-01T10:00:00.000Z", lastMessageAt: "2026-03-01T10:00:00.000Z" })
+				.returning()
+				.get();
+			messageId = db
+				.insert(mailMessages)
+				.values({
+					accountId,
+					folderId: folder.id,
+					threadId: thread.id,
+					uid: 1,
+					messageId: "<vraag@obet.be>",
+					subject: "Vraag",
+					fromAddress: "laura@obet.be",
+					internalDate: "2026-03-01T10:00:00.000Z",
+					bodyText: "Kan dit?",
+				})
+				.returning()
+				.get().id;
+		});
+
+		it("is refused, for a new draft, for a draft that answers something, and for createReply", async () => {
+			const layout = canvas("Dag.");
+			await expect(
+				outbox.createDraft({ accountId, to, subject: "Re: Vraag", layout, replyToMessageId: messageId }, db),
+			).rejects.toThrow(outbox.MailStyledReplyError);
+
+			const reply = await outbox.createReply({ messageId, bodyText: "Ja." }, db);
+			await expect(outbox.updateDraft(reply.id, { layout }, db)).rejects.toThrow(/cannot be a reply or a forward/);
+			expect((await outbox.get(reply.id, db))!.styled).toBe(false);
+
+			const styled = await outbox.createDraft({ accountId, to, subject: "x", layout }, db);
+			await expect(outbox.updateDraft(styled.id, { replyToMessageId: messageId }, db)).rejects.toThrow(
+				outbox.MailStyledReplyError,
+			);
+
+			await expect(
+				outbox.createReply({ messageId, layout } as unknown as Parameters<typeof outbox.createReply>[0], db),
+			).rejects.toThrow(outbox.MailStyledReplyError);
+		});
+	});
+
+	it("fills its variables when it is sent, and stops when one has no value", async () => {
+		const client = await clientsService.create({ name: "Obet" }, db);
+		const made = await outbox.createDraft(
+			{ accountId, to, subject: "Offerte", layout: canvas("Dag {{first_name}}, dit is voor {{client_name}}."), clientId: client.id },
 			db,
 		);
-		expect(rendered.subject).toBe("de ontwikkelovereenkomst ter ondertekening");
-		expect(rendered.bodyHtml).toContain("Beste Laura,");
-		expect(rendered.bodyHtml).toContain("<!doctype html>");
-		expect(rendered.bodyText).toContain("Beste Laura,");
-		expect(rendered.bodyText).not.toContain("<p>");
-		// Nothing comes from the owner profile, so an untyped sign-off is missing.
-		expect(rendered.missing).toContain("document.sender_name");
+		expect(made.bodyHtml).toContain("{{first_name}}");
+		expect(made.bodyText).toBe("Dag {{first_name}}, dit is voor {{client_name}}.");
+
+		const review = await outbox.reviewForSend(made.id, db);
+		expect(review.preview).toContain("Dag Laura, dit is voor Obet.");
+
+		const queued = await outbox.requestSend(made.id, db);
+		expect(queued.bodyHtml).toContain("Dag Laura, dit is voor Obet.");
+		expect(queued.bodyHtml).not.toContain("{{");
+		expect(await sender.processQueue(db)).toBe(1);
+		expect(sentMessages[0]!.message.html).toContain("Dag Laura, dit is voor Obet.");
+		expect(sentMessages[0]!.message.text).toBe("Dag Laura, dit is voor Obet.");
+		// The canvas keeps the variable, so a copy of what was sent follows its own recipient.
+		expect(JSON.stringify((await outbox.get(made.id, db))!.layout)).toContain("{{first_name}}");
+
+		const nobody = await outbox.createDraft(
+			{ accountId, to: [{ name: null, address: "x@nergens.be" }], subject: "Offerte", layout: canvas("Over {{project}}.") },
+			db,
+		);
+		await expect(outbox.requestSend(nobody.id, db)).rejects.toThrow(/Project has no value/);
+		expect((await outbox.get(nobody.id, db))!.state).toBe("draft");
 	});
 
-	it("fills and sends a template in one step, and never leaves a draft behind", async () => {
-		const plain = await templates.create({ name: "Groet", subject: "Dag", bodyHtml: "<p>Beste Laura, tot snel.</p>" }, db);
-		const input = { accountId, to: [{ name: null, address: "laura@obet.be" }], templateId: plain.id };
-
-		const asPerson = await outbox.sendFromTemplate(input, db);
-		expect(asPerson.state).toBe("queued");
-		expect(asPerson.bodyText).toContain("Beste Laura");
-
-		// Refused for no recipient, and for a gap the template could not fill.
-		const cover = await coverTemplate();
-		const before = (await outbox.list({ states: ["draft"] }, db)).length;
-		await expect(outbox.sendFromTemplate({ ...input, to: [] }, db)).rejects.toThrow(/nobody in To/);
-		await expect(
-			outbox.sendFromTemplate({ ...input, templateId: cover.id }, db),
-		).rejects.toThrow(/placeholder without a value/);
-		expect((await outbox.list({ states: ["draft"] }, db)).length).toBe(before);
+	it("refuses to send braces that nothing fills in", async () => {
+		const made = await outbox.createDraft(
+			{ accountId, to, subject: "Offerte", layout: canvas("Beste {{document.contact_name}},") },
+			db,
+		);
+		await expect(outbox.requestSend(made.id, db)).rejects.toThrow(/\{\{document\.contact_name\}\} in it, which nothing fills in/);
+		// A plain mail may say whatever it likes about braces.
+		const plain = await outbox.createDraft({ accountId, to, subject: "Offerte", bodyText: "Schrijf {{zo}}." }, db);
+		expect((await outbox.requestSend(plain.id, db)).state).toBe("queued");
 	});
 
-	it("reviews a template for an agent's request without keeping anything", async () => {
-		const plain = await templates.create({ name: "Groet", subject: "Dag", bodyHtml: "<p>Beste Laura, tot snel.</p>" }, db);
-		const input = { accountId, to: [{ name: "Laura", address: "laura@obet.be" }], templateId: plain.id };
-		const before = (await outbox.list({}, db)).length;
+	it("refuses an approval when the canvas changed after an agent asked to send it", async () => {
+		const made = await outbox.createDraft(
+			{ accountId, to, subject: "Offerte", layout: canvas("Wat de agent schreef."), actor: "agent" },
+			db,
+		);
+		const review = await outbox.reviewForSend(made.id, db);
+		expect(review.preview).toContain("Wat de agent schreef.");
+		await outbox.verifyDraftUnchanged(made.id, review.seal, db);
 
-		const review = await outbox.reviewTemplateSend(input, db);
-		expect(review.summary).toBe('Send "Dag" to Laura');
-		expect(review.preview).toContain("From: Nathan <hallo@juno.test>");
-		expect(review.preview).toContain("To: Laura <laura@obet.be>");
-		expect(review.preview).toContain("Subject: Dag");
-		expect(review.preview).toContain("Beste Laura, tot snel.");
-		// Nothing was written: a template is never a draft.
-		expect((await outbox.list({}, db)).length).toBe(before);
-
-		await outbox.verifyTemplateUnchanged(input, review.seal, db);
-		await templates.update(plain.id, { bodyHtml: "<p>Beste Laura, tot later.</p>" }, db);
-		await expect(outbox.verifyTemplateUnchanged(input, review.seal, db)).rejects.toThrow(/something different/);
-	});
-
-	it("refuses to review a template send that could not go", async () => {
-		const cover = await coverTemplate();
-		const input = { accountId, to: [{ name: null, address: "laura@obet.be" }], templateId: cover.id };
-		await expect(outbox.reviewTemplateSend({ ...input, to: [] }, db)).rejects.toThrow(/nobody in To/);
-		await expect(outbox.reviewTemplateSend(input, db)).rejects.toThrow(/placeholder without a value/);
-	});
-
-	it("does not save a template as a draft", async () => {
-		const cover = await coverTemplate();
-		await expect(
-			outbox.createDraft(
-				{ accountId, to: [{ name: null, address: "laura@obet.be" }], subject: "x", bodyText: "x", templateId: cover.id },
-				db,
-			),
-		).rejects.toThrow(/cannot be saved as a draft/);
-	});
-
-	it("keeps an edited template through a re-seed", async () => {
-		const cover = await coverTemplate();
-		const edited = await templates.update(cover.id, { subject: "Mijn onderwerp" }, db);
-		expect(edited.customisedAt).not.toBeNull();
-		const result = await templates.ensureMailTemplatesSeeded(db);
-		expect(result.updated).toBe(0);
-		expect((await templates.get(edited.id, db))!.subject).toBe("Mijn onderwerp");
+		await new Promise((done) => setTimeout(done, 5));
+		await outbox.updateDraft(made.id, { layout: canvas("Iets heel anders.") }, db);
+		await expect(outbox.verifyDraftUnchanged(made.id, review.seal, db)).rejects.toThrow(/changed after it was asked for/);
 	});
 });
 

@@ -1,6 +1,6 @@
 /**
- * What a mail template fills itself in with: its own declared inputs, and
- * nothing from a record.
+ * What a mail template, now a saved design (decision 85), may name: its own
+ * declared inputs, and nothing from a record.
  *
  * A mail template used to reach into the client, the project and the owner's
  * settings, which meant the message depended on which client was linked when
@@ -13,65 +13,7 @@
  * a connection.
  */
 import type { TemplateInput, TemplateInputKind } from "../../shared/types";
-import { formatDate } from "./document-context";
-import { escapeHtml, placeholdersIn } from "./template-render";
-
-const IMAGE_DATA = /^data:image\/(png|jpeg|gif|webp);base64,[a-z0-9+/=\s]+$/i;
-
-/** A picture value a person or an agent supplied: the bytes inline, never an address. */
-export function isImageData(value: string): boolean {
-	return IMAGE_DATA.test(value.trim());
-}
-
-/**
- * Stands in for a picture input left empty. A missing value has to be visible
- * (template-render.ts), but the marker is markup and would break the `src` it
- * landed in, so a picture gets a picture of the marker instead.
- */
-export function missingImage(path: string): string {
-	const label = escapeHtml(`[ontbreekt: ${path}]`);
-	const svg =
-		`<svg xmlns="http://www.w3.org/2000/svg" width="320" height="80" viewBox="0 0 320 80">` +
-		`<rect x="1" y="1" width="318" height="78" fill="#ffe8e8" stroke="#b03030" stroke-width="2"/>` +
-		`<text x="160" y="46" text-anchor="middle" font-family="Arial, sans-serif" font-size="14" font-weight="600" fill="#8f2020">${label}</text>` +
-		`</svg>`;
-	return `data:image/svg+xml;base64,${Buffer.from(svg, "utf8").toString("base64")}`;
-}
-
-/**
- * The context a template is rendered against: what was typed for each input,
- * trimmed, with a date as it reads in Belgium and a picture as its bytes.
- *
- * `missing` is every required input left blank. Anything else the body asks
- * for and does not get is reported by the renderer itself, as a marker.
- */
-export function mailContext(
-	inputs: TemplateInput[],
-	values: Record<string, string>,
-): { context: Record<string, unknown>; missing: string[] } {
-	const document: Record<string, string> = {};
-	const missing: string[] = [];
-	for (const input of inputs) {
-		const value = (values[input.key] ?? "").trim();
-		if (input.kind === "image") {
-			// Only the bytes. An address typed into a picture input is left for
-			// the reader's mail client to fetch, which is what a mail is for.
-			if (isImageData(value)) document[input.key] = value.replace(/\s+/g, "");
-			else if (/^https:\/\//i.test(value)) document[input.key] = value;
-			else {
-				document[input.key] = missingImage(`document.${input.key}`);
-				if (input.required) missing.push(`document.${input.key}`);
-			}
-			continue;
-		}
-		if (!value) {
-			if (input.required) missing.push(`document.${input.key}`);
-			continue;
-		}
-		document[input.key] = input.kind === "date" && /^\d{4}-\d{2}-\d{2}$/.test(value) ? formatDate(value) : value;
-	}
-	return { context: { document }, missing };
-}
+import { placeholdersIn } from "./template-render";
 
 /** Every placeholder in a subject or a body that is not one of the template's own inputs. */
 export function foreignMailPlaceholders(text: string, inputs: TemplateInput[]): string[] {

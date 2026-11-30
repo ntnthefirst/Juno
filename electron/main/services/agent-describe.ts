@@ -109,9 +109,12 @@ export function kindOfId(toolName: string): AgentEntityKind | null {
 	return null;
 }
 
-function kindOfKey(toolName: string, key: string): AgentEntityKind | null {
+function kindOfKey(toolName: string, key: string, args: Record<string, unknown> = {}): AgentEntityKind | null {
 	if (key === "id") return kindOfId(toolName);
+	// Requests made before styled mail became a draft (decision 85) still name a template.
 	if (key === "template_id") return "mailTemplate";
+	// What a styled mail is a copy of: a saved design is a template row, anything else a mail.
+	if (key === "from_id") return args.from_kind === "design" ? "mailTemplate" : args.from_kind ? "mailDraft" : null;
 	if (key === "parent_id") return toolName.startsWith("mail.folders.") ? "mailFolder" : null;
 	return KEY_KINDS[key] ?? null;
 }
@@ -338,7 +341,7 @@ export function describeAction(action: AgentAction, titleOf: TitleOf, db: Db = g
 	const consumed = new Set<string>();
 
 	for (const [key, value] of Object.entries(action.args)) {
-		const kind = kindOfKey(action.toolName, key);
+		const kind = kindOfKey(action.toolName, key, action.args);
 		if (!kind) continue;
 		const ids = (Array.isArray(value) ? value : [value]).filter((id): id is string => typeof id === "string" && id.length > 0);
 		if (ids.length === 0) continue;

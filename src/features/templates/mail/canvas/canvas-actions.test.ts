@@ -492,7 +492,6 @@ describe("adding every element of the toolbar", () => {
 		image: "image",
 		"linked-image": "image",
 		divider: "divider",
-		field: "field",
 	};
 
 	it("makes exactly the HTML element it names", () => {

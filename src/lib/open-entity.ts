@@ -18,7 +18,6 @@ export type OpenTarget =
 	| { kind: "document"; id: string; name: string }
 	| { kind: "note"; id: string }
 	| { kind: "thread"; id: string; messageId: string | null }
-	| { kind: "mail-template"; id: string; mode: "view" | "edit" }
 	/**
 	 * An event, shown in its panel on the calendar. `date` (YYYY-MM-DD) is the
 	 * occurrence to show; without it the calendar reads the event's own start.
@@ -43,8 +42,6 @@ export function screenFor(target: OpenTarget): ScreenId {
 		case "thread":
 		case "compose":
 			return "mail";
-		case "mail-template":
-			return "mail-templates";
 		case "event":
 			return "calendar";
 		case "reminder":

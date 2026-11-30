@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { TemplateInput } from "../../shared/types";
-import { parseInputs, serialiseInputs, validateInputs, validateValues } from "./template-inputs";
+import { parseInputs, serialiseInputs, validateInputs } from "./template-inputs";
 
 describe("parseInputs", () => {
 	it("keeps an image and a url input as the kind they are", () => {
@@ -127,30 +127,3 @@ describe("validateInputs", () => {
 	});
 });
 
-describe("validateValues", () => {
-	it("trims every value", () => {
-		const { values } = validateValues([input({ key: "scope" })], { scope: "  redesign  " });
-		expect(values.scope).toBe("redesign");
-	});
-
-	it("reports a required input with no value as missing", () => {
-		const { missing } = validateValues([input({ key: "scope", required: true })], {});
-		expect(missing).toEqual(["scope"]);
-	});
-
-	it("reports a required input that is only whitespace as missing", () => {
-		const { missing } = validateValues([input({ key: "scope", required: true })], { scope: "   " });
-		expect(missing).toEqual(["scope"]);
-	});
-
-	it("does not report an optional input with no value as missing", () => {
-		const { missing } = validateValues([input({ key: "scope", required: false })], {});
-		expect(missing).toEqual([]);
-	});
-
-	it("never throws, even when every required input is missing", () => {
-		expect(() =>
-			validateValues([input({ key: "a", required: true }), input({ key: "b", required: true })], {}),
-		).not.toThrow();
-	});
-});

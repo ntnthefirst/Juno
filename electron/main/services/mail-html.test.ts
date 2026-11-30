@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canvasShell, mailShell } from "./mail-html";
+import { canvasShell } from "./mail-html";
 
 describe("canvasShell", () => {
 	it("sends a canvas with nothing around it: no card, no accent line, no footer", () => {
@@ -24,11 +24,5 @@ describe("canvasShell", () => {
 		const html = canvasShell("Dag", { css: ".a{color:red}</style><script>alert(1)</script>" });
 		expect(html).not.toContain("<script>");
 		expect(html.match(/<\/style>/g)).toHaveLength(1);
-	});
-
-	it("leaves the house shell to a hand-written template, footer and all", () => {
-		const html = mailShell("<p>Dag</p>", { footerLines: ["Studio Noord"] });
-		expect(html).toContain("Studio Noord");
-		expect(html).toContain("<table");
 	});
 });

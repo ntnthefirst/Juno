@@ -1,5 +1,5 @@
 /**
- * Shared between VisualEditor's own buttons and InsertImageControl's toggle,
+ * Shared between a formatting bar's own buttons and InsertImageControl's toggle,
  * so the whole row reads as one toolbar rather than two components that
  * happen to sit next to each other.
  */

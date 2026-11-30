@@ -74,9 +74,10 @@ import type {
 	MailWeight,
 	TemplateInput,
 } from "../../shared/types";
+import { canvasShell } from "./mail-html";
 import { escapeHtml } from "./template-render";
 
-/** What every mail client agrees a message body is. Also mailShell's table. */
+/** What every mail client agrees a message body is. */
 export const DEFAULT_WIDTH = 600;
 const MIN_WIDTH = 280;
 /** Wide enough to design a message for a desktop client that is given the room. */
@@ -3735,4 +3736,13 @@ export function convertNodeToCode(
 			return { ...breakpoint, sections, blocks };
 		}),
 	};
+}
+
+/**
+ * The whole message a canvas is sent as: the compiled body with nothing
+ * around it, and the fonts and breakpoints it needs in the head. A saved
+ * design and a styled mail are both sent this way, so there is one of it.
+ */
+export function canvasDocument(layout: MailLayout, inputs: TemplateInput[] = []): string {
+	return canvasShell(compileLayout(layout, inputs), { fontLinks: fontLinks(layout), css: breakpointCss(layout, inputs) });
 }

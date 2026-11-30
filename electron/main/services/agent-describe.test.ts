@@ -5,7 +5,7 @@ import type { AgentAction, AuditEvent } from "../../shared/types";
 import { createDrizzle, type Db } from "../db";
 import { runMigrations } from "../db/migrate";
 import { openDatabase } from "../db/node-sqlite-shim";
-import { clients, mailAccounts, mailOutbox, mailThreads, projects } from "../db/schema";
+import { clients, mailAccounts, mailOutbox, mailTemplates, mailThreads, projects } from "../db/schema";
 import { describeAction, describeAudit, kindOfId } from "./agent-describe";
 
 const MIGRATIONS = resolve(process.cwd(), "electron/main/db/migrations");
@@ -156,6 +156,22 @@ describe("describeAction", () => {
 		);
 		expect(mail.fields[0]).toEqual({ label: "To", value: "Laura <laura@obet.be>, tom@obet.be", long: false });
 		expect(mail.fields[1]!.long).toBe(true);
+	});
+
+	it("names what a styled mail is a copy of: a saved design by its name", () => {
+		const [design] = db
+			.insert(mailTemplates)
+			.values({ key: "welkom", name: "Welkom nieuwe klant", subject: "Welkom", bodyHtml: "<p>Welkom.</p>", sortOrder: 0 })
+			.returning()
+			.all();
+		const view = describeAction(
+			action("mail.styled.create", { account_id: "nope", from_kind: "design", from_id: design!.id, subject: "Welkom" }),
+			titleOf,
+			db,
+		);
+		expect(view.entities.find((entity) => entity.kind === "mailTemplate")).toMatchObject({ label: "Welkom nieuwe klant" });
+		// Without a kind there is nothing to say what the id names, so it is left as it was typed.
+		expect(kindOfId("mail.styled.create")).toBeNull();
 	});
 });
 

@@ -3,7 +3,7 @@
  *
  * What is added is that HTML element: a container of the chosen tag, a text of
  * the chosen tag, a heading of the chosen level, a columns table, a picture,
- * a rule or a declared input. So the layers and the code view name it for what
+ * or a rule. So the layers and the code view name it for what
  * it is, and its tag can be changed afterwards within its group in the design
  * panel.
  *
@@ -29,8 +29,7 @@ export type ElementId =
 	| "columns"
 	| "image"
 	| "linked-image"
-	| "divider"
-	| "field";
+	| "divider";
 
 export type ElementInfo = {
 	id: ElementId;
@@ -123,11 +122,8 @@ export const GROUPS: GroupInfo[] = [
 		id: "other",
 		label: "Other",
 		key: "E",
-		first: "field",
-		elements: [
-			{ id: "divider", label: "Divider", tag: "hr", key: "D", icon: "tool-divider" },
-			{ id: "field", label: "Input", tag: "input", key: "I", icon: "tool-input" },
-		],
+		first: "divider",
+		elements: [{ id: "divider", label: "Divider", tag: "hr", key: "D", icon: "tool-divider" }],
 	},
 ];
 
@@ -222,7 +218,6 @@ export function newElement(layout: MailLayout, id: ElementId): MailNode {
 		return { ...newBlock("image"), actions: [newClick()] };
 	}
 	if (id === "divider") return { ...newBlock("divider"), grow: 0 };
-	if (id === "field") return newBlock("field");
 	if (/^h[1-6]$/.test(id)) {
 		const heading = newBlock("heading");
 		return heading.kind === "heading" ? { ...heading, tag: id as MailHeadingTag } : heading;

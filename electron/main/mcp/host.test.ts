@@ -239,10 +239,13 @@ describe("permission levels", () => {
 		expect(await actions.list({ states: ["executed"] })).toHaveLength(0);
 	});
 
-	it("treats both ways of sending as locked", () => {
+	it("treats sending as locked, and writing a draft, plain or styled, as not", () => {
 		expect(permissions.isLockedTool("mail.send")).toBe(true);
-		expect(permissions.isLockedTool("mail.send_from_template")).toBe(true);
 		expect(permissions.isLockedTool("mail.draft")).toBe(false);
+		expect(permissions.isLockedTool("mail.styled.create")).toBe(false);
+		expect(permissions.rowOf("mail.styled.create")).toBe("drafts");
+		expect(permissions.rowOf("mail.styled.list")).toBe("read");
+		expect(permissions.rowOf("mail.styled.get")).toBe("read");
 	});
 
 	it("never lets an automation write, whatever the levels say", async () => {
@@ -462,13 +465,27 @@ describe("mailbox rules", () => {
 });
 
 describe("sending", () => {
-	it("can only be asked for as a draft or a template, and both wait for a person", () => {
+	it("can only be asked for one way, as a draft, and that waits for a person", () => {
 		const sends = listTools().filter((tool) => /send|queue|approve|retry/i.test(tool.name));
-		expect(sends.map((tool) => tool.name).sort()).toEqual(["mail.send", "mail.send_from_template"]);
-		// Both are confirmed, so neither runs when it is called.
+		expect(sends.map((tool) => tool.name)).toEqual(["mail.send"]);
+		// It is confirmed, so it does not run when it is called.
 		expect(sends.every((tool) => tool.requiresConfirmation)).toBe(true);
-		// A template is never a draft.
-		expect(listTools().map((tool) => tool.name)).not.toContain("mail.draft_from_template");
+	});
+
+	it("has no template tools left: a styled mail is a draft, started as a copy", () => {
+		const names = listTools().map((tool) => tool.name);
+		expect(names.filter((name) => name.startsWith("mail.templates.") || name.includes("from_template"))).toEqual([]);
+		expect(names.filter((name) => name.startsWith("mail.styled.")).sort()).toEqual([
+			"mail.styled.create",
+			"mail.styled.get",
+			"mail.styled.list",
+		]);
+		// Reading what a styled mail can start from changes nothing.
+		expect(toolByName("mail.styled.list")!.readOnly).toBe(true);
+		expect(toolByName("mail.styled.get")!.readOnly).toBe(true);
+		// The canvas goes in and comes out through the draft tools.
+		const update = toolByName("mail.outbox.update")!.inputSchema as { properties: Record<string, unknown> };
+		expect(Object.keys(update.properties)).toContain("layout");
 	});
 
 	it("refuses at once a send that could never go, instead of parking a dead request", async () => {
@@ -494,7 +511,7 @@ describe("what the declarations promise", () => {
 					!localOnly.has(tool.name),
 			)
 			.map((tool) => tool.name);
-		expect(unguarded).toEqual(["mail.draft", "mail.reply"]);
+		expect(unguarded).toEqual(["mail.draft", "mail.reply", "mail.styled.create"]);
 	});
 
 	it("has no tool that unlocks Juno or approves an action", () => {

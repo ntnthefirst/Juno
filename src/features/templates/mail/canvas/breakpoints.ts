@@ -371,3 +371,32 @@ export function copyOverrides(layout: MailLayout, pairs: [string, string][]): Ma
 		}),
 	};
 }
+
+/**
+ * The same for a paste, where the original may be on another canvas: `from`
+ * is the canvas it was copied on, as it was then. A breakpoint here takes
+ * what the breakpoint there changed about the original when the two are the
+ * same one, or failing that the same width, which is how two styled mails made
+ * from one design line up. A width this canvas does not have is left behind.
+ */
+export function carryOverrides(layout: MailLayout, from: MailLayout, pairs: [string, string][]): MailLayout {
+	if (layout.breakpoints.length === 0 || from.breakpoints.length === 0 || pairs.length === 0) return layout;
+	return {
+		...layout,
+		breakpoints: layout.breakpoints.map((breakpoint) => {
+			const source =
+				from.breakpoints.find((entry) => entry.id === breakpoint.id) ??
+				from.breakpoints.find((entry) => entry.maxWidth === breakpoint.maxWidth);
+			if (!source) return breakpoint;
+			const sections = { ...breakpoint.sections };
+			const blocks = { ...breakpoint.blocks };
+			for (const [original, copy] of pairs) {
+				const sectionOverride = own(source.sections, original);
+				if (sectionOverride) sections[copy] = structuredClone(sectionOverride);
+				const blockOverride = own(source.blocks, original);
+				if (blockOverride) blocks[copy] = structuredClone(blockOverride);
+			}
+			return { ...breakpoint, sections, blocks };
+		}),
+	};
+}

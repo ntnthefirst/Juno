@@ -35,6 +35,7 @@ const NOUNS: [prefix: string, noun: string][] = [
 	["projects.", "project"],
 	["documents.", "document"],
 	["mail.templates.", "mail template"],
+	["mail.styled.", "styled mail"],
 	["mail.accounts.", "mail account"],
 	["mail.folders.", "mail folder"],
 	["mail.threads.", "conversation"],
@@ -151,6 +152,9 @@ function special(toolName: string, args: Record<string, unknown>, db: Db): strin
 			return named ? `Write a reply to "${named}"` : "Write a reply to a mail";
 		case "mail.send":
 			return named ? `Send the draft "${named}"` : "Send a draft";
+		case "mail.styled.create":
+			return typeof args.subject === "string" && args.subject ? `Start the styled mail "${clip(args.subject)}"` : "Start a styled mail";
+		// A request an older version parked. The tool is gone; the sentence still reads.
 		case "mail.send_from_template":
 			return named ? `Send a mail from the template "${named}"` : "Send a mail from a template";
 		case "mail.sync":

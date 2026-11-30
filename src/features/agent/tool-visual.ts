@@ -17,6 +17,7 @@ export type ToolVisual = {
 /** The first prefix that matches wins, so the specific ones come before the general. */
 const DOMAINS: [prefix: string, icon: IconName][] = [
 	["mail.templates", "templates"],
+	["mail.styled", "templates"],
 	["mail.accounts", "mail"],
 	["mail.outbox", "sent"],
 	["mail.send", "sent"],

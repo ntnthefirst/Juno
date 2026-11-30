@@ -1,10 +1,29 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { MailBlock, MailLayout, MailNode, MailTextStyle, TemplateInput } from "@shared/types";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type {
+	MailAccount,
+	MailAddress,
+	MailBlock,
+	MailLayout,
+	MailNode,
+	MailOutboxMessage,
+	MailTextStyle,
+	TemplateInput,
+} from "@shared/types";
 import { Button } from "../../components/Button";
+import { Dialog } from "../../components/Dialog";
+import { Field } from "../../components/Field";
 import { Icon } from "../../components/Icon";
+import { Notice } from "../../components/Notice";
+import { Select } from "../../components/Select";
 import { messageOf } from "../../lib/errors";
+import { requestOpen } from "../../lib/open-entity";
+import { useFileDrop } from "../../lib/use-file-drop";
+import { AttachMenu } from "../mail/AttachMenu";
+import { AttachmentRows } from "../mail/AttachmentRows";
+import { RecipientField } from "../mail/RecipientField";
+import { useDraftAttachments } from "../mail/use-draft-attachments";
 import { FONT_WEIGHTS } from "./mail/canvas/box-style";
-import { absorb, copyOverrides, layoutAt, widestFirst } from "./mail/canvas/breakpoints";
+import { absorb, carryOverrides, copyOverrides, layoutAt, widestFirst } from "./mail/canvas/breakpoints";
 import {
 	cloneNode,
 	duplicateNode,
@@ -14,6 +33,7 @@ import {
 	insertTarget,
 	moveNode,
 	moveWithinParent,
+	pairIds,
 	parentOf,
 	removeNode,
 	selectionIn,
@@ -24,8 +44,6 @@ import {
 	updateSection,
 } from "./mail/canvas/canvas-actions";
 import { CanvasStage } from "./mail/canvas/CanvasStage";
-import { PREVIEW_WIDTHS, type PreviewWidth } from "./mail/canvas/preview-width";
-import { WidthSwitch } from "./mail/canvas/WidthSwitch";
 import type { Editing, Measured, Selection } from "./mail/canvas/CanvasView";
 import { DesignPanel } from "./mail/canvas/DesignPanel";
 import { framed } from "../../lib/framed-preview";
@@ -46,33 +64,39 @@ import { LoadPicturesNotice } from "../../components/LoadPicturesNotice";
 import { useRemotePictures } from "../../lib/remote-pictures";
 import { EditorSidebar, type EditorMode } from "./mail/EditorSidebar";
 import { HtmlCodeEditor } from "./mail/HtmlCodeEditor";
-import { mailPlaceholderGroups } from "./mail/placeholders";
-import { TemplateInputsEditor } from "./mail/TemplateInputsEditor";
-import { VisualEditor } from "./mail/VisualEditor";
-
-/** One mail template as the editor holds it. */
-type Draft = {
-	name: string;
-	description: string;
-	subject: string;
-	bodyHtml: string;
-	inputs: TemplateInput[];
-	layout: MailLayout | null;
-};
 
 /** What the editor shows in its preview: the message as it will be sent. */
-type Preview = { subject: string; html: string; missing: string[] };
+type Preview = { html: string; markup: string };
 
-type CanvasTemplateEditorProps = {
-	templateId: string;
-	onBack: () => void;
-	onSaved: () => void;
+type StyledMailEditorProps = {
+	/** The draft being written. A styled mail always is one: it is saved to Drafts from the start. */
+	draftId: string;
+	onClose: () => void;
+	onDeleted: () => void;
+	/** `closedRequest` is the title of the agent request that sending this draft closed, if there was one. */
+	onDone: (message: MailOutboxMessage, queued: boolean, closedRequest?: string | null) => void;
+	/**
+	 * Raised by the screen when somebody leaves the message for something else,
+	 * such as the way back in the title bar. The editor closes as Escape closes
+	 * it, saving a change that has not been saved yet first.
+	 */
+	closeRequest?: number;
+};
+
+type SaveState = "idle" | "pending" | "saving" | "saved" | "error";
+
+/** The fields of the message that are saved with it, in one place so "changed" has one meaning. */
+type Fields = {
+	to: MailAddress[];
+	cc: MailAddress[];
+	bcc: MailAddress[];
+	subject: string;
+	layout: MailLayout;
+	documentIds: string[];
 };
 
 /** The layouts an undo and a redo go back and forward to. */
 type History = { past: MailLayout[]; future: MailLayout[] };
-
-const AUTOSAVE_KEY = "juno.mailTemplates.autosave";
 
 const NO_HISTORY: History = { past: [], future: [] };
 
@@ -94,16 +118,18 @@ const MENU_GROUPS = Object.fromEntries(
 ) as Partial<Record<ShortcutAction, GroupId>>;
 
 /**
- * What Ctrl+C last copied: one node, wherever it came from. Kept for the
- * session rather than per editor, so a block copied in one template pastes
+ * What Ctrl+C last copied: one node, wherever it came from, and the canvas it
+ * was on, which holds what its breakpoints change about it. Kept for the
+ * session rather than per editor, so a block copied in one styled mail pastes
  * into the next one opened, the way a copy works everywhere else.
  */
-let copied: MailNode | null = null;
+let copied: { node: MailNode; from: MailLayout } | null = null;
 
-/** The values a template previews with: what each input offers as its starting value. */
-function startingValues(inputs: TemplateInput[]): Record<string, string> {
-	return Object.fromEntries(inputs.filter((input) => input.defaultValue).map((input) => [input.key, input.defaultValue ?? ""]));
-}
+/** A styled mail asks for nothing: an input block only exists on a saved design, and a copy has none left. */
+const NO_INPUTS: TemplateInput[] = [];
+
+/** How long after the last change a draft is saved, the same pause the plain composer waits. */
+const SAVE_AFTER_MS = 900;
 
 
 /** Every id in the tree and the order its parent holds it in, one level at a time: what a structural edit changes. */
@@ -123,29 +149,33 @@ function shapeOf(layout: MailLayout): string {
 }
 
 /**
- * Editing one mail template, on a canvas with a panel on each side.
+ * Writing one styled mail: a mail laid out on a canvas, with a panel on each
+ * side (decision 85).
  *
  * The shape is the one every canvas tool has, because the job is the same
- * one: what the thing is and what is in it on the left, what is selected on
- * the right, everything that can be added along the bottom, and the sheet in
- * the middle with nothing else on it. There is no header bar over the canvas,
- * since the window's own breadcrumb already says where this is and how to
- * leave. The keyboard is Figma's (shortcuts.ts), undo included.
+ * one: what is in the message on the left, what is selected on the right,
+ * everything that can be added along the bottom, and the sheet in the middle.
+ * Over the sheet is what makes it a mail: who it goes to, its subject, what is
+ * attached, and Send. The keyboard is Figma's (shortcuts.ts), undo included.
  *
- * Saving is a choice rather than a mechanism. The preview renders values in
- * hand (`mail.templates.preview`), so it is a read, which is what lets the
- * autosave switch exist at all: the editor this replaced wrote on a timer to
- * keep its preview honest and stamped `customisedAt` on templates nobody had
- * deliberately edited.
- *
- * A template with a layout is edited on the canvas and its HTML is compiled
- * from it. A template without one is what everything written before the canvas
- * is, and it keeps the visual and code editors it has always had.
+ * It is a draft from the moment it is started, so there is no Save. Whatever
+ * changes is saved to Drafts after a pause, the way the plain composer does
+ * it, and only when something did change: opening a draft an agent asked to
+ * send must not move the seal its approval is checked against. The preview
+ * renders the canvas in hand (`mail.templates.preview`), so it is a read.
  */
-export function MailTemplateEditor({ templateId, onBack, onSaved }: CanvasTemplateEditorProps) {
-	const [unreviewed, setUnreviewed] = useState(false);
+export function StyledMailEditor({ draftId, onClose, onDeleted, onDone, closeRequest = 0 }: StyledMailEditorProps) {
 	const [loaded, setLoaded] = useState(false);
-	const [draft, setDraft] = useState<Draft | null>(null);
+	const [draft, setDraft] = useState<Fields | null>(null);
+	const [accounts, setAccounts] = useState<MailAccount[]>([]);
+	const [savedMessage, setSavedMessage] = useState<MailOutboxMessage | null>(null);
+	const [showCopies, setShowCopies] = useState(false);
+	const [attachmentsOpen, setAttachmentsOpen] = useState(false);
+	const [busy, setBusy] = useState<"send" | "delete" | null>(null);
+	const [confirmDelete, setConfirmDelete] = useState(false);
+	const [saveState, setSaveState] = useState<SaveState>("idle");
+	// Set when an agent asked to send this draft and nobody has answered yet.
+	const [agentRequestId, setAgentRequestId] = useState<string | null>(null);
 	const [mode, setMode] = useState<EditorMode>("canvas");
 	const [code, setCode] = useState<string | null>(null);
 
@@ -153,8 +183,6 @@ export function MailTemplateEditor({ templateId, onBack, onSaved }: CanvasTempla
 	const [editing, setEditing] = useState<Editing | null>(null);
 	const [measured, setMeasured] = useState<Measured | null>(null);
 	const [contentHeight, setContentHeight] = useState(0);
-	// A hand-written template is previewed at three widths; a canvas at its breakpoints.
-	const [previewWidth, setPreviewWidth] = useState<PreviewWidth>("wide");
 	// The breakpoint being edited and looked at, or null for the default.
 	const [breakpoint, setBreakpoint] = useState<string | null>(null);
 	const [sidebar, setSidebar] = useState(true);
@@ -172,18 +200,6 @@ export function MailTemplateEditor({ templateId, onBack, onSaved }: CanvasTempla
 	const [preview, setPreview] = useState<Preview | null>(null);
 	const [previewError, setPreviewError] = useState<string | null>(null);
 	const [error, setError] = useState<string | null>(null);
-	const [saving, setSaving] = useState(false);
-	const [savedAt, setSavedAt] = useState<number | null>(null);
-
-	// Remembered per machine rather than per template: it is a habit about how
-	// somebody works, not a property of one piece of text.
-	const [autosave, setAutosave] = useState(() => {
-		try {
-			return window.localStorage.getItem(AUTOSAVE_KEY) === "on";
-		} catch {
-			return false;
-		}
-	});
 
 	// State, not a ref: `dirty` below is read during render, so what is saved
 	// has to be something React re-renders on.
@@ -191,17 +207,27 @@ export function MailTemplateEditor({ templateId, onBack, onSaved }: CanvasTempla
 
 	useEffect(() => {
 		let cancelled = false;
-		load(templateId)
-			.then((row) => {
+		Promise.all([window.juno.mail.outbox.get(draftId), window.juno.mail.accounts.list()])
+			.then(([message, accountRows]) => {
 				if (cancelled) return;
-				if (!row) {
-					setError("That template no longer exists.");
+				if (!message || !message.layout) {
+					setError(message ? "This message is not a styled mail, so it has no canvas to open." : "That draft no longer exists.");
 					return;
 				}
-				setUnreviewed(row.unreviewed);
+				const fields: Fields = {
+					to: message.to,
+					cc: message.cc,
+					bcc: message.bcc,
+					subject: message.subject,
+					layout: message.layout,
+					documentIds: message.attachments.map((attachment) => attachment.documentId),
+				};
+				setAccounts(accountRows);
+				setSavedMessage(message);
+				setShowCopies(message.cc.length > 0 || message.bcc.length > 0);
 				setLoaded(true);
-				setDraft(row.draft);
-				setSavedKey(JSON.stringify(row.draft));
+				setDraft(fields);
+				setSavedKey(JSON.stringify(fields));
 				setHistory(NO_HISTORY);
 			})
 			.catch((cause: unknown) => {
@@ -210,45 +236,137 @@ export function MailTemplateEditor({ templateId, onBack, onSaved }: CanvasTempla
 		return () => {
 			cancelled = true;
 		};
-	}, [templateId]);
+	}, [draftId]);
 
+	useEffect(() => {
+		let cancelled = false;
+		window.juno.agent.actions
+			.forDraft(draftId)
+			.then((action) => {
+				if (!cancelled) setAgentRequestId(action?.state === "pending" ? action.id : null);
+			})
+			.catch(() => {
+				// No banner is the safe direction: sending still goes through the same gate.
+			});
+		return () => {
+			cancelled = true;
+		};
+	}, [draftId]);
 
 	const draftKey = draft ? JSON.stringify(draft) : "";
 	const dirty = Boolean(draft) && draftKey !== savedKey;
 
-	const save = useCallback(async (): Promise<void> => {
-		if (!draft) return;
-		setSaving(true);
+	/**
+	 * Writes what changed to the draft. Nothing is written when nothing changed,
+	 * so looking at a draft never counts as editing it.
+	 */
+	const persist = useCallback(async (): Promise<MailOutboxMessage | null> => {
+		if (!draft) return null;
+		if (!dirty) return savedMessage;
+		setSaveState("saving");
+		try {
+			const message = await window.juno.mail.outbox.updateDraft(draftId, draft);
+			setSavedMessage(message);
+			setSavedKey(JSON.stringify(draft));
+			setSaveState("saved");
+			return message;
+		} catch (cause: unknown) {
+			setSaveState("error");
+			setError(messageOf(cause));
+			return null;
+		}
+	}, [draft, dirty, draftId, savedMessage]);
+
+	// Saved on the next pause in what is being done, like the plain composer.
+	useEffect(() => {
+		if (!dirty || busy) return;
+		const pendingTimer = window.setTimeout(() => setSaveState("pending"), 0);
+		const saveTimer = window.setTimeout(() => void persist(), SAVE_AFTER_MS);
+		return () => {
+			window.clearTimeout(pendingTimer);
+			window.clearTimeout(saveTimer);
+		};
+	}, [dirty, draftKey, busy, persist]);
+
+	const handleClose = useCallback(async () => {
+		if (busy) return;
+		if (dirty) await persist();
+		onClose();
+	}, [busy, dirty, persist, onClose]);
+
+	// Answered once per request, so a later render does not close it again.
+	const answeredClose = useRef(closeRequest);
+	useEffect(() => {
+		if (closeRequest === answeredClose.current) return;
+		answeredClose.current = closeRequest;
+		void handleClose();
+	}, [closeRequest, handleClose]);
+
+	async function handleSend() {
+		if (busy) return;
+		setBusy("send");
 		setError(null);
 		try {
-			await store(templateId, draft);
-			setSavedKey(JSON.stringify(draft));
-			setSavedAt(Date.now());
-			onSaved();
+			const message = await persist();
+			if (!message) {
+				setBusy(null);
+				return;
+			}
+			const sent = await window.juno.mail.outbox.send(message.id);
+			let closedTitle: string | null = null;
+			if (agentRequestId) {
+				// The service closed the request in the same step as the send. Ask what
+				// it says rather than assuming, so the notice only appears when true.
+				try {
+					const [action, tools] = await Promise.all([
+						window.juno.agent.actions.forDraft(sent.id),
+						window.juno.agent.tools(),
+					]);
+					if (action?.state === "closed") {
+						closedTitle = tools.find((tool) => tool.name === action.toolName)?.title ?? "Send a draft";
+					}
+				} catch {
+					// The message has gone out; a missing notice is not worth an error.
+				}
+			}
+			onDone(sent, true, closedTitle);
 		} catch (cause: unknown) {
 			setError(messageOf(cause));
-		} finally {
-			setSaving(false);
+			setBusy(null);
 		}
-	}, [draft, onSaved, templateId]);
+	}
 
-	// Autosave: a pause of 1.5s, or 15s after the oldest unsaved edit whichever
-	// comes first, and never when nothing changed. Written here rather than in
-	// a shared hook because it has to close over the same `dirty` the button
-	// reads, so the two can never disagree about whether there is work to do.
-	const dirtySince = useRef<number | null>(null);
-	useEffect(() => {
-		if (!dirty) {
-			dirtySince.current = null;
-			return;
+	async function handleDelete() {
+		if (busy) return;
+		setBusy("delete");
+		setError(null);
+		try {
+			await window.juno.mail.outbox.remove(draftId);
+			onDeleted();
+		} catch (cause: unknown) {
+			setConfirmDelete(false);
+			setError(messageOf(cause));
+			setBusy(null);
 		}
-		if (dirtySince.current === null) dirtySince.current = Date.now();
-		if (!autosave || saving) return;
-		const age = Date.now() - dirtySince.current;
-		const wait = Math.max(0, Math.min(1500, 15000 - age));
-		const timer = window.setTimeout(() => void save(), wait);
-		return () => window.clearTimeout(timer);
-	}, [dirty, draftKey, autosave, saving, save]);
+	}
+
+	const documentIds = draft?.documentIds ?? [];
+	const setDocumentIds = useCallback((next: (current: string[]) => string[]) => {
+		setDraft((current) => (current ? { ...current, documentIds: next(current.documentIds) } : current));
+	}, []);
+	const attachments = useDraftAttachments({
+		open: attachmentsOpen,
+		clientId: savedMessage?.clientId ?? null,
+		projectId: savedMessage?.projectId ?? null,
+		documentIds,
+		onDocumentIds: setDocumentIds,
+		saved: savedMessage,
+		// A styled mail is a draft from the start, so there is always one to attach to.
+		ensureDraft: async () => savedMessage,
+		onSaved: setSavedMessage,
+		onError: setError,
+	});
+	const drop = useFileDrop((dropped) => void attachments.attachDropped(dropped), { acceptOwn: true });
 
 	// The preview is a read, so it runs whether or not anything is being saved,
 	// and it is debounced on its own clock.
@@ -256,7 +374,9 @@ export function MailTemplateEditor({ templateId, onBack, onSaved }: CanvasTempla
 		if (!draft) return;
 		let cancelled = false;
 		const timer = window.setTimeout(() => {
-			previewOf(draft)
+			window.juno.mail.templates
+				.preview({ layout: draft.layout })
+				.then((rendered) => ({ html: rendered.bodyHtml, markup: rendered.markup }))
 				.then((result) => {
 					if (cancelled) return;
 					setPreview(result);
@@ -272,7 +392,7 @@ export function MailTemplateEditor({ templateId, onBack, onSaved }: CanvasTempla
 		};
 	}, [draftKey, draft]);
 
-	const patch = useCallback((next: Partial<Draft>) => {
+	const patch = useCallback((next: Partial<Fields>) => {
 		setDraft((current) => (current ? { ...current, ...next } : current));
 	}, []);
 
@@ -285,8 +405,6 @@ export function MailTemplateEditor({ templateId, onBack, onSaved }: CanvasTempla
 				: size,
 		);
 	}, []);
-
-	const placeholderGroups = useMemo(() => mailPlaceholderGroups(draft?.inputs ?? []), [draft?.inputs]);
 
 	const layout = draft?.layout ?? null;
 	// A breakpoint that has gone, by undo or by removing it, is the default again.
@@ -420,17 +538,23 @@ export function MailTemplateEditor({ templateId, onBack, onSaved }: CanvasTempla
 	}
 
 	function copy(): boolean {
-		if (!liveNode) return false;
-		copied = structuredClone(liveNode);
+		if (!liveNode || !layout) return false;
+		copied = { node: structuredClone(liveNode), from: structuredClone(layout) };
 		return true;
 	}
 
+	/**
+	 * What was copied, after what is selected, every id under it new. It looks
+	 * at every breakpoint the way its original does, as a duplicate does, for
+	 * the breakpoints this canvas shares by name with the one it was copied on.
+	 */
 	function paste(): void {
 		if (!layout || !copied) return;
-		const at = landing(copied.kind === "container" || copied.kind === "columns");
+		const at = landing(copied.node.kind === "container" || copied.node.kind === "columns");
 		if (!at) return;
-		const clone = cloneNode(copied);
-		onLayout(insertNode(layout, at.parentId, clone, at.afterId));
+		const clone = cloneNode(copied.node);
+		const placed = insertNode(layout, at.parentId, clone, at.afterId);
+		onLayout(carryOverrides(placed, copied.from, pairIds(copied.node, clone)));
 		setSelection({ id: clone.id });
 	}
 
@@ -483,33 +607,8 @@ export function MailTemplateEditor({ templateId, onBack, onSaved }: CanvasTempla
 		if (parentId === undefined) return;
 		setError(null);
 		void window.juno.mail.templates
-			.convertBlock({ layout: draft.layout, parentId, nodeId, inputs: draft.inputs })
+			.convertBlock({ layout: draft.layout, parentId, nodeId })
 			.then((next) => onLayout(next))
-			.catch((cause: unknown) => setError(messageOf(cause)));
-	}
-
-	function convert(): void {
-		setError(null);
-		// Going to or from a canvas is not a step on the canvas, and there is
-		// nothing to go back to on the other side of it.
-		setHistory(NO_HISTORY);
-		setEditing(null);
-		if (draft?.layout) {
-			// The HTML the canvas compiled to is kept, so nothing on screen
-			// changes except that it is now hand-written.
-			patch({ layout: null });
-			setSelection(null);
-			return;
-		}
-		// The body it already has becomes one code block, which the author can
-		// then break into sections. Compiling it into blocks automatically would
-		// rewrite somebody's hand-written table without being asked.
-		void window.juno.mail.templates
-			.parseBody(draft?.bodyHtml ?? "")
-			.then((next) => {
-				patch({ layout: next });
-				setMode("canvas");
-			})
 			.catch((cause: unknown) => setError(messageOf(cause)));
 	}
 
@@ -527,7 +626,7 @@ export function MailTemplateEditor({ templateId, onBack, onSaved }: CanvasTempla
 		if (isTyping(event.target)) {
 			if (action === "save") {
 				event.preventDefault();
-				if (dirty && !saving) void save();
+				void persist();
 			} else if (event.key === "Escape" && event.target instanceof HTMLElement && !event.target.isContentEditable) {
 				event.preventDefault();
 				event.target.blur();
@@ -538,14 +637,15 @@ export function MailTemplateEditor({ templateId, onBack, onSaved }: CanvasTempla
 		if (event.key === "Escape") {
 			if (groupMenu) setGroupMenu(null);
 			else if (help) setHelp(false);
+			else if (attachmentsOpen) setAttachmentsOpen(false);
 			else if (live) setSelection(null);
-			else onBack();
+			else void handleClose();
 			return;
 		}
 
 		if (action === "save") {
 			event.preventDefault();
-			if (dirty && !saving) void save();
+			void persist();
 			return;
 		}
 		if (action === "help") {
@@ -580,7 +680,7 @@ export function MailTemplateEditor({ templateId, onBack, onSaved }: CanvasTempla
 		if (!live) return;
 		switch (action) {
 			case "delete":
-				// A Delete on the Save button is not meant for the canvas; on a
+				// A Delete on the Send button is not meant for the canvas; on a
 				// layer row it is.
 				if (control && !inLayers) return;
 				return run(remove);
@@ -665,88 +765,187 @@ export function MailTemplateEditor({ templateId, onBack, onSaved }: CanvasTempla
 		return () => window.removeEventListener("keydown", listener);
 	}, []);
 
-	if (!draft || !loaded) {
+	if (!draft || !loaded || !layout || !shown) {
 		return (
 			<div className="flex h-full flex-col overflow-y-auto p-8">
-				<div className="w-full">
-					<p className="text-[var(--ink-muted)]">{error ?? "Loading."}</p>
-				</div>
+				<p role={error ? "alert" : "status"} className="text-[var(--ink-muted)]">
+					{error ?? "Loading."}
+				</p>
 			</div>
 		);
 	}
 
-	const status = saving ? "Saving" : dirty ? (autosave ? "Unsaved" : "Not saved") : savedAt ? "Saved." : "";
+	const account = accounts.find((item) => item.id === savedMessage?.accountId) ?? null;
+	const canSend = account !== null && account.smtpHost !== null;
+	const statusLabel =
+		busy === "send"
+			? "Sending"
+			: saveState === "saving"
+				? "Saving"
+				: dirty || saveState === "pending"
+					? "Unsaved changes"
+					: saveState === "error"
+						? "Could not save"
+						: "Saved to drafts";
 
 	return (
-		<div className="flex h-full min-h-0 flex-col bg-[var(--paper)]">
+		<div {...drop.bind} className="relative flex h-full min-h-0 flex-col bg-[var(--surface)]">
+			{drop.dragging ? (
+				<div className="pointer-events-none absolute inset-2 z-30 flex items-center justify-center rounded-[var(--radius-lg)] border-2 border-dashed border-[var(--accent)] bg-[var(--accent-soft)]">
+					<p className="font-[var(--weight-medium)] text-[var(--accent)]">Drop to attach. Nothing is kept unless you ask.</p>
+				</div>
+			) : null}
 			<div className="relative flex min-h-0 flex-1">
 				{sidebar ? (
 					<EditorSidebar
-						name={draft.name}
-						description={draft.description}
-						subject={draft.subject}
-						onName={(name) => patch({ name })}
-						onDescription={(description) => patch({ description })}
-						onSubject={(subject) => patch({ subject })}
 						layout={shown}
 						selection={live}
 						onSelect={setSelection}
 						onHidden={setHidden}
-						onDrop={(id, target) => {
-							if (layout) onLayout(moveNode(layout, id, target.parentId, target.beforeId));
-						}}
+						onDrop={(id, target) => onLayout(moveNode(layout, id, target.parentId, target.beforeId))}
 						onStep={stepLayer}
-						onConvert={convert}
-						unreviewed={unreviewed}
-						autosave={autosave}
-						onAutosave={(on) => {
-							setAutosave(on);
-							try {
-								window.localStorage.setItem(AUTOSAVE_KEY, on ? "on" : "off");
-							} catch {
-								// A browser with storage blocked still gets the switch for this
-								// session; only the memory of it is lost.
-							}
-						}}
-						status={status}
-						dirty={dirty}
-						saving={saving}
-						onSave={() => void save()}
 						onCollapse={() => setSidebar(false)}
 					/>
-				) : (
-					<div className="absolute top-2 left-2 z-10 flex h-[34px] max-w-[240px] items-center gap-1 rounded-[var(--radius-lg)] border border-[var(--line)] bg-[var(--surface)] pr-1 pl-3 shadow-[var(--shadow-popover)]">
-						<span className="truncate text-sm font-[var(--weight-semibold)]">
-							{draft.name || "Untitled template"}
-						</span>
-						<button
-							type="button"
-							aria-label="Show the panel"
-							title="Show the panel"
-							onClick={() => setSidebar(true)}
-							className="flex h-[28px] w-[28px] flex-none items-center justify-center rounded-[var(--radius-md)] text-[var(--ink-muted)] transition-colors duration-[var(--duration-fast)] ease-[var(--ease)] hover:bg-[var(--hover)] hover:text-[var(--ink)]"
-						>
-							<Icon name="sidebar" size={14} />
-						</button>
-					</div>
-				)}
+				) : null}
 
 				<main className="relative flex min-h-0 min-w-0 flex-1 flex-col">
-					{error ? (
-						<p
-							role="alert"
-							data-selectable
-							className="flex-none border-b border-[var(--line)] bg-[var(--risk-soft)] px-4 py-2 text-dense text-[var(--risk)]"
-						>
-							{error}
-						</p>
-					) : null}
+					<div
+						data-styled-fields
+						className="flex max-h-[55%] flex-none flex-col gap-3 overflow-y-auto border-b border-[var(--line)] bg-[var(--surface)] px-6 pt-4 pb-4"
+					>
+						{agentRequestId ? (
+							<Notice
+								tone="info"
+								layout="inline"
+								icon="agent"
+								role="status"
+								actions={
+									<button
+										type="button"
+										onClick={() => {
+											void handleClose().then(() => requestOpen({ kind: "screen", screen: "agent" }));
+										}}
+										className="text-dense font-[var(--weight-medium)] text-[var(--accent)] hover:underline"
+									>
+										View request
+									</button>
+								}
+							>
+								This draft answers an agent request. Send it here yourself and the request closes by itself.
+							</Notice>
+						) : null}
+						{accounts.length > 1 ? (
+							<div className="max-w-[420px]">
+								<Select
+									label="From"
+									value={savedMessage?.accountId ?? ""}
+									onChange={() => undefined}
+									options={accounts.map((item) => ({
+										value: item.id,
+										label: item.smtpHost ? item.email : `${item.email} (cannot send)`,
+									}))}
+									// A draft keeps the account it was started from, as in the plain composer.
+									disabled
+								/>
+							</div>
+						) : null}
 
-					{onCanvas && layout && shown ? (
+						<div className="flex items-end gap-6">
+							{!sidebar ? (
+								<button
+									type="button"
+									aria-label="Show the layers"
+									title="Show the layers"
+									onClick={() => setSidebar(true)}
+									className="flex h-10 w-10 flex-none items-center justify-center rounded-[var(--radius-md)] text-[var(--ink-muted)] transition-colors duration-[var(--duration-fast)] ease-[var(--ease)] hover:bg-[var(--hover)] hover:text-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+								>
+									<Icon name="sidebar" size={16} />
+								</button>
+							) : null}
+							<div className="min-w-0 flex-1">
+								<RecipientField
+									label="To"
+									value={draft.to}
+									onChange={(to) => patch({ to })}
+									required
+									autoFocus={draft.to.length === 0}
+									actions={
+										!showCopies ? (
+											<button
+												type="button"
+												onClick={() => setShowCopies(true)}
+												className="shrink-0 text-sm text-[var(--accent)] hover:underline"
+											>
+												Add Cc or Bcc
+											</button>
+										) : undefined
+									}
+								/>
+							</div>
+							<div className="flex-none">
+								<div className="mb-1 flex items-baseline justify-end">
+									<span
+										aria-live="polite"
+										data-styled-status
+										className={`text-sm ${saveState === "error" && !dirty ? "text-[var(--risk)]" : "text-[var(--ink-muted)]"}`}
+									>
+										{statusLabel}
+									</span>
+								</div>
+								<div className="flex gap-2">
+									<Button variant="danger" disabled={busy !== null} onClick={() => setConfirmDelete(true)}>
+										Delete
+									</Button>
+									<Button variant="primary" disabled={busy !== null || !canSend} onClick={() => void handleSend()}>
+										{busy === "send" ? "Sending" : "Send"}
+									</Button>
+								</div>
+							</div>
+						</div>
+						{showCopies ? (
+							<>
+								<RecipientField label="Cc" value={draft.cc} onChange={(cc) => patch({ cc })} />
+								<RecipientField
+									label="Bcc"
+									value={draft.bcc}
+									onChange={(bcc) => patch({ bcc })}
+									help="Nobody on the message sees these addresses."
+								/>
+							</>
+						) : null}
+
+						<div className="flex items-end gap-2">
+							<div className="min-w-0 flex-1">
+								<Field label="Subject" value={draft.subject} onChange={(subject) => patch({ subject })} required />
+							</div>
+							<AttachMenu
+								attachments={attachments}
+								documentIds={documentIds}
+								onDocumentIds={setDocumentIds}
+								open={attachmentsOpen}
+								onOpen={setAttachmentsOpen}
+							/>
+						</div>
+
+						<AttachmentRows attachments={attachments} onDocumentIds={setDocumentIds} />
+
+						{error ? (
+							<p role="alert" data-selectable className="border-l-2 border-[var(--risk)] pl-3 text-sm text-[var(--risk)]">
+								{error}
+							</p>
+						) : null}
+						{!canSend && account ? (
+							<p className="text-sm text-[var(--ink-muted)]">
+								{account.email} has no outgoing server, so this can be saved but not sent. Add one under Settings.
+							</p>
+						) : null}
+					</div>
+
+					{onCanvas ? (
 						<CanvasStage
 							layout={shown}
 							label={active ? (layout.breakpoints.find((entry) => entry.id === active)?.name ?? "") : "Default"}
-							inputs={draft.inputs}
+							inputs={NO_INPUTS}
 							selection={live}
 							onSelect={setSelection}
 							onDrop={(id, target) => onLayout(moveNode(layout, id, target.parentId, target.beforeId))}
@@ -760,62 +959,42 @@ export function MailTemplateEditor({ templateId, onBack, onSaved }: CanvasTempla
 						/>
 					) : null}
 
-					{mode === "canvas" && !layout ? (
-						<div className="min-h-0 flex-1 overflow-y-auto bg-[var(--sunken)] p-6 pb-24">
-							<div className="mx-auto w-full max-w-[720px] overflow-hidden rounded-[var(--radius-lg)] border border-[var(--line)] bg-[var(--surface)]">
-								<VisualEditor
-									active
-									value={draft.bodyHtml}
-									onChange={(bodyHtml) => patch({ bodyHtml })}
-									disabled={saving}
-									placeholderGroups={placeholderGroups}
-								/>
-							</div>
-						</div>
-					) : null}
-
 					{mode === "preview" ? (
 						<div className="flex min-h-0 flex-1 flex-col bg-[var(--sunken)]">
 							<div className="flex h-[40px] flex-none items-center justify-center gap-2 px-3">
-								{layout && shown ? (
-									// A canvas is looked at at its own breakpoints, so the media
-									// queries in the preview are the ones being edited.
-									<div
-										role="group"
-										aria-label="Preview width"
-										className="flex h-[30px] items-center gap-0.5 rounded-[var(--radius-md)] bg-[var(--surface)] p-0.5 shadow-[var(--shadow-popover)]"
-									>
-										{[
-											// Default has no width of its own: it is the message without a
-											// media query, looked at here at the width it is designed at.
-											{ id: null, name: "Default", width: null },
-											...widestFirst(layout.breakpoints).map((entry) => ({
-												id: entry.id,
-												name: entry.name,
-												width: entry.maxWidth,
-											})),
-										].map((entry) => (
-											<button
-												key={entry.id ?? "default"}
-												type="button"
-												aria-pressed={active === entry.id}
-												onClick={() => setBreakpoint(entry.id)}
-												className={`h-[26px] rounded-[var(--radius-sm)] px-2 text-sm transition-colors duration-[var(--duration-fast)] ease-[var(--ease)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus ${
-													active === entry.id
-														? "bg-[var(--accent-soft)] text-[var(--accent)]"
-														: "text-[var(--ink-muted)] hover:text-[var(--ink)]"
-												}`}
-											>
-												{entry.name}
-												{entry.width !== null ? (
-													<span className="tabular text-micro"> {entry.width}</span>
-												) : null}
-											</button>
-										))}
-									</div>
-								) : (
-									<WidthSwitch value={previewWidth} onChange={setPreviewWidth} />
-								)}
+								{/* A canvas is looked at at its own breakpoints, so the media
+								    queries in the preview are the ones being edited. */}
+								<div
+									role="group"
+									aria-label="Preview width"
+									className="flex h-[30px] items-center gap-0.5 rounded-[var(--radius-md)] bg-[var(--surface)] p-0.5 shadow-[var(--shadow-popover)]"
+								>
+									{[
+										// Default has no width of its own: it is the message without a
+										// media query, looked at here at the width it is designed at.
+										{ id: null, name: "Default", width: null },
+										...widestFirst(layout.breakpoints).map((entry) => ({
+											id: entry.id,
+											name: entry.name,
+											width: entry.maxWidth,
+										})),
+									].map((entry) => (
+										<button
+											key={entry.id ?? "default"}
+											type="button"
+											aria-pressed={active === entry.id}
+											onClick={() => setBreakpoint(entry.id)}
+											className={`h-[26px] rounded-[var(--radius-sm)] px-2 text-sm transition-colors duration-[var(--duration-fast)] ease-[var(--ease)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus ${
+												active === entry.id
+													? "bg-[var(--accent-soft)] text-[var(--accent)]"
+													: "text-[var(--ink-muted)] hover:text-[var(--ink)]"
+											}`}
+										>
+											{entry.name}
+											{entry.width !== null ? <span className="tabular text-micro"> {entry.width}</span> : null}
+										</button>
+									))}
+								</div>
 							</div>
 							<div className="min-h-0 flex-1 overflow-y-auto px-6 pb-24">
 								{previewError ? (
@@ -827,18 +1006,11 @@ export function MailTemplateEditor({ templateId, onBack, onSaved }: CanvasTempla
 										{previewError}
 									</p>
 								) : preview ? (
-									<div className="mx-auto" style={{ width: shown ? shown.width : PREVIEW_WIDTHS[previewWidth] }}>
-										<p className="truncate pb-2 text-dense font-[var(--weight-medium)]">
-											{preview.subject || "No subject yet"}
-										</p>
-										{preview.missing.length > 0 ? (
-											<p className="pb-2 text-micro text-[var(--risk)]">
-												No value for: {preview.missing.join(", ")}
-											</p>
-										) : null}
+									<div className="mx-auto" style={{ width: shown.width }}>
+										<p className="truncate pb-2 text-dense font-[var(--weight-medium)]">{draft.subject || "No subject yet"}</p>
 										<LoadPicturesNotice pending={remote.pending} onConfirm={remote.confirm} />
 										<iframe
-											title="Template preview"
+											title="Message preview"
 											srcDoc={framed(preview.html, canvasFonts.css, remote.pictures)}
 											sandbox=""
 											referrerPolicy="no-referrer"
@@ -855,74 +1027,38 @@ export function MailTemplateEditor({ templateId, onBack, onSaved }: CanvasTempla
 					{mode === "code" ? (
 						<div className="flex min-h-0 flex-1 flex-col pb-16">
 							<div className="min-h-0 flex-1 overflow-auto">
-								<HtmlCodeEditor
-									active
-									value={code ?? draft.bodyHtml}
-									onChange={(value) => {
-										setCode(value);
-										// Without a canvas the HTML is the template, so typing here
-										// is editing it directly.
-										if (!draft.layout) patch({ bodyHtml: value });
-									}}
-									disabled={saving}
-								/>
+								<HtmlCodeEditor active value={code ?? preview?.markup ?? ""} onChange={setCode} disabled={busy !== null} />
 							</div>
-							{layout ? (
-								<div className="flex flex-none items-center gap-3 border-t border-[var(--line)] px-3 py-2">
-									<Button
-										size="dense"
-										disabled={code === null}
-										onClick={() => {
-											void window.juno.mail.templates
-												.parseBody(code ?? draft.bodyHtml)
-												.then((next) => {
-													// Fonts and breakpoints live in the head of the message, not
-													// in the markup that was edited, so they come across from the
-													// canvas, and so does the width a filling frame is drawn at,
-													// which is not in the markup either.
-													onLayout({
-														...next,
-														fonts: layout.fonts,
-														breakpoints: layout.breakpoints,
-														width: next.widthMode === "fill" ? layout.width : next.width,
-													});
-													setCode(null);
-													setMode("canvas");
-												})
-												.catch((cause: unknown) => setError(messageOf(cause)));
-										}}
-									>
-										Apply to canvas
-									</Button>
-									<p className="text-micro text-[var(--ink-muted)]">
-										Markup the canvas knows comes back as the block it was. Anything else comes back as
-										a code block where you wrote it, so nothing is lost. The structure is kept, the
-										exact spacing is not.
-									</p>
-								</div>
-							) : null}
-						</div>
-					) : null}
-
-					{mode === "inputs" ? (
-						<div className="min-h-0 flex-1 overflow-y-auto px-6 pt-6 pb-24">
-							<div className="w-full">
-								<h2 className="text-h3">
-									What this asks for
-								</h2>
-								<p className="mt-1 max-w-[62ch] text-sm text-[var(--ink-muted)]">
-									Everything that changes each time this message is sent. Nothing is filled in from a
-									client, a project or your details: each input is typed by hand, or by an agent, after
-									the recipient is chosen. Write one as {"{{document.<key>}}"} in a text, or place it as
-									an input block. An image input is a picture chosen when the template is used.
+							<div className="flex flex-none items-center gap-3 border-t border-[var(--line)] px-3 py-2">
+								<Button
+									size="dense"
+									disabled={code === null}
+									onClick={() => {
+										void window.juno.mail.templates
+											.parseBody(code ?? "")
+											.then((next) => {
+												// Fonts and breakpoints live in the head of the message, not
+												// in the markup that was edited, so they come across from the
+												// canvas, and so does the width a filling frame is drawn at,
+												// which is not in the markup either.
+												onLayout({
+													...next,
+													fonts: layout.fonts,
+													breakpoints: layout.breakpoints,
+													width: next.widthMode === "fill" ? layout.width : next.width,
+												});
+												setCode(null);
+												setMode("canvas");
+											})
+											.catch((cause: unknown) => setError(messageOf(cause)));
+									}}
+								>
+									Apply to canvas
+								</Button>
+								<p className="text-micro text-[var(--ink-muted)]">
+									Markup the canvas knows comes back as the block it was. Anything else comes back as a code block
+									where you wrote it, so nothing is lost. The structure is kept, the exact spacing is not.
 								</p>
-								<div className="mt-4">
-									<TemplateInputsEditor
-										inputs={draft.inputs}
-										onChange={(inputs) => patch({ inputs })}
-										disabled={saving}
-									/>
-								</div>
 							</div>
 						</div>
 					) : null}
@@ -935,14 +1071,12 @@ export function MailTemplateEditor({ templateId, onBack, onSaved }: CanvasTempla
 						onInsert={insertElement}
 						mode={mode}
 						onMode={setMode}
-						hasLayout={layout !== null}
-						inputCount={draft.inputs.length}
 						help={help}
 						onHelp={setHelp}
 					/>
 				</main>
 
-				{onCanvas && layout ? (
+				{onCanvas ? (
 					<aside className="relative w-[256px] flex-none overflow-y-auto border-l border-[var(--line)] bg-[var(--surface)]">
 						{/* Relative so the panel's screen-reader labels, which are
 						    absolutely positioned, scroll and clip with it rather than
@@ -952,18 +1086,18 @@ export function MailTemplateEditor({ templateId, onBack, onSaved }: CanvasTempla
 							active={active}
 							onActive={setBreakpoint}
 							onBase={onLayout}
-							layout={shown ?? layout}
-							inputs={draft.inputs}
+							layout={shown}
+							inputs={NO_INPUTS}
 							selection={live}
 							contentHeight={contentHeight}
 							measured={measured}
 							fonts={canvasFonts}
-							onLayout={(next) => restyleLayout({ ...(shown ?? layout), ...next })}
+							onLayout={(next) => restyleLayout({ ...shown, ...next })}
 							onReplace={restyleLayout}
-							onSection={(id, sectionPatch) => restyleLayout(updateSection(shown ?? layout, id, sectionPatch))}
-							onColumns={(id, columnsPatch) => restyleLayout(updateColumns(shown ?? layout, id, columnsPatch))}
-							onCell={(id, cellPatch) => restyleLayout(updateCell(shown ?? layout, id, cellPatch))}
-							onBlock={(id, blockPatch) => restyleLayout(updateBlock(shown ?? layout, id, blockPatch))}
+							onSection={(id, sectionPatch) => restyleLayout(updateSection(shown, id, sectionPatch))}
+							onColumns={(id, columnsPatch) => restyleLayout(updateColumns(shown, id, columnsPatch))}
+							onCell={(id, cellPatch) => restyleLayout(updateCell(shown, id, cellPatch))}
+							onBlock={(id, blockPatch) => restyleLayout(updateBlock(shown, id, blockPatch))}
 							onRemove={(id) => {
 								onLayout(removeNode(layout, id));
 								setSelection(null);
@@ -974,50 +1108,20 @@ export function MailTemplateEditor({ templateId, onBack, onSaved }: CanvasTempla
 					</aside>
 				) : null}
 			</div>
+
+			{confirmDelete ? (
+				<Dialog title="Delete draft" onClose={() => (busy === null ? setConfirmDelete(false) : undefined)} width="narrow">
+					<p className="mt-4 text-[var(--ink-muted)]">Delete this styled mail? It will not be sent.</p>
+					<div className="mt-6 flex justify-end gap-2">
+						<Button disabled={busy !== null} onClick={() => setConfirmDelete(false)}>
+							Keep
+						</Button>
+						<Button variant="danger" disabled={busy !== null} onClick={() => void handleDelete()}>
+							Delete
+						</Button>
+					</div>
+				</Dialog>
+			) : null}
 		</div>
 	);
-}
-
-/** Reads a mail template into the editor. */
-async function load(id: string): Promise<{ draft: Draft; unreviewed: boolean } | null> {
-	const row = await window.juno.mail.templates.get(id);
-	if (!row) return null;
-	return {
-		unreviewed: row.isSystem && row.customisedAt === null,
-		draft: {
-			name: row.name,
-			description: row.description ?? "",
-			subject: row.subject,
-			bodyHtml: row.bodyHtml,
-			inputs: row.inputs,
-			layout: row.layout,
-		},
-	};
-}
-
-/** Writes the draft back to the template. */
-async function store(id: string, draft: Draft): Promise<void> {
-	await window.juno.mail.templates.update(id, {
-		name: draft.name,
-		description: draft.description.trim() || null,
-		subject: draft.subject,
-		bodyHtml: draft.bodyHtml,
-		inputs: draft.inputs,
-		layout: draft.layout,
-	});
-}
-
-/** The message as it will be sent, without storing anything. */
-async function previewOf(draft: Draft): Promise<Preview> {
-	const result = await window.juno.mail.templates.preview({
-		subject: draft.subject,
-		bodyHtml: draft.bodyHtml,
-		layout: draft.layout,
-		inputs: draft.inputs,
-		// What the template offers as a starting value is what it is
-		// previewed with, so a picture it asks for is drawn in place of a
-		// marker where its address should be.
-		extras: startingValues(draft.inputs),
-	});
-	return { subject: result.subject, html: result.bodyHtml, missing: result.missing };
 }

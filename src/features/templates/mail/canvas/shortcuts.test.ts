@@ -97,7 +97,7 @@ describe("the toolbar's groups on the keyboard", () => {
 	const ELEMENTS = [
 		...["section", "div", "header", "footer", "main", "article", "aside", "nav"],
 		...["h1", "h2", "h3", "h4", "h5", "h6", "p", "blockquote", "pre", "address", "span", "ul", "ol", "button"],
-		...["columns", "image", "linked-image", "divider", "field"],
+		...["columns", "image", "linked-image", "divider"],
 	];
 
 	it("gives every element in every group a key of its own, unique in its group", () => {

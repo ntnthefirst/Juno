@@ -275,7 +275,7 @@ click or Enter uses a copy too, and the card's right-click menu shows it wide.
 Nothing is sent from the column: a copy is a draft, and it opens in the
 styled mail editor.
 
-The styled mail editor (`features/templates/CanvasTemplateEditor.tsx`, frame
+The styled mail editor (`features/templates/StyledMailEditor.tsx`, frame
 `229:18285`) takes the whole sheet while a styled draft is open, with the way
 back in the title bar: layers at the left, the design panel at the right, and
 over the canvas a `--surface` strip with To, the status, a red Delete and

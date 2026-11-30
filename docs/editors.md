@@ -25,7 +25,7 @@ typed text, so raw HTML in it is still left as plain text.
 
 ## 2. Styled mail: a mail on a canvas
 
-`src/features/templates/CanvasTemplateEditor.tsx` (`StyledMailEditor`), over
+`src/features/templates/StyledMailEditor.tsx`, over
 the model in `electron/shared/types.ts` (`MailLayout`) and the compiler in
 `electron/main/services/mail-layout.ts`.
 

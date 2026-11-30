@@ -39,7 +39,7 @@ import { ThreadList, type ThreadAction } from "./ThreadList";
 import { ThreadToolbar } from "./ThreadToolbar";
 import { MailStatusBar } from "./MailStatusBar";
 import { StyledMailPane } from "./StyledMailPane";
-import { StyledMailEditor } from "../templates/CanvasTemplateEditor";
+import { StyledMailEditor } from "../templates/StyledMailEditor";
 import { ThreadView } from "./ThreadView";
 import { RowsSkeleton } from "../../components/RowsSkeleton";
 

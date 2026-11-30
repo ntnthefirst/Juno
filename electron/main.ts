@@ -494,7 +494,20 @@ if (!app.requestSingleInstanceLock()) {
 									const shown = (await window.webContents.executeJavaScript(
 										`document.querySelector("main")?.textContent ?? ""`,
 									)) as string;
-									for (const text of step.text) {
+									// What the overview says while nothing is in Juno depends on the
+									// day. It is "Start here" unless a reminder is due, and Juno seeds
+									// reminders of its own: the monthly backup check is due on the 1st,
+									// so on the last day of a month the agenda shows that instead
+									// (`fresh` in OverviewScreen.tsx). Either is right; which one is
+									// asked of the service the screen asks.
+									let expected = step.text;
+									if (step.name === "overview") {
+										const due = (await window.webContents.executeJavaScript(
+											`window.juno.reminders.list({ actionableOnly: true }).then((rows) => rows.map((row) => row.title))`,
+										)) as string[];
+										if (due.length > 0) expected = ["Coming up", ...due.slice(0, 1)];
+									}
+									for (const text of expected) {
 										if (!shown.includes(text)) throw new Error(`Smoke: the empty ${step.name} screen does not say "${text}"`);
 									}
 									for (const theme of ["light", "dark"] as const) {

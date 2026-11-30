@@ -612,6 +612,50 @@ describe("actions on a selection", () => {
 		expect((await notes.list()).map((note) => note.title)).toEqual(["Workshop checklist (copy)"]);
 	});
 
+	it("moves several documents as a change and parks a bulk removal naming every document", async () => {
+		expect(permissions.rowOf("documents.move")).toBe("change");
+		expect(permissions.rowOf("documents.move_many")).toBe("change");
+		expect(permissions.rowOf("documents.remove_many")).toBe("delete");
+		expect(permissions.isLockedTool("documents.remove_many")).toBe(true);
+
+		const { mkdtempSync } = await import("node:fs");
+		const documents = await import("../services/documents");
+		const { importFile } = await import("../services/document-import");
+		const clients = await import("../services/clients");
+		documents.configureDocumentStorage(mkdtempSync(join(tmpdir(), "juno-host-docs-")));
+		const acme = await clients.create({ name: "Acme" });
+		const made = [];
+		for (const fileName of ["Offerte.txt", "Plan.txt"]) {
+			made.push(
+				await importFile({ source: { kind: "bytes", fileName, data: new Uint8Array(Buffer.from(fileName)) }, clientId: null }),
+			);
+		}
+		const ids = made.map((record) => record.id);
+
+		const parkedMove = (await callTool("documents.move_many", { document_ids: ids, client_id: acme.id })) as Parked;
+		expect(parkedMove.status).toBe("pending");
+		expect(parkedMove.summary).toBe("Move 2 documents");
+		const [pendingMove] = await actions.list({ states: ["pending"] });
+		expect(pendingMove!.preview).toContain("Each is kept under Acme afterwards.");
+		expect(pendingMove!.preview).toContain("- Offerte\n- Plan");
+		await actions.approve(parkedMove.actionId);
+		expect(await documents.list({ clientId: acme.id })).toHaveLength(2);
+
+		forceSettings({ read: "allow", change: "allow", drafts: "allow", send: "allow", delete: "allow" });
+		const parked = (await callTool("documents.remove_many", { document_ids: ids })) as Parked;
+		expect(parked.status).toBe("pending");
+		expect(parked.summary).toBe("Remove 2 documents");
+		const pending = (await actions.list({ states: ["pending"] }))[0]!;
+		expect(pending.preview).toContain("- Offerte\n- Plan");
+		expect(await documents.list({ clientId: acme.id })).toHaveLength(2);
+
+		await actions.approve(parked.actionId);
+		expect(await documents.list({ clientId: acme.id })).toHaveLength(0);
+		await expect(callTool("documents.remove_many", { document_ids: [ids[0], "missing"] })).rejects.toThrow(
+			/No document with id "missing"/,
+		);
+	});
+
 	it("refuses at once a bulk client call that names a client nobody has", async () => {
 		const clients = await import("../services/clients");
 		const real = await clients.create({ name: "Van Damme" });

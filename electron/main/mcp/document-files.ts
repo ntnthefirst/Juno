@@ -38,6 +38,14 @@ const PLACE_PROPERTIES = {
 	},
 };
 
+const DOCUMENT_IDS = {
+	type: "array",
+	items: { type: "string" },
+	minItems: 1,
+	maxItems: 500,
+	description: "The documents' ids, from documents.list. At most 500.",
+};
+
 function ids(value: unknown): string[] {
 	return Array.isArray(value) ? value.map(String) : [];
 }
@@ -97,6 +105,43 @@ export const documentFileTools: ToolDescriptor[] = [
 			additionalProperties: false,
 		},
 		handler: async (args) => organise.move(String(args.id), placeArgs(args)),
+	},
+	{
+		name: "documents.move_many",
+		title: "Move several documents",
+		description:
+			"Keeps several documents under another client or project in one go, by the same rule as " +
+			"documents.move, as one request listing every document by its title. All of them move or none " +
+			"does: a title the new place already has refuses the call. One already there is left alone. " +
+			"Every id must be a document's. Returns the ones it moved, without their bodies.",
+		readOnly: false,
+		requiresConfirmation: true,
+		inputSchema: {
+			type: "object",
+			properties: { document_ids: DOCUMENT_IDS, ...PLACE_PROPERTIES },
+			required: ["document_ids"],
+			additionalProperties: false,
+		},
+		prepare: async (args) => organise.reviewMany({ action: "move", place: placeArgs(args) }, args.document_ids as string[]),
+		handler: async (args) => organise.moveMany(args.document_ids as string[], placeArgs(args)),
+	},
+	{
+		name: "documents.remove_many",
+		title: "Delete several documents",
+		description:
+			"Soft deletes several documents in one go, as one request listing every document by its title. " +
+			"One already deleted is left alone. Every id must be a document's, or nothing is removed. Returns " +
+			"the ones it removed, without their bodies.",
+		readOnly: false,
+		requiresConfirmation: true,
+		inputSchema: {
+			type: "object",
+			properties: { document_ids: DOCUMENT_IDS },
+			required: ["document_ids"],
+			additionalProperties: false,
+		},
+		prepare: async (args) => organise.reviewMany({ action: "remove" }, args.document_ids as string[]),
+		handler: async (args) => organise.removeMany(args.document_ids as string[]),
 	},
 	{
 		name: "documents.rename",

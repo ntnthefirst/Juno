@@ -33,7 +33,7 @@ import type {
 } from "../../shared/types";
 import { getDb, type Db } from "../db";
 import { clientAddresses, clientEmails, clientLinks, clientPhones, contacts, documents } from "../db/schema";
-import type { BulkReview } from "./bulk";
+import { rehearse, type BulkReview } from "./bulk";
 import { insertAddress, listForClient as listAddresses, removeAddress, updateAddress } from "./client-addresses";
 import { insertEmail, listForClient as listEmails, removeEmail, updateEmail } from "./client-emails";
 import { insertLink, listForClient as listLinks, removeLink, updateLink } from "./client-links";
@@ -308,22 +308,6 @@ function applyChanges(input: ClientDetailChanges, tx: Db): { added: Line[]; chan
 
 	if (count === 0) throw new Error("Nothing to change. Give at least one entry to add or to update.");
 	return { added, changed };
-}
-
-const ROLLBACK = Symbol("rollback");
-
-/** Runs a change and undoes it, so what it would do and whether it can are known without doing it. */
-function rehearse<T>(db: Db, work: (tx: Db) => T): T {
-	let result: T | undefined;
-	try {
-		db.transaction((tx) => {
-			result = work(tx);
-			throw ROLLBACK;
-		});
-	} catch (cause) {
-		if (cause !== ROLLBACK) throw cause;
-	}
-	return result as T;
 }
 
 function plural(n: number, one: string, many: string): string {

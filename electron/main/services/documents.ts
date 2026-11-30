@@ -46,6 +46,19 @@ export interface DocumentRecord {
 	latestVersion: DocumentLatestVersion | null;
 }
 
+/**
+ * A document as a list names it: everything but the body. A page's body is
+ * its whole text as HTML, and a list of twenty pages is not the place for it.
+ * `get` returns the body.
+ */
+export type DocumentListRow = Omit<DocumentRecord, "bodyHtml">;
+
+export function toListRow(record: DocumentRecord): DocumentListRow {
+	const row: DocumentListRow & { bodyHtml?: string } = { ...record };
+	delete row.bodyHtml;
+	return row;
+}
+
 type Row = typeof documents.$inferSelect;
 
 function toRecord(

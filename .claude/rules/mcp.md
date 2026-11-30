@@ -73,13 +73,13 @@ the registration. There is no third category.
 **signs, deletes or files something**: `documents.sign`, `documents.file`,
 `clients.delete`, `calendar.create_event` when it invites someone.
 
-**Sending mail is on this list, in exactly two shapes** (decision 44). An agent
-writes drafts (`mail.draft`, `mail.reply`), which open in the editor, and asks to
-send one with `mail.send`, or asks to send a template with
-`mail.send_from_template`. A template is never a draft. Both park in the Agent
-tab with the whole message as a preview, and nothing shows in the mail screen.
-Do not add a tool that queues or retries a send, or a way to send that is
-neither a draft nor a template. The host test names the two that exist.
+**Sending mail is on this list, in exactly one shape** (decisions 44 and 85).
+An agent writes drafts, plain ones with `mail.draft` and `mail.reply` and
+styled ones with `mail.styled.create`, which open in the editor, and asks to
+send one with `mail.send`. That parks in the Agent tab with the whole message
+as a preview, and nothing shows in the mail screen. A styled mail is a draft
+like any other and is never a reply. Do not add a tool that queues or retries a
+send, or a second way to send. The host test names the one that exists.
 
 The rule, and it does not bend:
 

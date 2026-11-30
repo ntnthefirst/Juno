@@ -785,7 +785,7 @@ function ContentSection({ block, inputs, set }: ContentProps) {
 						onChange={(next) => set({ inputKey: next } as Partial<MailBlock>)}
 					/>
 					{inputs.length === 0 ? (
-						<PanelNote>This template asks for nothing yet. Declare an input in the Asks view first.</PanelNote>
+						<PanelNote>A styled mail asks for nothing, so this input has no value to show. Replace it with a text or a picture.</PanelNote>
 					) : null}
 				</PanelSection>
 			);

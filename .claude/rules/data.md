@@ -158,7 +158,8 @@ from the dead in one screen and not another.
 Decision 16. Document types, statuses, labels and reminder presets ship with
 defaults on first run, stay editable, and can be reset. Mail templates used to
 be a set of their own and are not any more: an install that has them keeps
-them, and a first install gets one example that is not a system row. Document
+them as the saved designs a styled mail is copied from (decision 85), nothing
+edits one, and a first install gets one example that is not a system row. Document
 templates were removed altogether (decision 82), their rows soft deleted by
 migration 0036.
 

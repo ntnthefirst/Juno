@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { MailBlock, MailContainer, MailLayout } from "@shared/types";
-import { addBreakpoint, absorb, copyOverrides, layoutAt, removeBreakpoint, renameBreakpoint, resizeBreakpoint } from "./breakpoints";
+import { addBreakpoint, absorb, carryOverrides, copyOverrides, layoutAt, removeBreakpoint, renameBreakpoint, resizeBreakpoint } from "./breakpoints";
 import {
 	emptyLayout,
 	findCell,
@@ -174,5 +174,30 @@ describe("breakpoints on the canvas", () => {
 			breakpoints: [{ ...added.layout.breakpoints[0]!, blocks: { [blockId]: { hidden: true } } }],
 		};
 		expect(copyOverrides(changed, [[blockId, "copy"]]).breakpoints[0]?.blocks.copy).toEqual({ hidden: true });
+	});
+
+	it("carries them over on a paste: within one canvas, and to another one by the width they share", () => {
+		const { layout, blockId } = withText();
+		const added = addBreakpoint(layout)!;
+		const source: MailLayout = {
+			...added.layout,
+			breakpoints: [{ ...added.layout.breakpoints[0]!, blocks: { [blockId]: { hidden: true } } }],
+		};
+		// Pasted where it was copied: the breakpoint is the same one.
+		expect(carryOverrides(source, source, [[blockId, "copy"]]).breakpoints[0]?.blocks.copy).toEqual({ hidden: true });
+
+		// Pasted into another mail, whose breakpoint has an id of its own and the same width.
+		const other = addBreakpoint(withText().layout)!;
+		expect(other.id).not.toBe(added.id);
+		const pasted = carryOverrides(other.layout, source, [[blockId, "copy"]]);
+		expect(pasted.breakpoints[0]?.blocks.copy).toEqual({ hidden: true });
+		// The copy on the clipboard is not shared with what it was pasted into.
+		expect(pasted.breakpoints[0]?.blocks.copy).not.toBe(source.breakpoints[0]?.blocks[blockId]);
+
+		// A width the other canvas does not have is left behind, and so is a canvas with none.
+		const narrower = resizeBreakpoint(other.layout, other.id, 320);
+		expect(carryOverrides(narrower, source, [[blockId, "copy"]]).breakpoints[0]?.blocks.copy).toBeUndefined();
+		const plain = withText().layout;
+		expect(carryOverrides(plain, source, [[blockId, "copy"]])).toBe(plain);
 	});
 });

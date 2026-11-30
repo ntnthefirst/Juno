@@ -2892,32 +2892,23 @@ export interface MailTemplateInput {
 	layout?: MailLayout | null;
 }
 
-export type MailTemplatePatch = Partial<
-	Pick<MailTemplateInput, "name" | "subject" | "bodyHtml" | "description" | "register" | "inputs" | "layout">
->;
-
-/**
- * A template rendered from values in hand rather than from the saved row.
- *
- * The editor needs this: a preview that can only read what is saved forces a
- * save on every keystroke, which is how the old editor stamped `customisedAt`
- * on templates nobody had deliberately edited.
- */
-export interface MailTemplateDraft {
-	subject: string;
-	bodyHtml?: string;
-	layout?: MailLayout | null;
-	inputs?: TemplateInput[];
-	/** What was typed for each declared input, by its key. */
-	extras?: Record<string, string>;
+/** A canvas in hand, to be shown the way it would be sent. Nothing is stored. */
+export interface MailLayoutPreviewInput {
+	layout: MailLayout;
 }
 
-/** A template filled in with its inputs, ready to put in a draft. */
-export interface MailTemplateRender {
-	subject: string;
+/** A styled mail or a saved design as the message it is, for its card in the Start from list. */
+export interface StyledSourcePreview {
 	bodyHtml: string;
 	bodyText: string;
-	missing: string[];
+}
+
+/** The whole message a canvas compiles to, its text twin, and the compiled body alone, which the code view edits. */
+export interface MailLayoutPreview {
+	/** The body as laid out, without the document around it. */
+	markup: string;
+	bodyHtml: string;
+	bodyText: string;
 }
 
 export type MailOutboxState = "draft" | "pending" | "queued" | "sending" | "sent" | "failed";
@@ -2966,8 +2957,15 @@ export interface MailOutboxMessage extends Standard {
 	subject: string;
 	bodyText: string;
 	bodyHtml: string | null;
-	/** The body in the Markdown subset. Set when one message is read with get(), not on the lists. */
+	/**
+	 * The body in the Markdown subset. Set when one message is read with get(),
+	 * not on the lists, and never for a styled mail, whose body is its layout.
+	 */
 	bodyMarkdown?: string;
+	/** True for a styled mail: one laid out on the canvas, whose body is compiled from its layout. */
+	styled: boolean;
+	/** The canvas of a styled mail. Set when one message is read with get(), not on the lists. */
+	layout?: MailLayout | null;
 	messageId: string;
 	inReplyTo: string | null;
 	replyToMessageId: string | null;
@@ -2981,7 +2979,6 @@ export interface MailOutboxMessage extends Standard {
 	 */
 	clients: MailMessageClient[];
 	projectId: string | null;
-	templateId: string | null;
 	requestedBy: "user" | "agent";
 	approvedAt: Iso | null;
 	queuedAt: Iso | null;
@@ -3005,32 +3002,22 @@ export interface MailDraftInput {
 	bodyText?: string;
 	/** The body in the Markdown subset of services/mail-markdown.ts, for bold, italic, underline, lists and links. Instead of bodyText. */
 	bodyMarkdown?: string;
-	/** Already rendered HTML, from a template. Left out for a plain message. */
+	/** HTML from the window's editor. Left out for a plain message. */
 	bodyHtml?: string | null;
+	/**
+	 * The canvas of a styled mail, instead of any body: the HTML is compiled
+	 * from it and the text derived from that. Never together with a body, and
+	 * never on a reply. Null is the same as leaving it out.
+	 */
+	layout?: MailLayout | null;
 	/** The local message this answers. Sets the threading headers. */
 	replyToMessageId?: string | null;
 	clientId?: string | null;
 	projectId?: string | null;
-	templateId?: string | null;
 	/** Documents to attach. Each goes as its newest version, rendered at send time if it has none yet. */
 	documentIds?: string[];
 	/** Who wrote it. An agent's draft is opened in the editor for a person; it is never sent. */
 	actor?: "user" | "agent";
-}
-
-/** A template filled and sent in one step. There is no draft in between. */
-export interface MailTemplateSendInput {
-	accountId: string;
-	to: MailAddress[];
-	cc?: MailAddress[];
-	bcc?: MailAddress[];
-	templateId: string;
-	/** Who it is for and what it is about. Files the message; fills in nothing. */
-	clientId?: string | null;
-	projectId?: string | null;
-	/** What was typed for each of the template's declared inputs, by its key. */
-	extras?: Record<string, string>;
-	documentIds?: string[];
 }
 
 export type MailDraftPatch = Partial<Omit<MailDraftInput, "accountId">>;
@@ -3088,6 +3075,62 @@ export interface MailOutboxCounts {
 	queued: number;
 	failed: number;
 	drafts: number;
+}
+
+/** Where a styled mail starts from: a draft, one that was sent, or a saved design (an older mail template). */
+export type StyledSourceKind = "draft" | "sent" | "design";
+
+/** One entry of the Start from list. Small on purpose: the layout and the preview are read one at a time. */
+export interface StyledSource {
+	kind: StyledSourceKind;
+	/** A mail_outbox id for a draft or a sent mail, a mail_templates id for a design. */
+	id: string;
+	/** The subject, or a design's name. */
+	name: string;
+	/** Who it went to or is addressed to. Null for a design, and for a draft with nobody in To yet. */
+	firstRecipient: MailAddress | null;
+	/** When it went out. Null unless it was sent. */
+	sentAt: Iso | null;
+	updatedAt: Iso;
+}
+
+export interface StyledSourceQuery {
+	limit?: number;
+	/** `nextCursor` of the page before. */
+	cursor?: string | null;
+}
+
+export interface StyledSourcePage {
+	items: StyledSource[];
+	/** Null when this was the last page. */
+	nextCursor: string | null;
+}
+
+/** One source read in full: what a copy of it starts with. */
+export interface StyledSourceDetail {
+	kind: StyledSourceKind;
+	id: string;
+	subject: string;
+	/**
+	 * The canvas a copy gets. For a design that declared inputs, each input is
+	 * already written out as its starting value or its label.
+	 */
+	layout: MailLayout;
+}
+
+/** A new styled mail: a draft with a copy of a source's layout, or an empty canvas. */
+export interface StyledDraftInput {
+	accountId: string;
+	/** What to copy. Null or left out starts from an empty canvas. */
+	from?: { kind: StyledSourceKind; id: string } | null;
+	to?: MailAddress[];
+	cc?: MailAddress[];
+	bcc?: MailAddress[];
+	/** Replaces the subject the source had. */
+	subject?: string;
+	clientId?: string | null;
+	projectId?: string | null;
+	actor?: "user" | "agent";
 }
 
 /**

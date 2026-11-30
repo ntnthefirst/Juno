@@ -366,13 +366,19 @@ export async function entriesFor(request: MenuRequest, db: Db = getDb()): Promis
 			];
 		}
 
-		case "template": {
-			if (!(await mailTemplates.get(id, db))) return [];
+		case "styled": {
+			// A card of the Start from list: a styled mail, or failing that a saved
+			// design. Only a design can be taken out of the list; a mail leaves it
+			// when it is deleted where it lives, in Drafts.
+			const mail = await outbox.get(id, db);
+			const design = mail ? null : await mailTemplates.get(id, db);
+			if (!mail?.styled && !design) return [];
 			return [
-				{ id: "use-template", label: "Use", icon: "mail" },
-				{ id: "show-wide", label: context === "detail" ? "Show narrow" : "Show full size", icon: "templates" },
-				{ id: "open-template", label: "Open in Styled mail", icon: "external", separatorBefore: true },
-				{ id: "edit", label: "Edit", icon: "edit" },
+				{ id: "use-copy", label: "Use a copy", icon: "mail" },
+				{ id: "show-wide", label: context === "detail" ? "Show narrow" : "Show wide", icon: "templates" },
+				...(design
+					? [{ id: "remove-from-list", label: "Remove from this list", icon: "remove", separatorBefore: true } as const]
+					: []),
 			];
 		}
 

@@ -10,7 +10,7 @@ import { remoteImageAddresses } from "./remote-image";
  * until someone confirms its source. Then the main process downloads it
  * (services/mail-pictures.ts) and the bytes are kept here, inline. The
  * confirmation is remembered per address in this browser profile, so the same
- * picture is fetched again when a template is opened without asking twice.
+ * picture is fetched again when a styled mail is opened without asking twice.
  * It is a convenience, not a record: clearing it only brings the box back.
  */
 

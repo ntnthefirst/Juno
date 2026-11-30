@@ -116,25 +116,3 @@ export function validateInputs(inputs: TemplateInput[]): void {
 	}
 }
 
-/**
- * Trims what was typed against a template and reports which required inputs
- * are still blank. Never throws: the caller decides whether a missing value
- * should stop a render or only be reported alongside it.
- */
-export function validateValues(
-	inputs: TemplateInput[],
-	values: Record<string, string>,
-): { values: Record<string, string>; missing: string[] } {
-	const trimmed: Record<string, string> = {};
-	for (const [key, value] of Object.entries(values)) {
-		trimmed[key] = typeof value === "string" ? value.trim() : "";
-	}
-
-	const missing: string[] = [];
-	for (const input of inputs) {
-		if (!input.required) continue;
-		if (!trimmed[input.key]) missing.push(input.key);
-	}
-
-	return { values: trimmed, missing };
-}

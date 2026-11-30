@@ -26,7 +26,7 @@ import {
 	serialiseLayout,
 	toColor,
 } from "./mail-layout";
-import { render } from "./template-render";
+import { fillVariables } from "../../shared/mail-variables";
 
 function sectionWith(children: MailBlock[], layout?: Partial<MailContainer["layout"]>): MailContainer {
 	const section = emptyContainer("section", "Body");
@@ -2003,11 +2003,14 @@ describe("apostrophes and ampersands in text", () => {
 		expect(out).toContain("Dag {{ client.name }}, foto&#39;s van u");
 	});
 
-	it("escapes the value a placeholder is filled with once, and the words around it once", () => {
-		const html = compileLayout(layoutWith([sectionWith([text("Dag {{ client.name }}, foto's & meer"), heading("Voor {{ client.name }}'s zaak")])]));
-		const out = render(html, { client: { name: "O'Neil & Co" } }).html;
-		expect(out).toContain("Dag O&#39;Neil &amp; Co, foto&#39;s &amp; meer");
-		expect(out).toContain("Voor O&#39;Neil &amp; Co&#39;s zaak");
+	it("escapes the value a variable is filled with once, and the words around it once", () => {
+		// What is filled in on a canvas is a variable of the mail, when it is sent (decision 85).
+		const html = compileLayout(layoutWith([sectionWith([text("Dag {{client_name}}, foto's & meer"), heading("Voor {{client_name}}'s zaak")])]));
+		const values = { client_name: "O'Neil & Co", first_name: "", project: "", date: "", my_name: "" };
+		const out = fillVariables({ text: "", html }, values).html ?? "";
+		// The value is text between tags, where an apostrophe needs no entity; the ampersand does.
+		expect(out).toContain("Dag O'Neil &amp; Co, foto&#39;s &amp; meer");
+		expect(out).toContain("Voor O'Neil &amp; Co&#39;s zaak");
 		expect(out).not.toMatch(/&amp;#|&amp;amp;/);
 	});
 

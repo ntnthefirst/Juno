@@ -132,9 +132,8 @@ function forMessage(value: string): string {
 }
 
 /**
- * The message body. Same formatting bar as a template's visual editor
- * (features/templates/mail/VisualEditor.tsx: bold, a list, a link, an image),
- * plus an emoji picker a template does not need. No border, radius or shadow
+ * The message body, with a formatting bar (bold, a list, a link, an image) and
+ * an emoji picker. No border, radius or shadow
  * around the body itself, so it reads as the page continuing rather than a
  * box sitting on it.
  */

@@ -165,19 +165,22 @@ import type {
 	MailSecurity,
 	MailSyncStatus,
 	MailTemplate,
+	MailLayoutPreview,
+	MailLayoutPreviewInput,
+	StyledDraftInput,
+	StyledSourceDetail,
+	StyledSourceKind,
+	StyledSourcePage,
+	StyledSourcePreview,
+	StyledSourceQuery,
 	MailLayout,
 	GoogleFontLoad,
 	PictureLoad,
 	GoogleFontRequest,
 	MailBlockConversion,
-	MailTemplateDraft,
-	MailTemplateInput,
-	MailTemplatePatch,
-	MailTemplateRender,
 	MailThread,
 	MailThreadIdsQuery,
 	MailThreadListQuery,
-	MailTemplateSendInput,
 	MailThreadSummary,
 	RemovedMailAccount,
 	Project,
@@ -1177,19 +1180,24 @@ export interface JunoApi {
 			/** What rules did to messages, newest first. */
 			runs(query: MailRuleRunQuery): Promise<MailRuleRun[]>;
 		};
+		/**
+		 * Styled mail (decision 85): what a new one starts from. A styled mail
+		 * itself is a draft, read, saved and sent through `outbox`.
+		 */
+		styled: {
+			/** The Start from list: styled mails, newest first, then the saved designs. One bounded page. */
+			list(query?: StyledSourceQuery): Promise<StyledSourcePage>;
+			/** One source's subject and the canvas a copy of it starts with. */
+			get(kind: StyledSourceKind, id: string): Promise<StyledSourceDetail>;
+			/** One source as the message it is, for its card. */
+			preview(kind: StyledSourceKind, id: string): Promise<StyledSourcePreview>;
+			/** A new styled draft, as a copy of a source or empty. Nothing is sent. */
+			create(input: StyledDraftInput): Promise<MailOutboxMessage>;
+			/** Takes a saved design out of the list. Nothing is deleted. */
+			hideDesign(id: string): Promise<MailTemplate>;
+		};
+		/** The canvas editor's reads. Nothing here stores anything. */
 		templates: {
-			/** What a picker offers: hidden templates are left out. */
-			list(): Promise<MailTemplate[]>;
-			/** Every template, hidden ones included. What the management screen shows. */
-			listAll(): Promise<MailTemplate[]>;
-			get(id: string): Promise<MailTemplate | null>;
-			create(input: MailTemplateInput): Promise<MailTemplate>;
-			update(id: string, patch: MailTemplatePatch): Promise<MailTemplate>;
-			/** Hides a shipped template, soft-deletes one of your own. */
-			remove(id: string): Promise<MailTemplate>;
-			hide(id: string): Promise<MailTemplate>;
-			unhide(id: string): Promise<MailTemplate>;
-			duplicate(id: string): Promise<MailTemplate>;
 			/** Reads hand-edited HTML back into a canvas. Stores nothing. */
 			parseBody(html: string): Promise<MailLayout>;
 			/**
@@ -1205,19 +1213,14 @@ export interface JunoApi {
 			loadPicture(address: string): Promise<PictureLoad>;
 			/** One block as its HTML and CSS. Answers with the changed canvas; stores nothing. */
 			convertBlock(input: MailBlockConversion): Promise<MailLayout>;
-			/** Renders values in hand. Writes nothing, so a preview cannot mark a
-			 * template as edited. */
-			preview(draft: MailTemplateDraft): Promise<MailTemplateRender>;
-			/** Fills a template with what was typed for its inputs. Stores nothing. */
-			render(input: { templateId: string; extras?: Record<string, string> }): Promise<MailTemplateRender>;
+			/** A canvas in hand as the message it would be sent as. Stores nothing. */
+			preview(input: MailLayoutPreviewInput): Promise<MailLayoutPreview>;
 		};
 		outbox: {
 			list(query?: MailOutboxListQuery): Promise<MailOutboxMessage[]>;
 			get(id: string): Promise<MailOutboxMessage | null>;
 			counts(accountId?: string): Promise<MailOutboxCounts>;
 			createDraft(input: MailDraftInput): Promise<MailOutboxMessage>;
-			/** Fills a template and queues it at once. A template is never kept as a draft. */
-			sendFromTemplate(input: MailTemplateSendInput): Promise<MailOutboxMessage>;
 			updateDraft(id: string, patch: MailDraftPatch): Promise<MailOutboxMessage>;
 			/** The addresses, subject and quote an answer starts from. */
 			replySeed(messageId: string, mode: MailReplyMode): Promise<MailReplySeed>;

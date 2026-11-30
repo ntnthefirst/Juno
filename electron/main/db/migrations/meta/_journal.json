@@ -260,6 +260,13 @@
       "when": 1794788654807,
       "tag": "0036_document_templates_soft_deleted",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "6",
+      "when": 1796050967761,
+      "tag": "0037_outbox_layout",
+      "breakpoints": true
     }
   ]
 }

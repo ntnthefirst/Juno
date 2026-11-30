@@ -63,7 +63,7 @@ const STOPS: WalkthroughStop[] = [
 	{
 		id: "mail-templates",
 		title: "Styled mail",
-		body: "The emails you send to clients again and again, laid out like a page. Styled mail in the title bar of Mail opens them beside the mailbox.",
+		body: "A mail laid out like a page. Styled mail in the title bar of Mail lists the ones you wrote before, and a new one starts as a copy.",
 		screen: "mail",
 		target: "[data-styled-mail]",
 	},

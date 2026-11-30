@@ -19,8 +19,8 @@
  *
  * Not an MCP tool, on purpose. What it returns is the bytes of a typeface for
  * a canvas to draw with, which an agent has no use for; what an agent does
- * need, putting a font on a template, is the layout's `fonts` field, and that
- * goes through `mail.templates.update` like every other edit.
+ * need, putting a font on a styled mail, is the layout's `fonts` field, and that
+ * goes through `mail.outbox.update` like every other edit.
  */
 import type { GoogleFontLoad, GoogleFontRequest } from "../../shared/types";
 import { googleFontHref, toFamily } from "./mail-layout";

@@ -15,7 +15,7 @@ import { keysFor } from "./shortcuts";
 import { ShortcutList } from "./ShortcutList";
 
 type CanvasToolbarProps = {
-	/** Whether elements can be added: on the canvas, and not on a hand-written body. */
+	/** Whether elements can be added: on the canvas, and not in the preview or the code. */
 	insertable: boolean;
 	/** What each group adds when its button is pressed. */
 	last: LastUsed;
@@ -25,9 +25,6 @@ type CanvasToolbarProps = {
 	onInsert: (id: ElementId) => void;
 	mode: EditorMode;
 	onMode: (mode: EditorMode) => void;
-	/** A template without a canvas calls its first view the body. */
-	hasLayout: boolean;
-	inputCount: number;
 	/** Whether the list of keyboard shortcuts is open over the toolbar. */
 	help: boolean;
 	onHelp: (open: boolean) => void;
@@ -220,10 +217,9 @@ type ModeButtonProps = {
 	icon: IconName;
 	active: boolean;
 	onClick: () => void;
-	count?: number;
 };
 
-function ModeButton({ label, icon, active, onClick, count = 0 }: ModeButtonProps) {
+function ModeButton({ label, icon, active, onClick }: ModeButtonProps) {
 	return (
 		<button
 			type="button"
@@ -238,11 +234,6 @@ function ModeButton({ label, icon, active, onClick, count = 0 }: ModeButtonProps
 			}`}
 		>
 			<Icon name={icon} size={16} />
-			{count > 0 ? (
-				<span className="tabular absolute -top-1 -right-1 flex h-[15px] min-w-[15px] items-center justify-center rounded-[var(--radius-full)] bg-[var(--accent)] px-1 text-micro leading-none font-[var(--weight-semibold)] text-[var(--accent-ink)]">
-					{count}
-				</span>
-			) : null}
 		</button>
 	);
 }
@@ -254,8 +245,8 @@ function ModeButton({ label, icon, active, onClick, count = 0 }: ModeButtonProps
  * containers, text, columns, media and the rest. Each is a button that adds
  * the element it added last, with a chevron beside it that opens the group's
  * menu. Pressing one adds it inside the selected container or cell, or after
- * the selected element. On the right, in a group of their own, the four ways
- * of looking at the template, which is where Figma keeps its modes, and the
+ * the selected element. On the right, in a group of their own, the three ways
+ * of looking at the message, which is where Figma keeps its modes, and the
  * list of keyboard shortcuts. A code block is not a tool: any element becomes
  * one with "Convert to HTML" in the design panel.
  */
@@ -267,8 +258,6 @@ export function CanvasToolbar({
 	onInsert,
 	mode,
 	onMode,
-	hasLayout,
-	inputCount,
 	help,
 	onHelp,
 }: CanvasToolbarProps) {
@@ -301,12 +290,7 @@ export function CanvasToolbar({
 						aria-label="View"
 						className="flex flex-none items-center gap-0.5 rounded-[var(--radius-lg)] bg-[var(--sunken)] p-0.5"
 					>
-						<ModeButton
-							label={hasLayout ? "The canvas" : "The body"}
-							icon={hasLayout ? "view-canvas" : "note"}
-							active={mode === "canvas"}
-							onClick={() => onMode("canvas")}
-						/>
+						<ModeButton label="The canvas" icon="view-canvas" active={mode === "canvas"} onClick={() => onMode("canvas")} />
 						<ModeButton
 							label="The message as it will be sent"
 							icon="visible"
@@ -314,13 +298,6 @@ export function CanvasToolbar({
 							onClick={() => onMode("preview")}
 						/>
 						<ModeButton label="The HTML under it" icon="view-code" active={mode === "code"} onClick={() => onMode("code")} />
-						<ModeButton
-							label="What this template asks for"
-							icon="list"
-							active={mode === "inputs"}
-							onClick={() => onMode("inputs")}
-							count={inputCount}
-						/>
 					</div>
 					<button
 						type="button"

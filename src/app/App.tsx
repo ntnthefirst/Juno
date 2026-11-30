@@ -13,7 +13,6 @@ import { NotesScreen } from "../features/notes/NotesScreen";
 import { Walkthrough } from "../features/onboarding/Walkthrough";
 import { ProjectsScreen } from "../features/projects/ProjectsScreen";
 import { RemindersScreen } from "../features/reminders/RemindersScreen";
-import { MailTemplatesScreen } from "../features/templates/MailTemplatesScreen";
 import { OverviewScreen } from "../features/overview/OverviewScreen";
 import { FilesScreen } from "../features/files/FilesScreen";
 import { onOpenClientRequest } from "../lib/open-client";
@@ -409,8 +408,6 @@ function MainShell({ lock, walkthroughOpen, onWalkthroughClosed }: MainShellProp
 							<NotesScreen />
 						) : screen === "calendar" ? (
 							<CalendarScreen />
-						) : screen === "mail-templates" ? (
-							<MailTemplatesScreen />
 						) : screen === "files" ? (
 							<FilesScreen />
 						) : screen === "agent" ? (

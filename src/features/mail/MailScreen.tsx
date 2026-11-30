@@ -39,6 +39,7 @@ import { ThreadList, type ThreadAction } from "./ThreadList";
 import { ThreadToolbar } from "./ThreadToolbar";
 import { MailStatusBar } from "./MailStatusBar";
 import { StyledMailPane } from "./StyledMailPane";
+import { StyledMailEditor } from "../templates/StyledMailEditor";
 import { ThreadView } from "./ThreadView";
 import { RowsSkeleton } from "../../components/RowsSkeleton";
 
@@ -409,7 +410,16 @@ export function MailScreen() {
 				? SPECIAL_LABELS[titleFolder.specialUse]
 				: titleFolder.name
 			: "Mail";
-	usePublishBreadcrumb(blocksPage ? [] : [{ label: compose ? "" : folderTitle }]);
+	// A styled mail takes the whole sheet, with the way back in the title bar
+	// asking it to close the way Escape does, saving first.
+	const styledDraftId = compose?.draft?.styled ? compose.draft.id : null;
+	usePublishBreadcrumb(
+		blocksPage
+			? []
+			: styledDraftId
+				? [{ label: "Styled mail", onSelect: () => setComposeClose((n) => n + 1) }, { label: "" }]
+				: [{ label: compose ? "" : folderTitle }],
+	);
 	const inTrash = selection?.view === "trash";
 	// The list there is the folder as it is, so neither a search nor a filter
 	// reaches it: a search would leave the folder for the whole account.
@@ -1067,6 +1077,50 @@ export function MailScreen() {
 		);
 	}
 
+	// What closing, deleting or sending a message being written leaves behind,
+	// the same for a plain mail and a styled one.
+	const composeDeleted = () => {
+		setCompose(null);
+		setNotice("Draft deleted.");
+		setOutboxVersion((v) => v + 1);
+		setOpened(null);
+	};
+	const composeDone = (message: MailOutboxMessage, queued: boolean, closedRequest?: string | null) => {
+		setCompose(null);
+		setNotice(
+			closedRequest ? `Sent. The request "${closedRequest}" is closed.` : queued ? "Message queued." : "Draft saved.",
+		);
+		setOutboxVersion((v) => v + 1);
+		// A saved draft is under Drafts, and a message on its way out
+		// under Outbox, where it can be followed until it has gone.
+		const draftsFolderId = folders[message.accountId]?.find((f) => f.specialUse === "drafts")?.id ?? null;
+		setSelection(
+			message.state === "draft"
+				? { accountId: message.accountId, folderId: draftsFolderId, view: "drafts" }
+				: { accountId: message.accountId, folderId: null, view: "outbox" },
+		);
+		setOpened({ kind: "outbox", id: message.id });
+	};
+
+	// A styled mail is written on a canvas with a panel on each side, so it
+	// takes the screen rather than the pane beside the folders (decision 85).
+	if (styledDraftId) {
+		return (
+			<StyledMailEditor
+				key={styledDraftId}
+				draftId={styledDraftId}
+				closeRequest={composeClose}
+				onClose={() => {
+					setCompose(null);
+					// It was saved to Drafts as it was written, so the list has to read again.
+					setOutboxVersion((v) => v + 1);
+				}}
+				onDeleted={composeDeleted}
+				onDone={composeDone}
+			/>
+		);
+	}
+
 	// A form takes the screen. Both of these have fields in them, and neither
 	// belongs over the top of the list it came from.
 	if (blocksPage) {
@@ -1207,33 +1261,8 @@ export function MailScreen() {
 							setCompose(null);
 						}}
 						onClose={() => setCompose(null)}
-						onDeleted={() => {
-							setCompose(null);
-							setNotice("Draft deleted.");
-							setOutboxVersion((v) => v + 1);
-							setOpened(null);
-						}}
-						onDone={(message, queued, closedRequest) => {
-							setCompose(null);
-							setNotice(
-								closedRequest
-									? `Sent. The request "${closedRequest}" is closed.`
-									: queued
-										? "Message queued."
-										: "Draft saved.",
-							);
-							setOutboxVersion((v) => v + 1);
-							// A saved draft is under Drafts, and a message on its way out
-							// under Outbox, where it can be followed until it has gone.
-							const draftsFolderId =
-								folders[message.accountId]?.find((f) => f.specialUse === "drafts")?.id ?? null;
-							setSelection(
-								message.state === "draft"
-									? { accountId: message.accountId, folderId: draftsFolderId, view: "drafts" }
-									: { accountId: message.accountId, folderId: null, view: "outbox" },
-							);
-							setOpened({ kind: "outbox", id: message.id });
-						}}
+						onDeleted={composeDeleted}
+						onDone={composeDone}
 					/>
 				) : selectedThreadId && readerOpen ? (
 					<ThreadView
@@ -1404,11 +1433,18 @@ export function MailScreen() {
 				// still hearing focus move into it.
 				<div className="contents" onFocus={() => setFront("styles")}>
 					<StyledMailPane
+						accountId={selection?.accountId ?? accounts?.find((account) => account.smtpHost)?.id ?? accounts?.[0]?.id ?? null}
+						version={outboxVersion}
 						escapeCloses={!bothOpen || front === "styles"}
 						onClose={() => setStylesOpen(false)}
-						onSent={() => {
-							setNotice("Message queued.");
+						onStarted={(draft) => {
 							setOutboxVersion((v) => v + 1);
+							// It is in Drafts already. A message being written is not pushed aside for it.
+							if (compose) {
+								setNotice("The styled mail is in Drafts. Finish or close the message you are writing first.");
+								return;
+							}
+							setCompose({ draft });
 						}}
 					/>
 				</div>

@@ -22,7 +22,8 @@ export const MENU_KINDS = [
 	"block",
 	"note",
 	"outbox",
-	"template",
+	/** A card in the Start from list of styled mail: an earlier mail, or a saved design. */
+	"styled",
 	/** An attachment of a received mail, in the reader. */
 	"attachment",
 ] as const;
@@ -41,7 +42,7 @@ export const BLOCK_KINDS = ["intro", "outro"] as const;
  *
  * - `deadline`: an event-kind chip that is really a project deadline.
  * - `trash`: a mail row that is already in the trash.
- * - `detail`: a project menu opened from the record's own page.
+ * - `detail`: a project menu opened from the record's own page, or a styled mail card that is the one shown wide.
  * - `unread`: the mail list, with a folder open that has unread mail in it.
  * - `reader`: a conversation's own "..." button, which acts on the message in view.
  * - `subscription`: an event-kind chip from a calendar subscription, which is read only.
@@ -93,9 +94,9 @@ export const MENU_ACTIONS = [
 	"new-message",
 	"send-mail",
 	"retry",
-	"use-template",
+	"use-copy",
 	"show-wide",
-	"open-template",
+	"remove-from-list",
 	"unlink-client",
 	"file-project",
 	"unfile-project",

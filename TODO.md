@@ -41,9 +41,9 @@ Everything decided and buildable here is built. What is left needs your hands.
   Settings > MCP > Connect a client, install, paste the token, and call a tool
   from a chat. Then close Juno, check the chat says Juno is not running, and
   open it again.
-- **The example mail template has not been read in a real mail client yet.**
-  Use it on a client whose address is yours (Mail, Styled mail, the example,
-  Use), create the draft and send it to yourself. Put a real logo and a real
+- **The example styled mail has not been read in a real mail client yet.**
+  Start a copy of it (Mail, Styled mail, the example, Use a copy), address it
+  to yourself and send it. Put a real logo and a real
   photo address in first: the two at example.com will not load. Then open it in
   Gmail on a phone and in Outlook on Windows, and write down what each shows.
   Expect Gmail to show Arial for the heading, since it loads no web fonts, and
@@ -170,6 +170,19 @@ Nothing here needs a decision, only time.
   with an empty sandbox, which no script reaches by design (decision 20).
   With Word installed the file is a PDF and Find works; without it, Find
   would need the text sent beside the page.
+- **A variable on the canvas is typed as braces, not placed as a chip.** In a
+  styled mail `{{first_name}}` and the other four are filled in when the
+  message is sent, as in a plain mail (decision 85), but the canvas shows the
+  braces where the composer shows a chip, and has no menu to insert one. The
+  frame of the styled mail editor draws chips. Drawing them means the text
+  being edited in place (`canvas/InlineText.tsx`) and the text at rest both
+  rendering a token as a chip, and a button over the canvas that inserts one
+  at the caret.
+- **One element is copied at a time on the canvas.** The selection is one
+  element with everything in it, so a whole design cannot be selected and
+  pasted into another styled mail; starting that mail as a copy is the way.
+  Selecting several top-level elements would need the selection to become a
+  list in the canvas, the layers and the design panel.
 - **Dragging a document onto another record moves nothing.** With no tree
   (decision 81) Move to is the way; a drop of Juno's own drag on a client's or
   a project's Documents tab is let go of. Taking it as a move there would need
@@ -222,7 +235,10 @@ Each of these was compared with its frame and kept, for the reason given.
   Sign, Download and Send under Rename. The mail editor frame draws a reduced layers and design panel, where the
   editor has breakpoints, spacing, typography and a code view. The Notes list
   frame says "Previous 7 days" where the app uses the shared day split.
-- **Mail.** The composer toolbar has an emoji button the frame does not draw.
+- **Mail.** The styled mail editor keeps its toolbar over the foot of the
+  canvas, its breakpoints and its code view, none of which the frame draws,
+  and shows a variable as braces where the frame draws a chip (section B).
+  The composer toolbar has an emoji button the frame does not draw.
   The intros and outros page keeps a second help line about a variable with no
   value, which the frame leaves out. The reader draws a message on a white sheet
   in dark, because the sanitised document carries its own colours

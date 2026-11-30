@@ -1,5 +1,5 @@
 /**
- * The mail template editor's keyboard, which is Figma's where Figma has one.
+ * The styled mail editor's keyboard, which is Figma's where Figma has one.
  *
  * A key press becomes a named action here and nowhere else, so the editor, the
  * stage and the list of shortcuts on the toolbar all read the same table, and

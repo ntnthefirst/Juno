@@ -7,7 +7,7 @@
  * allowed for the same reason document-style.ts has them: the output leaves
  * the app and cannot reach the tokens.
  *
- * Nothing in the shell fetches anything: no logo image, no web font, no pixel.
+ * Nothing here fetches anything: no logo image, no web font, no pixel.
  * Read receipts and tracking are permanently out of scope.
  */
 import { convert } from "html-to-text";
@@ -20,53 +20,8 @@ import { escapeHtml } from "./template-render";
 const INK = "#16161d";
 const INK_MUTED = "#5d5e70";
 const LINE = "#e3e2ec";
-const ACCENT = "#4a3fa0";
-const PAPER = "#f6f6fa";
-const SURFACE = "#ffffff";
 
 const FONT = "Inter, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
-
-export interface MailShellOptions {
-	/** The footer line: business name, address, VAT number. Escaped here. */
-	footerLines: string[];
-	/**
-	 * Stylesheets for the typefaces the body names, linked in the head. Built
-	 * by `fontLinks` in mail-layout.ts, which only ever returns https addresses.
-	 */
-	fontLinks?: string[];
-}
-
-/**
- * Wraps a rendered body in the house shell: the tinted page, the 600 pixel
- * card with the accent line over it, and the footer with the business under
- * it. What a plain message and a hand-written template are sent in. The body is
- * trusted HTML from a template.
- */
-export function mailShell(bodyHtml: string, options: MailShellOptions): string {
-	const footer = options.footerLines
-		.filter((line) => line.trim())
-		.map((line) => escapeHtml(line))
-		.join("<br>");
-	return [
-		'<!doctype html><html lang="nl-BE"><head><meta charset="utf-8">',
-		'<meta name="viewport" content="width=device-width, initial-scale=1">',
-		// A client that will not load these falls back to the stack each block
-		// names after the family, so leaving one out costs a typeface, not text.
-		...(options.fontLinks ?? []).map((href) => `<link rel="stylesheet" href="${escapeHtml(href)}">`),
-		"</head>",
-		`<body style="margin:0;padding:0;background:${PAPER};">`,
-		`<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${PAPER};">`,
-		`<tr><td align="center" style="padding:24px 12px;">`,
-		`<table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background:${SURFACE};border:1px solid ${LINE};border-top:3px solid ${ACCENT};">`,
-		`<tr><td style="padding:32px 36px;font-family:${FONT};font-size:15px;line-height:1.65;color:${INK};">`,
-		bodyHtml,
-		"</td></tr>",
-		footer
-			? `<tr><td style="padding:16px 32px 20px;border-top:1px solid ${LINE};font-family:${FONT};font-size:12px;line-height:1.5;color:${INK_MUTED};">${footer}</td></tr>`
-			: "",
-		"</table></td></tr></table></body></html>",
-	].join("");
-}
 
 export interface CanvasShellOptions {
 	/** Stylesheets for the typefaces the canvas names. Only https addresses, from `fontLinks`. */

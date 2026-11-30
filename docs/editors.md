@@ -1,7 +1,7 @@
 # The editors
 
 Editing surfaces, and they are deliberately not the same thing. A note is
-typed prose. A mail template is a canvas that compiles to HTML somebody else's
+typed prose. A styled mail is a canvas that compiles to HTML somebody else's
 mail client has to render. A page is a document written in place. Treating
 those as one editor is what produces a tool that is bad at all of them.
 Document templates, the canvas on paper and the page model they had, were
@@ -23,32 +23,37 @@ have one.
 Read-only rendering stays `src/components/MarkdownNotes.tsx`. A note is short
 typed text, so raw HTML in it is still left as plain text.
 
-## 2. Mail templates: a canvas, or the HTML under it
+## 2. Styled mail: a mail on a canvas
 
-`src/features/templates/CanvasTemplateEditor.tsx`, over the model in
-`electron/shared/types.ts` (`MailLayout`) and the compiler in
+`src/features/templates/StyledMailEditor.tsx`, over
+the model in `electron/shared/types.ts` (`MailLayout`) and the compiler in
 `electron/main/services/mail-layout.ts`.
 
-A template is edited one of two ways, and which one it is depends on whether it
-has a layout. A new template starts with one: the plus on the list opens into a
-name field, Enter creates the template with that name as its subject too (a
-template cannot be saved without one), and the editor opens on an empty canvas.
+A styled mail is an ordinary mail that is laid out on the canvas instead of
+typed in the composer (decision 85). It is a draft in the outbox from the
+moment it is started, with its canvas kept beside the body the canvas compiles
+to, and it is sent like any draft. A new one starts in the Styled mail column
+of Mail, as a copy of an earlier one or of a saved design, or empty (section 3).
+The editor opens whenever a draft that has a canvas is opened, from that
+column, from Drafts, from Outbox or because an agent wrote one.
 
 ### The shape of the editor
 
 It is the shape every canvas tool has, because the job is the same one, and it
-fills the screen with nothing over the canvas. The breadcrumb in the title bar
-is the way back, and so is Escape once nothing is selected; the first Escape
-lets go of the selection, because a canvas with a block selected is not a page
-somebody is trying to walk out of. That is still a page in the sense of
-decision 30: it replaces the list and offers a way back, it is only not drawn
-with `FormPage`'s header, because a bar over a canvas is room the canvas needs.
+takes the whole of Mail: the folders make way for the layers. The breadcrumb in
+the title bar is the way back, and so is Escape once nothing is selected; the
+first Escape lets go of the selection, because a canvas with a block selected
+is not a page somebody is trying to walk out of. Either way out saves what has
+not been saved yet first. That is still a page in the sense of decision 30: it
+replaces the list and offers a way back, it is only not drawn with
+`FormPage`'s header.
 
 | | |
 | --- | --- |
-| **Left** | The name, the description and the subject, each edited where it is written rather than in a box; the subject wraps and Enter leaves it. The layers, which are also where order is changed. Autosave and Save at the foot. It folds away to a bar over the canvas with the name in it |
+| **Left** | The layers, which are also where order is changed, and nothing else. It folds away, and a button beside To brings it back |
+| **Over the sheet** | What makes it a mail, on a strip of its own: From when there is more than one account, To with Cc and Bcc behind a link, and on To's row the status ("Saved to drafts", "Saving", "Unsaved changes"), a red Delete and Send; under it the Subject with the paperclip. They are the composer's own fields (`RecipientField`, `AttachMenu`, `AttachmentRows`, `use-draft-attachments.ts`), so a styled mail is addressed and attached the way a plain one is |
 | **Middle** | The sheet, drawn at the width of the breakpoint being edited, with its name and size over it, on a surface that scrolls and pans (space or the middle button) and zooms (Ctrl and the wheel, the buttons, or the keys below). It opens zoomed to fit, and a click on the empty surface round it lets go of what is selected. Below it, a handle that makes the sheet taller and never shorter than its content |
-| **Bottom** | A toolbar floating over the canvas, the way Figma's does. On the left, the five groups of everything that can go in a message (Containers, Text, Columns, Media, Other), as glyphs with their names and keys in the tooltips. A group is a button that adds the element it added last, with a chevron beside it that opens the group's menu ("The toolbar's groups" below). A new element lands inside the selected container or cell, or straight after the selected element; with nothing selected, a container or columns table goes at the end of the frame and anything else at the end of the last container showing. On the right, in a group of their own, the four views: the canvas, the message as it will be sent, the HTML, and what the template asks for. At the end, the list of keyboard shortcuts |
+| **Bottom** | A toolbar floating over the canvas, the way Figma's does. On the left, the five groups of everything that can go in a message (Containers, Text, Columns, Media, Other), as glyphs with their names and keys in the tooltips. A group is a button that adds the element it added last, with a chevron beside it that opens the group's menu ("The toolbar's groups" below). A new element lands inside the selected container or cell, or straight after the selected element; with nothing selected, a container or columns table goes at the end of the frame and anything else at the end of the last container showing. On the right, in a group of their own, the three views: the canvas, the message as it will be sent, and the HTML. At the end, the list of keyboard shortcuts |
 | **Right** | The design panel, in Figma's order, for the frame, a container, a columns table, a cell or a block: breakpoints, position, layout, spacing, appearance, typography, fill, stroke, effects, actions. Its choices are icons with the words in the tooltips, its colours are Figma's rows with a picker behind the swatch, and its controls are Figma's size, 28 pixels |
 
 ### The toolbar's groups
@@ -63,7 +68,7 @@ group, the way a heading's level is changed.
 | **Text** | Heading 1 to 6, text (`p`), quote (`blockquote`), preformatted (`pre`), address, inline text (`span`), bulleted list (`ul`), numbered list (`ol`), button | The tag itself. Bold, italic, underline and links stay inside the text, on the format bar. A list's words are its `li` items, one line each. A button is a text with a fill, a radius, padding and an empty on-click link, styled like the button block it replaces ("Actions" below) |
 | **Columns** | A table laid out for mail | `table role="presentation"`, rows and cells, below |
 | **Media** | Picture (`img`), linked picture (`img` inside an `a`) | A linked picture is a picture with an on-click link, and one whose link has no usable address is a plain picture. Video, audio and embeds are not offered: they play in no client that matters, so the menu says so instead, and a video is a picture that links to where it plays |
-| **Other** | Divider (`hr`), input (a declared input) | As they always were |
+| **Other** | Divider (`hr`) | As it always was. The Input element went with the fill step (decision 85) |
 
 **The keys.** One scheme, from one table (`canvas/elements.ts`) that the
 toolbar, its menus, the shortcut table and the list of shortcuts all read:
@@ -78,8 +83,7 @@ toolbar, its menus, the shortcut table and the list of shortcuts all read:
   **A** article, **I** aside, **N** nav. Text: **1** to **6** for the heading
   levels, **P** text, **Q** quote, **R** preformatted, **A** address, **S**
   inline text, **U** bulleted list, **O** numbered list, **B** button. Columns:
-  **C**. Media: **I** picture, **L** linked picture. Other: **D** divider, **I**
-  input.
+  **C**. Media: **I** picture, **L** linked picture. Other: **D** divider.
 - **H** adds a heading 2, as it always has. **B** used to add a button block on
   its own; the button is an element of the Text menu now, so a bare **B** adds
   nothing.
@@ -274,10 +278,13 @@ reverting to the browser's defaults, which is what a client starts from). A
 heading with no size of its own is drawn large on the canvas because it is sent
 large.
 
-**A declared input can be a block.** An input of kind `image` renders as an
-`<img>` around its placeholder rather than as the address in text, which is what
-makes a picture something a template can ask for. A `url` input renders as a
-link. Everything else renders as its value.
+**An input block is a thing of saved designs only.** A design made while mail
+templates were filled in could place a declared input as a block: a picture
+for an input of kind `image`, a link for a `url`, the value for anything else.
+The model, the compiler and the canvas still read one, so an older design
+shows as it was, but the toolbar no longer adds one and a styled mail never
+holds one: a copy of a design has each written out as a paragraph or a
+picture (section 3).
 
 ### Code blocks: "Convert to HTML"
 
@@ -290,7 +297,7 @@ the markup the original gave. The conversion runs in the main process
 (`convertBlockToCode` in services/mail-layout.ts, through
 `mail.templates.convertBlock`), so the code is what the compiler writes rather
 than a second copy of it, and like `parseBody` it stores nothing: it is part of
-the draft until the template is saved.
+the canvas in hand, and is saved to the draft with the next change.
 
 The CSS is declarations for the element itself when the HTML is one element,
 and for a div around it when it is more than one, and that is the one rule the
@@ -477,7 +484,13 @@ what the button does with them.
 
 The zoom keys are taken before the window's own, which would scale the panels
 along with the sheet. A paste lands where a new block would; what was copied is
-kept for the session, so a block copied in one template pastes into the next.
+kept for the session, so a block copied in one styled mail pastes into the
+next. A pasted element keeps what its original changed at each breakpoint, as
+a duplicate does: within one mail the breakpoints are the same ones, and in
+another mail they are matched by their width (`carryOverrides` in
+`canvas/breakpoints.ts`). One element is copied at a time, with everything in
+it; the selection is one element, so a whole design goes into another mail by
+starting that mail as a copy.
 
 **Undo is the canvas's.** Every change to the layout goes through one function
 that keeps the one before it, a hundred deep. A change to what is in the
@@ -532,10 +545,8 @@ A message laid out on the canvas is sent as the canvas and nothing else:
 the fonts and the breakpoints in its head, the message's own type on a wrapper,
 and the canvas. No tinted page, no card, no accent line, no footer. Whatever the
 author wants around the message is on the canvas, and the business details
-that used to be the footer are a section like any other. A hand-written
-template, and a plain message typed in the composer, still go in the house
-shell, which gives them the card and the footer they were written to sit in.
-Decision 37.
+that used to be the footer are a section like any other. A plain message
+typed in the composer is bare paragraphs, as it always was. Decision 37.
 
 ### The Outlook problem, and the decision taken
 
@@ -549,30 +560,20 @@ harder to reason about. The editor states the trade-off on the section panel,
 where the choice is made, rather than leaving it to be discovered by a
 recipient.
 
-### Without a layout: the HTML
+### A design written as HTML
 
-Everything written before the canvas has `layout: null` and keeps the editing it
-has always had in the same frame: the **Body** view is a contentEditable surface
-with a toolbar, and **Code** is the same string in CodeMirror. Neither is the
-source of truth over the other; `bodyHtml` is. Switching between them never
-rewrites markup nobody touched.
+Everything written before the canvas has `layout: null` on its row in
+`mail_templates`. Nothing edits such a row any more. When a styled mail is
+started as a copy of one, its HTML is read into a canvas by `layoutFromHtml`,
+the same reading the code view does: markup the canvas knows becomes the block
+it is, and anything else becomes a code block where it was written.
 
-Converting is a deliberate act, at the foot of the layers. "Lay this out on a
-canvas" puts the existing body in as one code block, which the author then
-breaks into sections. Compiling it into blocks automatically would rewrite
-somebody's hand-written table without being asked. "Turn the whole template into
-hand-written HTML" goes back the other way, keeping the HTML the canvas compiled
-to. That is the whole template; "Convert to HTML" in the design panel is one
-block.
-
-The register (u or je) is no longer offered in the editor. The column stays on
-the row, the older templates carry one, and nothing reads it to decide
-anything.
+The register (u or je) stays on the row and nothing reads it.
 
 ### The code view stays editable
 
-For a template with a canvas, the Code view can still be typed in, and "Apply to
-canvas" reads the markup back through `layoutFromHtml`. Markup it recognises
+The Code view shows the markup the canvas compiles to and can be typed in, and
+"Apply to canvas" reads the markup back through `layoutFromHtml`. Markup it recognises
 comes back as the block it was, carried on `data-juno-*` attributes the compiler
 emits, with every appearance and type setting read back into its control rather
 than into custom CSS. Markup it does not recognise comes back as a **code block in
@@ -587,16 +588,17 @@ says so in those words.
 
 ### Saving
 
-Manual, with a switch for autosave. Autosave waits for a pause of 1.5s, saves
-anyway once an edit is 15s old so steady typing still gets written, and does
-nothing when nothing changed.
+There is no Save. A styled mail is a draft, and what changes is written to it
+after a pause of 0.9s, the composer's own, with the same words beside Send
+while it happens. Leaving the editor writes what the pause had not reached
+yet.
 
-The last of those three is the one that matters. The editor this replaced had no
-dirty check and previewed by saving, because `mail.templates.render` could only
-read a saved row. So it wrote on a timer whether anything had changed or not,
-and every write stamped `customisedAt`, which marked shipped templates as edited
-that nobody had touched. `mail.templates.preview` renders values in hand, so a
-preview is a read again.
+Nothing is written when nothing changed, and that is the part that matters:
+the seal of an agent's request to send a draft is the draft's last change
+(decision 44), so an editor that saved on opening would refuse every approval
+of a draft somebody had only looked at. The preview is a read for the same
+reason: `mail.templates.preview` compiles the canvas in hand and stores
+nothing.
 
 ### Images in an email
 
@@ -613,14 +615,14 @@ as words rather than as a link that goes nowhere.
 
 ### What ships
 
-Nothing is seeded into the list of mail templates any more, bar one example on
-a first install. The four that used to ship (`contract_cover`,
+Nothing is seeded into the saved designs any more, bar one example on a first
+install. The four that used to ship (`contract_cover`,
 `project_kickoff`, `invoice_due`, `hosting_renewal`) are gone from the code. An
 install that has them keeps them as they are; a new install never gets them, and
 nothing may look a template up by key, since most installs will not have it.
 
-The example is one canvas template, in Dutch with "u", that shows one of each
-part of this editor, so opening it teaches the canvas: a header with a logo at
+The example is one saved design, in Dutch with "u", that shows one of each
+part of this editor, so a copy of it teaches the canvas: a header with a logo at
 a web address and a Google font on its heading, rich text with bold, italic, a
 link and a placeholder, a picture the template asks for (a declared image input
 placed as a field block), two columns across that stack at the Phone
@@ -632,53 +634,51 @@ as placeholders. Its first paragraph says it is an example to adapt.
 It is written once, by `ensureMailTemplatesSeeded`, on a first install: the
 settings file has never seeded the set and the table has no row in it at all,
 deleted and hidden rows included. It goes through `create`, so it is an
-ordinary template and not a system row. Editing it stamps nothing that an
-upgrade reads, deleting it is a delete, and no upgrade or launch brings it back.
+ordinary row and not a system one. Taking it out of the Start from list hides
+it, and no upgrade or launch brings it back.
 Because a canvas is sent with nothing around it, the footer is the business
 details the house shell used to add; conditionals do not nest in the template
 syntax, so each optional line has its own.
 
-The example's picture input declares an address as its starting value, and both
-the editor's preview and the Use screen start an input from the value its
-template declares, so the picture has an address before anyone types one.
+The example's picture input declares an address as its starting value, so a
+copy of it has a picture with that address rather than an empty one.
 
 ### What an agent can do
 
-The same surface, through MCP: `mail.templates.get` and `mail.templates.preview`
-are read-only, and `create`, `update` and `hide` park for a person to approve
-(decision 24). An agent proposes an edit and a person applies it, which is what
-co-editing means here. `update` replaces the whole canvas rather than merging
-into it, fonts and appearance included, so the tool description tells a caller
-to read the template first. Loading a Google font for the canvas is not a tool,
-and decision 36 says why.
+The same surface, through MCP. `mail.styled.list` and `mail.styled.get` read
+what a styled mail can start from, `mail.styled.create` starts one as a copy
+or empty and opens it in the editor, `mail.outbox.get` returns a styled
+draft's `layout`, and `mail.outbox.update` takes one back. A layout replaces
+the whole canvas rather than merging into it, fonts and appearance included,
+so the tool description tells a caller to read the draft first. Sending is
+`mail.send`, which parks for a person like any draft. Loading a Google font
+for the canvas is not a tool, and decision 36 says why.
 
-## 3. Declared inputs, and using a template
+## 3. Starting from a copy
 
-A template asks for what the records cannot answer. An input is a key, a
-label, a kind, and whether it is required. The key becomes the placeholder:
-an input keyed `scope` is written `{{document.scope}}` in the body.
+`src/features/mail/StyledMailPane.tsx`, over `services/mail-styled.ts`.
 
-Using a template is its own screen, not a dialog, because it is a form with a
-sequence in it (rule 5c, decision 30):
+The Styled mail column in Mail lists what a new styled mail can start from, as
+cards: the styled mails themselves, drafts and sent ones, newest first, and
+after them the saved designs. Each card is the message in miniature, its name
+and one line: "Sent to Noir koffiebar, 28 Nov", "Draft, edited today" or "Saved
+design". A click picks one; a double click, Enter or "Use a copy" makes a
+draft with its canvas and its subject and opens it in the editor, and "New,
+empty" does the same from a blank canvas. Nobody is in To on a copy.
 
-For a mail template the order is Link, Fill, Review (decision 47):
+A saved design is a mail template from before decision 85. It may declare
+inputs, each a key, a label and a kind, written `{{document.<key>}}` in its
+text. Nothing asks for those any more. When a copy is made, each is written
+out as the input's starting value, or its label when it has none, to be
+written over in place (`writeOut` in `mail-styled.ts`); a picture input with
+no address is the editor's empty picture. A design can be taken out of the
+list from its right-click menu, which hides it and deletes nothing.
 
-1. **Link.** Who it goes to, the account it is sent from, and the client and
-   project it is filed under. Choosing a client fills in To and nothing in the
-   message.
-2. **Fill.** The declared inputs, with their labels, their kinds and their help
-   text. Every value in the message comes from here. Skipped when the template
-   declares none.
-3. **Review.** The message as it will be sent, and Send, which queues it
-   through the outbox gate.
-
-Nothing is sent or filed by that screen. A draft still goes through the outbox
-gate ([.claude/rules/mcp.md](../.claude/rules/mcp.md) section 4).
-
-Clicking a template in a list shows a preview, not the editor. Reading is the
-common case; editing is the rare one. A mail template's preview is a page of
-its own, the whole message with Edit and Use above it, and Back from either
-returns to it.
+What a styled mail does still fill in is the five variables every mail has
+(decision 66): `{{client_name}}`, `{{first_name}}`, `{{project}}`, `{{date}}`
+and `{{my_name}}`, typed into a text on the canvas and given their values when
+the message is sent. They are typed as braces here, not placed as chips. Any
+other braces left on a canvas stop the send, because nothing would fill them.
 
 ## 4. A document is any file
 

@@ -102,6 +102,15 @@ export function OutboxRow({
 						<span className="min-w-0 flex-1 truncate text-dense font-[var(--weight-medium)]">
 							{message.subject || "(no subject)"}
 						</span>
+						{/* Quiet on purpose: it says which editor the row opens in, not a state. */}
+						{message.styled ? (
+							<span
+								data-styled-badge
+								className="shrink-0 rounded-[var(--radius-sm)] border border-[var(--line)] px-1.5 text-micro text-[var(--ink-muted)]"
+							>
+								Styled
+							</span>
+						) : null}
 						<span className={`shrink-0 rounded-[var(--radius-sm)] px-1.5 text-micro ${STATE_TONES[message.state]}`}>
 							{STATE_LABELS[message.state]}
 						</span>

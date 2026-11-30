@@ -3212,6 +3212,24 @@ export interface MailReplyInput {
 	actor?: "user" | "agent";
 }
 
+/** A received message passed on to somebody else, with the files it came with. */
+export interface MailForwardInput {
+	messageId: string;
+	/** Who it goes to. A forward has no worked-out recipient. */
+	to: MailAddress[];
+	cc?: MailAddress[];
+	bcc?: MailAddress[];
+	/** Plain text, the new part only. The original is quoted under it. */
+	bodyText?: string;
+	/** The new part in the Markdown subset. Instead of bodyText. */
+	bodyMarkdown?: string;
+	/** Default true: every attachment of the original that is not an inline picture. */
+	includeAttachments?: boolean;
+	/** Only these attachments of the original, inline ones included when named. */
+	attachmentIds?: string[];
+	actor?: "user" | "agent";
+}
+
 /** What a reply starts from: the addresses and subject, worked out from the original. */
 /** Reply to the sender, reply to everyone, or forward it to somebody new. */
 export type MailReplyMode = "reply" | "reply_all" | "forward";

@@ -19,7 +19,7 @@ import type { ToolDescriptor } from "./types";
  * approves or rejects it there (.claude/rules/mcp.md section 4). There is no
  * tool that approves.
  *
- * A draft is plain (`mail.draft`, `mail.reply`) or styled, laid out on the
+ * A draft is plain (`mail.draft`, `mail.reply`, `mail.forward`) or styled, laid out on the
  * canvas (`mail.styled.create`, decision 85). A styled mail starts as a copy of
  * an earlier one or of a saved design, and is changed with `mail.outbox.update`
  * like any draft. It is never a reply.
@@ -278,7 +278,7 @@ export const mailOutboxTools: ToolDescriptor[] = [
 			"use mail.reply, which works out the recipients, subject and quote itself; " +
 			"reply_to_message_id here only threads a draft whose addresses you chose. To send the " +
 			"draft ask with mail.send. For a mail laid out on the canvas use mail.styled.create instead. " +
-			"document_ids attach PDFs.",
+			"document_ids attach documents, of any kind of file.",
 		readOnly: false,
 		requiresConfirmation: false,
 		inputSchema: {
@@ -331,7 +331,7 @@ export const mailOutboxTools: ToolDescriptor[] = [
 			"message you are answering. Give your text as exactly one of body_text (plain text) or " +
 			"body_markdown (bold, italic, underline, lists, links), never HTML, and only your part: do " +
 			"not repeat the quote. mode reply_all keeps everyone on the original, and forward needs " +
-			"a to. It writes a draft and opens it in the editor for a person. Nothing is sent: to send " +
+			"a to and carries no attachments; mail.forward carries them. It writes a draft and opens it in the editor for a person. Nothing is sent: to send " +
 			"it ask with mail.send. A reply is always plain; a styled mail is never a reply.",
 		readOnly: false,
 		requiresConfirmation: false,
@@ -371,6 +371,50 @@ export const mailOutboxTools: ToolDescriptor[] = [
 				...(args.bcc !== undefined ? { bcc: addresses(args.bcc) } : {}),
 				...(args.include_quote !== undefined ? { includeQuote: Boolean(args.include_quote) } : {}),
 				documentIds: Array.isArray(args.document_ids) ? args.document_ids.map(String) : [],
+				actor: "agent",
+			}),
+	},
+	{
+		name: "mail.forward",
+		title: "Forward a message with its attachments",
+		description:
+			"Writes a forward of a received message as a draft: the Fw: subject, your text, the original quoted " +
+			"under it, and a copy of every attachment the original came with (inline pictures left out). Pass " +
+			"attachment_ids to send only some, or include_attachments false for none. Refused when the files are " +
+			"over 25 MB together. Give your text as exactly one of body_text or body_markdown, the same subset as " +
+			"mail.draft. It opens in the editor for a person and nothing is sent: ask with mail.send. Always " +
+			"plain; a styled mail is never a forward.",
+		readOnly: false,
+		requiresConfirmation: false,
+		inputSchema: {
+			type: "object",
+			properties: {
+				message_id: { type: "string", description: "A mail.messages id, the message being passed on." },
+				to: { ...ADDRESS_LIST, description: "Who it goes to." },
+				cc: ADDRESS_LIST,
+				bcc: ADDRESS_LIST,
+				body_text: { type: "string", description: "Your text, plain, without the quoted original." },
+				body_markdown: { type: "string", description: "Your text as Markdown, the subset of mail.draft." },
+				include_attachments: { type: "boolean", description: "Default true." },
+				attachment_ids: {
+					type: "array",
+					items: { type: "string" },
+					description: "Only these attachments of the message, from mail.messages.get.",
+				},
+			},
+			required: ["message_id", "to"],
+			additionalProperties: false,
+		},
+		handler: async (args) =>
+			outboxFiles.forward({
+				messageId: String(args.message_id),
+				to: addresses(args.to),
+				...(args.cc !== undefined ? { cc: addresses(args.cc) } : {}),
+				...(args.bcc !== undefined ? { bcc: addresses(args.bcc) } : {}),
+				...(args.body_text !== undefined ? { bodyText: String(args.body_text) } : {}),
+				...(args.body_markdown !== undefined ? { bodyMarkdown: String(args.body_markdown) } : {}),
+				...(args.include_attachments !== undefined ? { includeAttachments: args.include_attachments !== false } : {}),
+				...(Array.isArray(args.attachment_ids) ? { attachmentIds: args.attachment_ids.map(String) } : {}),
 				actor: "agent",
 			}),
 	},
@@ -494,7 +538,7 @@ export const mailOutboxTools: ToolDescriptor[] = [
 		description:
 			"Copies one of a project's files onto a draft: a drawing, a photo, a price sheet. The draft must " +
 			"not have gone yet. Nothing is sent; ask with mail.send. Documents are attached with document_ids " +
-			"on mail.draft instead. Find the file with projects.list_assets.",
+			"on mail.draft or mail.outbox.update instead. Find the file with projects.list_assets.",
 		readOnly: false,
 		requiresConfirmation: true,
 		inputSchema: {
@@ -507,5 +551,26 @@ export const mailOutboxTools: ToolDescriptor[] = [
 			additionalProperties: false,
 		},
 		handler: async (args) => outboxFiles.addFromProject(String(args.outbox_id), String(args.asset_id)),
+	},
+	{
+		name: "mail.outbox.attach_from_mail",
+		title: "Attach a received file to a draft",
+		description:
+			"Copies an attachment of a received mail onto a draft, straight from the message: no need to keep " +
+			"it as a document first. Any kind of file, at most 25 MB. The draft must not have gone yet. Nothing " +
+			"is sent; ask with mail.send. Find the attachment with mail.messages.get or mail.threads.get. To " +
+			"pass a whole message on with its files use mail.forward.",
+		readOnly: false,
+		requiresConfirmation: true,
+		inputSchema: {
+			type: "object",
+			properties: {
+				outbox_id: { type: "string", description: "The draft's id, from mail.draft or mail.outbox.list." },
+				attachment_id: { type: "string", description: "The received attachment's id." },
+			},
+			required: ["outbox_id", "attachment_id"],
+			additionalProperties: false,
+		},
+		handler: async (args) => outboxFiles.addFromReceived(String(args.outbox_id), String(args.attachment_id)),
 	},
 ];

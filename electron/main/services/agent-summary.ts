@@ -110,6 +110,7 @@ const VERBS: Record<string, string> = {
 	unlink_project: "Unlink the project from",
 	add_file_from_mail: "File a mail attachment in",
 	attach_project_file: "Attach a project file to",
+	attach_from_mail: "Attach a received file to",
 	refresh: "Fetch again",
 	preview: "Look at a",
 };
@@ -150,6 +151,8 @@ function special(toolName: string, args: Record<string, unknown>, db: Db): strin
 			return typeof args.subject === "string" && args.subject ? `Write the draft "${clip(args.subject)}"` : "Write a mail draft";
 		case "mail.reply":
 			return named ? `Write a reply to "${named}"` : "Write a reply to a mail";
+		case "mail.forward":
+			return named ? `Write a forward of "${named}"` : "Write a forward of a mail";
 		case "mail.send":
 			return named ? `Send the draft "${named}"` : "Send a draft";
 		case "mail.styled.create":

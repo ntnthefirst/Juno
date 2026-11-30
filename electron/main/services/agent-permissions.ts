@@ -275,7 +275,15 @@ export const TOOL_ROWS: Record<AgentPermissionKind, string[]> = {
 		"time.update",
 		"updates.set_auto_install",
 	],
-	drafts: ["mail.draft", "mail.outbox.attach_project_file", "mail.outbox.update", "mail.reply", "mail.styled.create"],
+	drafts: [
+		"mail.draft",
+		"mail.forward",
+		"mail.outbox.attach_from_mail",
+		"mail.outbox.attach_project_file",
+		"mail.outbox.update",
+		"mail.reply",
+		"mail.styled.create",
+	],
 	send: [
 		"calendar.subscriptions.create",
 		"calendar.subscriptions.preview",

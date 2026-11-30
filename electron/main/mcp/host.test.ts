@@ -173,6 +173,8 @@ describe("the permission table", () => {
 		expect(permissions.rowOf("clients.delete")).toBe("delete");
 		expect(permissions.rowOf("mail.draft")).toBe("drafts");
 		expect(permissions.rowOf("mail.reply")).toBe("drafts");
+		expect(permissions.rowOf("mail.forward")).toBe("drafts");
+		expect(permissions.rowOf("mail.outbox.attach_from_mail")).toBe("drafts");
 		expect(permissions.rowOf("time.start")).toBe("change");
 		expect(permissions.rowOf("mail.blocks.create")).toBe("change");
 	});
@@ -511,7 +513,8 @@ describe("what the declarations promise", () => {
 					!localOnly.has(tool.name),
 			)
 			.map((tool) => tool.name);
-		expect(unguarded).toEqual(["mail.draft", "mail.reply", "mail.styled.create"]);
+		// The four that write a draft. A draft opens in the editor and nothing leaves.
+		expect(unguarded).toEqual(["mail.draft", "mail.forward", "mail.reply", "mail.styled.create"]);
 	});
 
 	it("has no tool that unlocks Juno or approves an action", () => {

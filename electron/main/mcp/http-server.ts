@@ -28,6 +28,7 @@ import { randomBytes } from "node:crypto";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
+import { isAgentContent } from "../../shared/agent-content";
 import * as connections from "../services/agent-connections";
 import { OAuthError } from "../services/agent-connections";
 import { renderMessagePage, renderPairingPage } from "./http-pages";
@@ -316,12 +317,46 @@ async function handleMcp(request: IncomingMessage, response: ServerResponse, met
 	await transport.handleRequest(request, response, parsed);
 }
 
-/** MCP wants structured content to be an object, and a list is not one. */
-function wrap(result: unknown): Record<string, unknown> {
-	if (result === null || result === undefined) return { result: null };
-	if (Array.isArray(result)) return { items: result };
-	if (typeof result === "object") return result as Record<string, unknown>;
-	return { result };
+/**
+ * What a result is sent as: its JSON once, as text, with no indentation, and a
+ * picture block for each picture a service marked (shared/agent-content.ts).
+ *
+ * Until 1.4.4 every result went out twice, indented as text and again as
+ * `structuredContent`. The protocol asks for `structuredContent` only from a
+ * tool that declares an `outputSchema`, and none here does, so the second copy
+ * was the same bytes a second time in the reader's context. The text block is
+ * the one part every client reads, so it is the one that stays (decision 86).
+ */
+type ResultBlock = { type: "text"; text: string } | { type: "image"; data: string; mimeType: string };
+
+export function contentOf(result: unknown): ResultBlock[] {
+	if (!isAgentContent(result)) return [{ type: "text", text: JSON.stringify(result ?? null) }];
+	return [
+		{ type: "text", text: JSON.stringify(result.value ?? null) },
+		...result.pictures.map((picture) => ({ type: "image" as const, data: picture.data, mimeType: picture.mimeType })),
+	];
+}
+
+/**
+ * The tools as a client is told about them. Every client reads all of this on
+ * every connection, before it has been asked anything, so its size is held by
+ * a test (tool-budget.test.ts).
+ */
+export function toolsAsListed(tools: ToolListing[]) {
+	return tools.map((tool) => ({
+		name: tool.name,
+		title: tool.title,
+		description: tool.description,
+		inputSchema: tool.inputSchema as { type: "object"; properties?: Record<string, unknown> },
+		// The protocol reads a missing destructiveHint as true, and ignores it on a
+		// read-only tool. So a write says nothing, which is the default, and a read
+		// still says false for a client that looks at the one hint and not the other.
+		annotations: {
+			title: tool.title,
+			readOnlyHint: tool.readOnly,
+			...(tool.readOnly ? { destructiveHint: false } : {}),
+		},
+	}));
 }
 
 async function buildMcpServer(current: HttpServerDeps): Promise<Server> {
@@ -331,27 +366,12 @@ async function buildMcpServer(current: HttpServerDeps): Promise<Server> {
 		{ capabilities: { tools: {} }, ...(instructions ? { instructions } : {}) },
 	);
 
-	mcp.setRequestHandler(ListToolsRequestSchema, async () => ({
-		tools: current.listTools().map((tool) => ({
-			name: tool.name,
-			title: tool.title,
-			description: tool.description,
-			inputSchema: tool.inputSchema as { type: "object"; properties?: Record<string, unknown> },
-			annotations: {
-				title: tool.title,
-				readOnlyHint: tool.readOnly,
-				destructiveHint: !tool.readOnly,
-			},
-		})),
-	}));
+	mcp.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: toolsAsListed(current.listTools()) }));
 
 	mcp.setRequestHandler(CallToolRequestSchema, async (call) => {
 		try {
 			const result = await current.callTool(call.params.name, call.params.arguments ?? {});
-			return {
-				content: [{ type: "text" as const, text: JSON.stringify(result ?? null, null, "\t") }],
-				structuredContent: wrap(result),
-			};
+			return { content: contentOf(result) };
 		} catch (cause: unknown) {
 			return {
 				isError: true,

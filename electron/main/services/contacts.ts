@@ -71,11 +71,8 @@ export async function create(input: ContactInput, db: Db = getDb()): Promise<Con
 	return insertContact(input, db);
 }
 
-export async function update(
-	id: string,
-	patch: ContactPatch,
-	db: Db = getDb(),
-): Promise<Contact> {
+/** The synchronous body of `update`, so a caller can compose it into one transaction. */
+export function updateContact(id: string, patch: ContactPatch, db: Db): Contact {
 	return db.transaction((tx) => {
 		liveContact(id, tx);
 
@@ -88,7 +85,12 @@ export async function update(
 	});
 }
 
-export async function remove(id: string, db: Db = getDb()): Promise<Contact> {
+export async function update(id: string, patch: ContactPatch, db: Db = getDb()): Promise<Contact> {
+	return updateContact(id, patch, db);
+}
+
+/** The synchronous body of `remove`, so a caller can compose it into one transaction. */
+export function removeContact(id: string, db: Db): Contact {
 	const stamp = now();
 	const row = db
 		.update(contacts)
@@ -98,6 +100,10 @@ export async function remove(id: string, db: Db = getDb()): Promise<Contact> {
 		.get();
 	if (!row) throw new Error(`No contact with id "${id}" to delete. It may already be deleted.`);
 	return row;
+}
+
+export async function remove(id: string, db: Db = getDb()): Promise<Contact> {
+	return removeContact(id, db);
 }
 
 export async function restore(id: string, db: Db = getDb()): Promise<Contact> {

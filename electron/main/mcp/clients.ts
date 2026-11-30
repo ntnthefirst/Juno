@@ -1,8 +1,9 @@
 import type { ListClientsQuery } from "../../shared/api";
 import { CLIENT_LINK_KINDS } from "../../shared/client-links";
-import type { ClientIntakeInput, ClientPatch } from "../../shared/types";
+import type { ClientDetailChanges, ClientDetailRemovals, ClientIntakeInput, ClientPatch } from "../../shared/types";
 import { CLIENT_LANGUAGES } from "../../shared/client-language";
 import * as intake from "../services/client-intake";
+import * as profile from "../services/client-profile";
 import * as clients from "../services/clients";
 import type { ToolDescriptor } from "./types";
 
@@ -165,6 +166,99 @@ const childLists: Record<string, unknown> = {
 	},
 };
 
+/** How each list's entries are named for an agent and for the service. */
+const ENTRY_KEYS = {
+	emails: { email: "email", label: "label", is_primary: "isPrimary" },
+	phones: { phone: "phone", label: "label", is_primary: "isPrimary" },
+	addresses: {
+		address_line1: "addressLine1",
+		address_line2: "addressLine2",
+		postal_code: "postalCode",
+		city: "city",
+		country: "country",
+		label: "label",
+		is_primary: "isPrimary",
+	},
+	links: { url: "url", kind: "kind", label: "label" },
+	contacts: { name: "name", role: "role", email: "email", phone: "phone", notes: "notes", is_primary: "isPrimary" },
+} as const;
+
+type DetailKind = keyof typeof ENTRY_KEYS;
+const DETAIL_KINDS = Object.keys(ENTRY_KEYS) as DetailKind[];
+
+function detailLists(args: Record<string, unknown>, prefix: "add" | "update"): Record<string, unknown> {
+	const out: Record<string, unknown> = {};
+	for (const kind of DETAIL_KINDS) {
+		const list = entries(args[`${prefix}_${kind}`], prefix === "update" ? { id: "id", ...ENTRY_KEYS[kind] } : ENTRY_KEYS[kind]);
+		if (list) out[kind] = list;
+	}
+	return out;
+}
+
+function detailChanges(args: Record<string, unknown>): ClientDetailChanges {
+	return {
+		clientId: String(args.client_id ?? ""),
+		add: detailLists(args, "add"),
+		update: detailLists(args, "update"),
+	} as ClientDetailChanges;
+}
+
+function detailRemovals(args: Record<string, unknown>): ClientDetailRemovals {
+	return {
+		clientId: String(args.client_id ?? ""),
+		emailIds: args.email_ids as string[] | undefined,
+		phoneIds: args.phone_ids as string[] | undefined,
+		addressIds: args.address_ids as string[] | undefined,
+		linkIds: args.link_ids as string[] | undefined,
+		contactIds: args.contact_ids as string[] | undefined,
+	};
+}
+
+type ListSchema = { items: { properties: Record<string, { type: unknown; enum?: unknown }>; required: string[] } };
+
+/** The fields of a list of clients.create with their types alone: what each means is said there, once. */
+function bareFields(kind: DetailKind): Record<string, unknown> {
+	const out: Record<string, unknown> = {};
+	for (const [name, schema] of Object.entries((childLists[kind] as ListSchema).items.properties)) {
+		out[name] = schema.enum ? { type: schema.type, enum: schema.enum } : { type: schema.type };
+	}
+	return out;
+}
+
+/** Rows to add: the same entries as the list of that name on clients.create. */
+function addList(kind: DetailKind): Record<string, unknown> {
+	return {
+		type: "array",
+		description: `${kind} to add. Entries as in ${kind} of clients.create.`,
+		items: {
+			type: "object",
+			properties: bareFields(kind),
+			required: (childLists[kind] as ListSchema).items.required,
+			additionalProperties: false,
+		},
+	};
+}
+
+/** Rows to change: the same fields, with the row's id and nothing required but it. */
+function editList(kind: DetailKind): Record<string, unknown> {
+	return {
+		type: "array",
+		description: `${kind} to change, each named by id (from clients.get_full). Only the fields given change.`,
+		items: {
+			type: "object",
+			properties: { id: { type: "string" }, ...bareFields(kind) },
+			required: ["id"],
+			additionalProperties: false,
+		},
+	};
+}
+
+const idList = (what: string): Record<string, unknown> => ({
+	type: "array",
+	items: { type: "string" },
+	description: `Ids of ${what} to remove, from clients.get_full.`,
+});
+
 export const clientTools: ToolDescriptor[] = [
 	{
 		name: "clients.list",
@@ -217,6 +311,81 @@ export const clientTools: ToolDescriptor[] = [
 		handler: (args) => clients.get(args.client_id as string),
 	},
 	{
+		name: "clients.get_full",
+		title: "Read a client with all its details",
+		description:
+			"One client with everything attached, in one call: the row, its emails, phones, addresses, links and " +
+			"contacts, how many documents and mail conversations it has, and its projects by name (open ones first, " +
+			"at most 20; total and open are the real counts). Use it instead of the five list_for_client tools. " +
+			"briefing.client says what is open and due. Null when the client does not exist or was deleted.",
+		readOnly: true,
+		requiresConfirmation: false,
+		inputSchema: {
+			type: "object",
+			properties: { client_id: { type: "string", description: "The client's id." } },
+			required: ["client_id"],
+			additionalProperties: false,
+		},
+		handler: (args) => profile.full(args.client_id as string),
+	},
+	{
+		name: "clients.update_details",
+		title: "Change a client's details",
+		description:
+			"Adds and edits a client's emails, phones, addresses, links and contacts in one call and one " +
+			"approval: all of it is saved, or none of it. add_* lists take the same entries as clients.create. " +
+			"update_* lists name a row with id and carry only the fields that change; is_primary true makes it " +
+			"the primary one. Nothing is removed here: use clients.remove_details. Returns the client as " +
+			"clients.get_full does.",
+		readOnly: false,
+		requiresConfirmation: true,
+		inputSchema: {
+			type: "object",
+			properties: {
+				client_id: { type: "string", description: "The client's id." },
+				add_emails: addList("emails"),
+				add_phones: addList("phones"),
+				add_addresses: addList("addresses"),
+				add_links: addList("links"),
+				add_contacts: addList("contacts"),
+				update_emails: editList("emails"),
+				update_phones: editList("phones"),
+				update_addresses: editList("addresses"),
+				update_links: editList("links"),
+				update_contacts: editList("contacts"),
+			},
+			required: ["client_id"],
+			additionalProperties: false,
+		},
+		prepare: async (args) => profile.reviewUpdate(detailChanges(args)),
+		handler: (args) => profile.updateDetails(detailChanges(args)),
+	},
+	{
+		name: "clients.remove_details",
+		title: "Remove details from a client",
+		description:
+			"Removes emails, phones, addresses, links and contacts of one client in one call, as one request " +
+			"listing every row by what it says. Every id must be a row of that client, or nothing is removed. " +
+			"Each is a soft delete, undone with that kind's restore tool. Returns the client as clients.get_full does.",
+		readOnly: false,
+		requiresConfirmation: true,
+		inputSchema: {
+			type: "object",
+			properties: {
+				client_id: { type: "string", description: "The client's id." },
+				email_ids: idList("emails"),
+				phone_ids: idList("phones"),
+				address_ids: idList("addresses"),
+				link_ids: idList("links"),
+				contact_ids: idList("contacts"),
+			},
+			required: ["client_id"],
+			additionalProperties: false,
+		},
+		prepare: async (args) => profile.reviewRemoval(detailRemovals(args)),
+		handler: (args) => profile.removeDetails(detailRemovals(args)),
+	},
+	{
 		name: "clients.create",
 		title: "Create a client",
 		description:
@@ -242,26 +411,11 @@ export const clientTools: ToolDescriptor[] = [
 				email: args.email,
 				phone: args.phone,
 				address: args.address,
-				emails: entries(args.emails, { email: "email", label: "label", is_primary: "isPrimary" }),
-				phones: entries(args.phones, { phone: "phone", label: "label", is_primary: "isPrimary" }),
-				addresses: entries(args.addresses, {
-					address_line1: "addressLine1",
-					address_line2: "addressLine2",
-					postal_code: "postalCode",
-					city: "city",
-					country: "country",
-					label: "label",
-					is_primary: "isPrimary",
-				}),
-				links: entries(args.links, { url: "url", kind: "kind", label: "label" }),
-				contacts: entries(args.contacts, {
-					name: "name",
-					role: "role",
-					email: "email",
-					phone: "phone",
-					notes: "notes",
-					is_primary: "isPrimary",
-				}),
+				emails: entries(args.emails, ENTRY_KEYS.emails),
+				phones: entries(args.phones, ENTRY_KEYS.phones),
+				addresses: entries(args.addresses, ENTRY_KEYS.addresses),
+				links: entries(args.links, ENTRY_KEYS.links),
+				contacts: entries(args.contacts, ENTRY_KEYS.contacts),
 			} as ClientIntakeInput),
 	},
 	{

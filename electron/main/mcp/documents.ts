@@ -24,7 +24,9 @@ export const documentTools: ToolDescriptor[] = [
 	{
 		name: "documents.list",
 		title: "List documents",
-		description: "Documents, newest first, optionally for one client or one project.",
+		description:
+			"Documents, newest first, optionally for one client or one project. A row has no body; documents.get " +
+			"returns it and documents.preview reads what a file says.",
 		readOnly: true,
 		requiresConfirmation: false,
 		inputSchema: {
@@ -39,6 +41,7 @@ export const documentTools: ToolDescriptor[] = [
 			documents.list({
 				...(args.client_id ? { clientId: String(args.client_id) } : {}),
 				...(args.project_id ? { projectId: String(args.project_id) } : {}),
+				withBody: false,
 			}),
 	},
 	{
@@ -51,7 +54,7 @@ export const documentTools: ToolDescriptor[] = [
 		readOnly: true,
 		requiresConfirmation: false,
 		inputSchema: { type: "object", properties: {}, additionalProperties: false },
-		handler: async () => documents.listUnfiled(),
+		handler: async () => documents.listUnfiled(undefined, { withBody: false }),
 	},
 	{
 		name: "documents.link",

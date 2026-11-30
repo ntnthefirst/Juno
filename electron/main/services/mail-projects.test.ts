@@ -232,3 +232,108 @@ describe("attachments and a project's files", () => {
 		expect(files.toSend(draft.id, db)[0]!.filename).toBe("muur.jpg");
 	});
 });
+
+describe("a received file on its way out again", () => {
+	/** Another attachment on the message `received` made. */
+	function alsoAttached(thread: string, id: string, input: { name: string; body: string; inline?: boolean; type?: string }) {
+		const stamp = "2026-10-02T09:00:00.000Z";
+		writeFileSync(join(dir, "mail", id), input.body);
+		run(
+			"INSERT INTO mail_attachments (id, owner_id, created_at, updated_at, message_id, filename, mime_type, size, file_path, is_inline, content_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+			id, "owner", stamp, stamp, `${thread}-msg`, input.name, input.type ?? "application/pdf", input.body.length, id, input.inline ? 1 : 0, input.inline ? "logo" : null,
+		);
+	}
+
+	async function draft() {
+		return outbox.createDraft(
+			{ accountId, to: [{ name: null, address: "schrijnwerk@example.be" }], subject: "Ter info", bodyText: "x" },
+			db,
+		);
+	}
+
+	it("attaches a received attachment to a draft as its own copy, by id", async () => {
+		received("thr", { attachment: { name: "muur.jpg", body: "photo" } });
+		const made = await draft();
+		const attached = await files.addFromReceived(made.id, "thr-att", db);
+		expect(attached.files).toMatchObject([{ fileName: "muur.jpg", byteSize: 5, sourceAssetId: null }]);
+
+		// The copy is the draft's own: the mail folder can lose the original and the draft still sends.
+		rmSync(join(dir, "mail", "thr-att"));
+		const [sent] = files.toSend(made.id, db);
+		expect(sent!.filename).toBe("muur.jpg");
+		expect(readFileSync(sent!.path, "utf8")).toBe("photo");
+		expect(resolve(sent!.path).startsWith(resolve(join(dir, "outbox")))).toBe(true);
+	});
+
+	it("refuses an attachment nobody has, one of a deleted message, one not downloaded, and a message that has gone", async () => {
+		received("thr", { attachment: { name: "muur.jpg", body: "photo" } });
+		const made = await draft();
+		await expect(files.addFromReceived(made.id, "missing", db)).rejects.toThrow(/does not exist/);
+
+		rmSync(join(dir, "mail", "thr-att"));
+		await expect(files.addFromReceived(made.id, "thr-att", db)).rejects.toThrow(/not been downloaded/);
+		writeFileSync(join(dir, "mail", "thr-att"), "photo");
+
+		run("UPDATE mail_outbox SET state = 'sent' WHERE id = ?", made.id);
+		await expect(files.addFromReceived(made.id, "thr-att", db)).rejects.toThrow(/cannot be changed/);
+		run("UPDATE mail_outbox SET state = 'draft' WHERE id = ?", made.id);
+
+		run("UPDATE mail_messages SET deleted_at = ? WHERE id = ?", "2026-10-03T09:00:00.000Z", "thr-msg");
+		await expect(files.addFromReceived(made.id, "thr-att", db)).rejects.toThrow(/does not exist/);
+		expect((await outbox.get(made.id, db))!.files).toEqual([]);
+	});
+
+	it("forwards a message as a draft with its attachments, and leaves an inline picture out", async () => {
+		received("thr", { attachment: { name: "muur.jpg", body: "photo" } });
+		alsoAttached("thr", "thr-pdf", { name: "Offerte.pdf", body: "%PDF-1.7 offerte" });
+		alsoAttached("thr", "thr-logo", { name: "logo.png", body: "png", inline: true, type: "image/png" });
+
+		const forwarded = await files.forward(
+			{ messageId: "thr-msg", to: [{ name: null, address: "schrijnwerk@example.be" }], bodyText: "Kan je dit bekijken?", actor: "agent" },
+			db,
+		);
+		expect(forwarded).toMatchObject({ state: "draft", replyToMessageId: null });
+		expect(forwarded.subject.startsWith("Fw:")).toBe(true);
+		expect(forwarded.to).toEqual([{ name: null, address: "schrijnwerk@example.be" }]);
+		expect(forwarded.bodyText).toContain("Kan je dit bekijken?");
+		expect(forwarded.files.map((file) => file.fileName).sort()).toEqual(["Offerte.pdf", "muur.jpg"]);
+		// Nothing was sent, and nothing is waiting to be.
+		expect((await outbox.list({ states: ["queued", "pending", "sending", "sent"] }, db)).length).toBe(0);
+	});
+
+	it("forwards only the attachments named, or none, and refuses one that is not the message's", async () => {
+		received("thr", { attachment: { name: "muur.jpg", body: "photo" } });
+		alsoAttached("thr", "thr-pdf", { name: "Offerte.pdf", body: "%PDF-1.7 offerte" });
+		received("other", { attachment: { name: "anders.jpg", body: "other" } });
+		const to = [{ name: null, address: "schrijnwerk@example.be" }];
+
+		const some = await files.forward({ messageId: "thr-msg", to, bodyText: "Zie bijlage", attachmentIds: ["thr-pdf"] }, db);
+		expect(some.files.map((file) => file.fileName)).toEqual(["Offerte.pdf"]);
+
+		const none = await files.forward({ messageId: "thr-msg", to, bodyText: "Zonder bijlagen", includeAttachments: false }, db);
+		expect(none.files).toEqual([]);
+
+		const before = (await outbox.list({}, db)).length;
+		await expect(
+			files.forward({ messageId: "thr-msg", to, bodyText: "x", attachmentIds: ["other-att"] }, db),
+		).rejects.toThrow(/not one of this message's/);
+		expect((await outbox.list({}, db)).length).toBe(before);
+	});
+
+	it("makes no draft when a file is missing, and is never a styled mail", async () => {
+		received("thr", { attachment: { name: "muur.jpg", body: "photo" } });
+		rmSync(join(dir, "mail", "thr-att"));
+		const to = [{ name: null, address: "schrijnwerk@example.be" }];
+		await expect(files.forward({ messageId: "thr-msg", to, bodyText: "x" }, db)).rejects.toThrow(/not been downloaded/);
+		expect(await outbox.list({}, db)).toEqual([]);
+
+		await expect(files.forward({ messageId: "thr-msg", to: [], bodyText: "x", includeAttachments: false }, db)).rejects.toThrow(
+			/needs a recipient/,
+		);
+		await expect(
+			files.forward({ messageId: "thr-msg", to, bodyText: "x", layout: { version: 2 } } as never, db),
+		).rejects.toBeInstanceOf(outbox.MailStyledReplyError);
+		await expect(files.forward({ messageId: "missing", to, bodyText: "x" }, db)).rejects.toThrow(/does not exist/);
+		expect(await outbox.list({}, db)).toEqual([]);
+	});
+});

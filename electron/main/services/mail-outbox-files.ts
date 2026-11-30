@@ -15,23 +15,26 @@
  * once the message is sent or the draft is gone; the row stays, so the outbox
  * can still say what went with it.
  *
- * No agent tool adds a file: an agent would have to name a path on this
- * machine, which no tool may take (.claude/rules/mcp.md section 7). An agent
- * attaches documents instead, by id.
+ * No agent tool adds a file from this computer: an agent would have to name a
+ * path, which no tool may take (.claude/rules/mcp.md section 7). An agent
+ * attaches what Juno already keeps, by id: a document, a project's file
+ * (`addFromProject`), or a file that came in with a received mail
+ * (`addFromReceived`, and `forward`, which passes a message on with its files).
  *
  * No Electron import, so every rule here is covered by a test. The picker is in
  * mail-outbox-picker.ts.
  */
-import { and, asc, eq, isNotNull, isNull, or } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, or } from "drizzle-orm";
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { mimeTypeOf } from "../../shared/mime";
-import type { MailOutboxMessage } from "../../shared/types";
+import type { MailForwardInput, MailOutboxMessage } from "../../shared/types";
 import { getDb, type Db } from "../db";
 import { now, uuidv7 } from "../db/columns";
-import { mailOutbox, mailOutboxFiles } from "../db/schema";
+import { mailAttachments, mailMessages, mailOutbox, mailOutboxFiles } from "../db/schema";
 import { keepSentFile } from "./document-import";
 import * as outbox from "./mail-outbox";
+import { attachmentPath } from "./mail-threads";
 import * as projectAssets from "./project-assets";
 import type { OutgoingAttachment } from "./mail-transport";
 
@@ -179,6 +182,125 @@ export async function addFromProject(outboxId: string, assetId: string, db: Db =
 		},
 		db,
 	);
+}
+
+type Received = { id: string; filename: string; path: string; size: number; date: string };
+
+/**
+ * Attachments of received mail, by id, each with its file: the bytes Juno
+ * pulled, under the mail folder. One whose message was deleted is not offered,
+ * and one whose file is gone, or is too large to send, says so by name.
+ */
+function receivedFiles(attachmentIds: string[], db: Db): Received[] {
+	if (attachmentIds.length === 0) return [];
+	const rows = db
+		.select({ id: mailAttachments.id, sentAt: mailMessages.sentAt, internalDate: mailMessages.internalDate })
+		.from(mailAttachments)
+		.innerJoin(mailMessages, eq(mailAttachments.messageId, mailMessages.id))
+		.where(and(inArray(mailAttachments.id, attachmentIds), isNull(mailAttachments.deletedAt), isNull(mailMessages.deletedAt)))
+		.all();
+	const dates = new Map(rows.map((row) => [row.id, row.sentAt ?? row.internalDate]));
+	return attachmentIds.map((id) => {
+		if (!dates.has(id)) throw new Error("That attachment does not exist.");
+		const { path, filename } = attachmentPath(id, db);
+		if (!existsSync(path)) {
+			throw new Error(`"${filename}" has not been downloaded to this machine yet. Open the message once, then try again.`);
+		}
+		const size = statSync(path).size;
+		if (size > MAX_OUTBOX_FILE_BYTES) {
+			throw new Error(`"${filename}" is larger than 25 MB, which most mail servers refuse. Share it another way.`);
+		}
+		return { id, filename, path, size, date: dates.get(id) ?? now() };
+	});
+}
+
+async function stageReceived(outboxId: string, file: Received, db: Db): Promise<MailOutboxMessage> {
+	return stage(
+		outboxId,
+		{ fileName: file.filename, data: new Uint8Array(readFileSync(file.path)), fileDate: file.date, sourceAssetId: null },
+		db,
+	);
+}
+
+/**
+ * Attaches a file that came in with a received mail to a draft, straight from
+ * the message, without keeping it as a document first. Named by its id and
+ * copied like any other file, so the draft keeps its own copy.
+ */
+export async function addFromReceived(outboxId: string, attachmentId: string, db: Db = getDb()): Promise<MailOutboxMessage> {
+	const [file] = receivedFiles([String(attachmentId)], db);
+	return stageReceived(outboxId, file!, db);
+}
+
+/**
+ * Passes a received message on to somebody else, as a draft, with the files it
+ * came with: what `createReply` writes for a forward, plus a copy of each
+ * attachment. Inline pictures are left out unless they are named, because the
+ * quote is text and has no place for them.
+ *
+ * Every file is checked before the draft is made, and a draft that could not
+ * take all of them is taken away again, so a forward is whole or absent.
+ * Plain only: a styled mail is never a forward (`MailStyledReplyError`).
+ */
+export async function forward(input: MailForwardInput, db: Db = getDb()): Promise<MailOutboxMessage> {
+	if ((input as { layout?: unknown }).layout) throw new outbox.MailStyledReplyError();
+	const messageId = String(input.messageId ?? "");
+	const message = db
+		.select({ id: mailMessages.id })
+		.from(mailMessages)
+		.where(and(eq(mailMessages.id, messageId), isNull(mailMessages.deletedAt)))
+		.get();
+	if (!message) throw new Error("That message does not exist.");
+
+	const own = db
+		.select({ id: mailAttachments.id, isInline: mailAttachments.isInline, mimeType: mailAttachments.mimeType })
+		.from(mailAttachments)
+		.where(and(eq(mailAttachments.messageId, messageId), isNull(mailAttachments.deletedAt)))
+		.orderBy(asc(mailAttachments.createdAt), asc(mailAttachments.id))
+		.all();
+	let chosen: string[];
+	if (input.attachmentIds !== undefined) {
+		if (!Array.isArray(input.attachmentIds)) throw new Error("Pass the attachments as a list of ids.");
+		const ownIds = new Set(own.map((row) => row.id));
+		chosen = [...new Set(input.attachmentIds.map(String))];
+		const stranger = chosen.find((id) => !ownIds.has(id));
+		if (stranger !== undefined) {
+			throw new Error(`The attachment "${stranger}" is not one of this message's. Read them with mail.messages.get.`);
+		}
+	} else if (input.includeAttachments === false) {
+		chosen = [];
+	} else {
+		// The same reading of inline the reader uses: only a picture is ever inline.
+		chosen = own.filter((row) => !(row.isInline && row.mimeType.toLowerCase().startsWith("image/"))).map((row) => row.id);
+	}
+	const files = receivedFiles(chosen, db);
+	const total = files.reduce((sum, file) => sum + file.size, 0);
+	if (total > MAX_OUTBOX_FILE_BYTES) {
+		throw new Error(
+			"The attachments are larger than 25 MB together, which most mail servers refuse. Pass attachment_ids with the ones to send.",
+		);
+	}
+
+	const draft = await outbox.createReply(
+		{
+			messageId,
+			mode: "forward",
+			to: input.to,
+			...(input.cc ? { cc: input.cc } : {}),
+			...(input.bcc ? { bcc: input.bcc } : {}),
+			...(input.bodyText !== undefined ? { bodyText: input.bodyText } : {}),
+			...(input.bodyMarkdown !== undefined ? { bodyMarkdown: input.bodyMarkdown } : {}),
+			...(input.actor ? { actor: input.actor } : {}),
+		},
+		db,
+	);
+	try {
+		for (const file of files) await stageReceived(draft.id, file, db);
+	} catch (cause) {
+		await outbox.remove(draft.id, db).catch(() => undefined);
+		throw cause;
+	}
+	return messageOf(draft.id, db);
 }
 
 function removeCopy(row: Pick<Row, "relativePath">): void {

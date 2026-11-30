@@ -1,5 +1,12 @@
 import { MAIL_PROVIDERS } from "../../shared/mail-providers";
-import type { MailAccountPatch, MailProviderId, MailSecurity, MailThreadListQuery } from "../../shared/types";
+import type {
+	MailAccountPatch,
+	MailProviderId,
+	MailSecurity,
+	MailSpecialUse,
+	MailThreadIdsQuery,
+	MailThreadListQuery,
+} from "../../shared/types";
 import * as accounts from "../services/mail-accounts";
 import { guess as guessAutoconfig, resolveByMx } from "../services/mail-autoconfig";
 import * as folders from "../services/mail-folders";
@@ -23,14 +30,54 @@ import type { ToolDescriptor } from "./types";
  * - **No raw HTML.** The body tool returns the text and the sanitised
  *   metadata; the rendered document is served to the reader's frame and to
  *   nothing else.
- * - **No attachment contents.** An agent learns that a file exists and what it
- *   is called. Opening it is a person's decision.
+ * - **No attachment bytes.** An agent learns that a file exists and what it is
+ *   called here. Its words come from documents.preview and its picture from
+ *   documents.view, both by id and both bounded (decision 87).
  *
  * `mail.sync` is side-effectful in the sense that it writes local rows, and
  * harmless in every other: it is the one write here that needs no confirmation.
  */
 
 const SECURITIES: MailSecurity[] = ["tls", "starttls"];
+
+const SPECIAL_USES: MailSpecialUse[] = ["inbox", "sent", "drafts", "trash", "junk", "archive"];
+
+/** The filters mail.threads.list and mail.threads.list_ids share, so the two cannot drift apart. */
+const THREAD_FILTERS = {
+	account_id: { type: "string" },
+	folder_id: { type: "string" },
+	folder_use: {
+		type: "string",
+		enum: SPECIAL_USES,
+		description: "Every folder of this kind, across accounts: inbox for every inbox.",
+	},
+	client_id: { type: "string" },
+	project_id: { type: "string", description: "Only conversations filed under this project." },
+	search: { type: "string", description: "Words to find. The last one matches as a prefix." },
+	unread_only: { type: "boolean" },
+	flagged_only: { type: "boolean" },
+	with_attachments: { type: "boolean" },
+	from_address: { type: "string", description: "One address. Matches a thread that address wrote to or was written to." },
+	since: { type: "string", description: "Last message on or after this date, YYYY-MM-DD." },
+	until: { type: "string", description: "Last message on or before this date, YYYY-MM-DD." },
+};
+
+function threadFilters(args: Record<string, unknown>): MailThreadIdsQuery {
+	return {
+		...(args.account_id !== undefined ? { accountId: String(args.account_id) } : {}),
+		...(args.folder_id !== undefined ? { folderId: String(args.folder_id) } : {}),
+		...(args.folder_use !== undefined ? { folderSpecialUse: String(args.folder_use) as MailSpecialUse } : {}),
+		...(args.client_id !== undefined ? { clientId: String(args.client_id) } : {}),
+		...(args.project_id !== undefined ? { projectId: String(args.project_id) } : {}),
+		...(args.search !== undefined ? { search: String(args.search) } : {}),
+		...(args.unread_only !== undefined ? { unreadOnly: Boolean(args.unread_only) } : {}),
+		...(args.flagged_only !== undefined ? { flaggedOnly: Boolean(args.flagged_only) } : {}),
+		...(args.with_attachments !== undefined ? { withAttachments: Boolean(args.with_attachments) } : {}),
+		...(args.from_address !== undefined ? { fromAddress: String(args.from_address) } : {}),
+		...(args.since !== undefined ? { since: String(args.since) } : {}),
+		...(args.until !== undefined ? { until: String(args.until) } : {}),
+	};
+}
 
 export const mailTools: ToolDescriptor[] = [
 	{
@@ -384,27 +431,15 @@ export const mailTools: ToolDescriptor[] = [
 		name: "mail.threads.list",
 		title: "List threads",
 		description:
-			"Threads newest first, filtered by account, folder, client, read state, flag, attachments, " +
-			"one address or a date range. With search, a full-text match over subject, body and sender, " +
-			"ranked, with a snippet. Pages with before.",
+			"Threads newest first, filtered by account, folder, kind of folder, client, project, read state, " +
+			"flag, attachments, one address or a date range. With search, a full-text match over subject, body " +
+			"and sender, ranked, with a snippet. Pages with before.",
 		readOnly: true,
 		requiresConfirmation: false,
 		inputSchema: {
 			type: "object",
 			properties: {
-				account_id: { type: "string" },
-				folder_id: { type: "string" },
-				client_id: { type: "string" },
-				search: { type: "string", description: "Words to find. The last one matches as a prefix." },
-				unread_only: { type: "boolean" },
-				flagged_only: { type: "boolean" },
-				with_attachments: { type: "boolean" },
-				from_address: {
-					type: "string",
-					description: "One address. Matches a thread that address wrote to or was written to.",
-				},
-				since: { type: "string", description: "Last message on or after this date, YYYY-MM-DD." },
-				until: { type: "string", description: "Last message on or before this date, YYYY-MM-DD." },
+				...THREAD_FILTERS,
 				limit: { type: "integer", minimum: 1, maximum: 500, description: "Default 50." },
 				before: {
 					type: "string",
@@ -420,16 +455,7 @@ export const mailTools: ToolDescriptor[] = [
 		},
 		handler: async (args) => {
 			const query: MailThreadListQuery = {
-				...(args.account_id !== undefined ? { accountId: String(args.account_id) } : {}),
-				...(args.folder_id !== undefined ? { folderId: String(args.folder_id) } : {}),
-				...(args.client_id !== undefined ? { clientId: String(args.client_id) } : {}),
-				...(args.search !== undefined ? { search: String(args.search) } : {}),
-				...(args.unread_only !== undefined ? { unreadOnly: Boolean(args.unread_only) } : {}),
-				...(args.flagged_only !== undefined ? { flaggedOnly: Boolean(args.flagged_only) } : {}),
-				...(args.with_attachments !== undefined ? { withAttachments: Boolean(args.with_attachments) } : {}),
-				...(args.from_address !== undefined ? { fromAddress: String(args.from_address) } : {}),
-				...(args.since !== undefined ? { since: String(args.since) } : {}),
-				...(args.until !== undefined ? { until: String(args.until) } : {}),
+				...threadFilters(args),
 				...(args.limit !== undefined ? { limit: Number(args.limit) } : {}),
 				...(args.before !== undefined ? { before: String(args.before) } : {}),
 				...(args.offset !== undefined ? { offset: Number(args.offset) } : {}),
@@ -445,35 +471,8 @@ export const mailTools: ToolDescriptor[] = [
 			"search), with no paging and no rows. Use it to gather ids for a bulk action. Stops at 20000.",
 		readOnly: true,
 		requiresConfirmation: false,
-		inputSchema: {
-			type: "object",
-			properties: {
-				account_id: { type: "string" },
-				folder_id: { type: "string" },
-				client_id: { type: "string" },
-				search: { type: "string", description: "Words to find. The last one matches as a prefix." },
-				unread_only: { type: "boolean" },
-				flagged_only: { type: "boolean" },
-				with_attachments: { type: "boolean" },
-				from_address: { type: "string", description: "One address. Matches a thread that address wrote to or was written to." },
-				since: { type: "string", description: "Last message on or after this date, YYYY-MM-DD." },
-				until: { type: "string", description: "Last message on or before this date, YYYY-MM-DD." },
-			},
-			additionalProperties: false,
-		},
-		handler: async (args) =>
-			threads.listThreadIds({
-				...(args.account_id !== undefined ? { accountId: String(args.account_id) } : {}),
-				...(args.folder_id !== undefined ? { folderId: String(args.folder_id) } : {}),
-				...(args.client_id !== undefined ? { clientId: String(args.client_id) } : {}),
-				...(args.search !== undefined ? { search: String(args.search) } : {}),
-				...(args.unread_only !== undefined ? { unreadOnly: Boolean(args.unread_only) } : {}),
-				...(args.flagged_only !== undefined ? { flaggedOnly: Boolean(args.flagged_only) } : {}),
-				...(args.with_attachments !== undefined ? { withAttachments: Boolean(args.with_attachments) } : {}),
-				...(args.from_address !== undefined ? { fromAddress: String(args.from_address) } : {}),
-				...(args.since !== undefined ? { since: String(args.since) } : {}),
-				...(args.until !== undefined ? { until: String(args.until) } : {}),
-			}),
+		inputSchema: { type: "object", properties: THREAD_FILTERS, additionalProperties: false },
+		handler: async (args) => threads.listThreadIds(threadFilters(args)),
 	},
 	{
 		name: "mail.threads.count_drafts",
@@ -498,8 +497,8 @@ export const mailTools: ToolDescriptor[] = [
 		name: "mail.threads.get",
 		title: "Read a thread",
 		description:
-			"A thread with every message's headers, flags and attachment list, oldest first. Bodies " +
-			"come from mail.messages.body. `outgoing` lists what Juno sent into the thread that the " +
+			"A thread with every message's headers, flags and attachment list, oldest first, without " +
+			"bodies; mail.threads.get_full includes them. `outgoing` lists what Juno sent into the thread that the " +
 			"Sent folder has not returned yet, with its body; it empties by itself after the next sync.",
 		readOnly: true,
 		requiresConfirmation: false,
@@ -510,6 +509,42 @@ export const mailTools: ToolDescriptor[] = [
 			additionalProperties: false,
 		},
 		handler: async (args) => threads.getThread(String(args.id)),
+	},
+	{
+		name: "mail.threads.get_full",
+		title: "Read a whole conversation",
+		description:
+			"A conversation in one call: every message's headers, flags and attachment list (as mail.threads.get) " +
+			"plus each body, as Markdown when the message has HTML and as plain text otherwise. Newest first, " +
+			"10 messages a page: nextOffset is the offset of the next page, or null. A body longer than " +
+			"max_body_chars is cut and says truncated; read all of one with mail.messages.body and its id. " +
+			"Remote pictures are never loaded.",
+		readOnly: true,
+		requiresConfirmation: false,
+		inputSchema: {
+			type: "object",
+			properties: {
+				id: { type: "string", description: "The thread's id, from mail.threads.list." },
+				limit: { type: "integer", minimum: 1, maximum: 25, description: "Messages in this page. Default 10." },
+				offset: { type: "integer", minimum: 0, description: "Messages to skip. Use nextOffset of the page before." },
+				order: { type: "string", enum: ["newest", "oldest"], description: "Default newest." },
+				max_body_chars: {
+					type: "integer",
+					minimum: 1,
+					maximum: 40000,
+					description: "Characters of each body. Default 8000.",
+				},
+			},
+			required: ["id"],
+			additionalProperties: false,
+		},
+		handler: async (args) =>
+			threads.getThreadFull(String(args.id), {
+				...(args.limit !== undefined ? { limit: Number(args.limit) } : {}),
+				...(args.offset !== undefined ? { offset: Number(args.offset) } : {}),
+				...(args.order === "oldest" || args.order === "newest" ? { order: args.order } : {}),
+				...(args.max_body_chars !== undefined ? { maxBodyChars: Number(args.max_body_chars) } : {}),
+			}),
 	},
 	{
 		name: "mail.threads.link_client",
@@ -598,15 +633,37 @@ export const mailTools: ToolDescriptor[] = [
 			"underline, lists, links (with their real target), quotes, headings as bold lines and tables " +
 			"as one line per row, pictures, styles and hidden elements left out. markdown is null when the " +
 			"message has no HTML body. Also every link with its real target and how many remote images " +
-			"were blocked. Null text means the body has not been fetched yet.",
+			"were blocked. Null text means the body has not been fetched yet. Pass ids instead of id to read " +
+			"several messages at once: that returns { items }, one per id in the order given, each with one " +
+			"body (Markdown, or plain text when there is no HTML), cut at max_chars and saying truncated when " +
+			"it is, and found false for an id that names no message.",
 		readOnly: true,
 		requiresConfirmation: false,
 		inputSchema: {
 			type: "object",
-			properties: { id: { type: "string" } },
-			required: ["id"],
+			properties: {
+				id: { type: "string", description: "One message, for its whole body." },
+				ids: {
+					type: "array",
+					items: { type: "string" },
+					minItems: 1,
+					maxItems: 20,
+					description: "Several messages, at most 20, for a brief of each.",
+				},
+				max_chars: {
+					type: "integer",
+					minimum: 1,
+					maximum: 40000,
+					description: "With ids: characters of each body. Default 8000.",
+				},
+			},
 			additionalProperties: false,
 		},
-		handler: async (args) => threads.getBody(String(args.id)),
+		handler: async (args) =>
+			threads.readBodies({
+				...(args.id !== undefined ? { id: String(args.id) } : {}),
+				...(Array.isArray(args.ids) ? { ids: args.ids as string[] } : {}),
+				...(args.max_chars !== undefined ? { maxChars: Number(args.max_chars) } : {}),
+			}),
 	},
 ];

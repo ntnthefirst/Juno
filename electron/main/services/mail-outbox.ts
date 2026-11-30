@@ -30,6 +30,7 @@ import type {
 	MailOutboxFile,
 	MailMessageClient,
 	MailOutboxListQuery,
+	MailOutboxListRow,
 	MailOutboxMessage,
 	MailOutboxState,
 	MailThreadOutgoing,
@@ -471,7 +472,22 @@ async function requireRecord(id: string, db: Db): Promise<MailOutboxMessage> {
 	return record;
 }
 
-export async function list(query: MailOutboxListQuery = {}, db: Db = getDb()): Promise<MailOutboxMessage[]> {
+function toListRow(message: MailOutboxMessage): MailOutboxListRow {
+	const row: MailOutboxListRow & { bodyText?: string; bodyHtml?: string | null } = {
+		...message,
+		snippet: message.bodyText.replace(/\s+/g, " ").trim().slice(0, 200),
+	};
+	delete row.bodyText;
+	delete row.bodyHtml;
+	return row;
+}
+
+export async function list(query: MailOutboxListQuery & { withBody: false }, db?: Db): Promise<MailOutboxListRow[]>;
+export async function list(query?: MailOutboxListQuery, db?: Db): Promise<MailOutboxMessage[]>;
+export async function list(
+	query: MailOutboxListQuery = {},
+	db: Db = getDb(),
+): Promise<MailOutboxMessage[] | MailOutboxListRow[]> {
 	const limit = Math.min(Math.max(query.limit ?? 100, 1), 500);
 	const conditions = [isNull(mailOutbox.deletedAt)];
 	if (query.accountId) conditions.push(eq(mailOutbox.accountId, query.accountId));
@@ -493,7 +509,7 @@ export async function list(query: MailOutboxListQuery = {}, db: Db = getDb()): P
 	const attachments = attachmentsFor(db, ids);
 	const linked = clientsOf(db, ids);
 	const files = filesFor(db, ids);
-	return rows.map((r) =>
+	const records = rows.map((r) =>
 		toRecord(
 			r.outbox,
 			r.clientName,
@@ -502,6 +518,7 @@ export async function list(query: MailOutboxListQuery = {}, db: Db = getDb()): P
 			files.get(r.outbox.id) ?? [],
 		),
 	);
+	return query.withBody === false ? records.map(toListRow) : records;
 }
 
 /** What the sidebar shows next to the outbox: what is waiting on whom. */

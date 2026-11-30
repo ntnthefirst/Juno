@@ -258,6 +258,59 @@ export type ContactInput = Partial<Omit<Contact, keyof Standard>> & {
 
 export type ContactPatch = Partial<Omit<Contact, keyof Standard | "clientId">>;
 
+/* ------------------------------------------------------------ whole client */
+
+export type ClientDetailKind = "emails" | "phones" | "addresses" | "links" | "contacts";
+
+/** A client with everything that hangs off it, in one read. */
+export interface ClientProfile {
+	client: Client;
+	emails: ClientEmail[];
+	phones: ClientPhone[];
+	addresses: ClientAddress[];
+	links: ClientLink[];
+	contacts: Contact[];
+	projects: {
+		total: number;
+		open: number;
+		/** Open ones first, and at most twenty. */
+		items: { id: string; name: string; status: string | null; dueOn: IsoDate | null; open: boolean }[];
+	};
+	counts: { documents: number; threads: number };
+}
+
+/**
+ * Adds and edits across a client's details, saved together or not at all.
+ * An edit names its row with `id` and carries only the fields that change.
+ */
+export interface ClientDetailChanges {
+	clientId: string;
+	add?: {
+		emails?: Omit<ClientEmailInput, "clientId">[];
+		phones?: Omit<ClientPhoneInput, "clientId">[];
+		addresses?: Omit<ClientAddressInput, "clientId">[];
+		links?: Omit<ClientLinkInput, "clientId">[];
+		contacts?: Omit<ContactInput, "clientId">[];
+	};
+	update?: {
+		emails?: (ClientEmailPatch & { id: string })[];
+		phones?: (ClientPhonePatch & { id: string })[];
+		addresses?: (ClientAddressPatch & { id: string })[];
+		links?: (ClientLinkPatch & { id: string })[];
+		contacts?: (ContactPatch & { id: string })[];
+	};
+}
+
+/** Rows to take off a client, by id, across its details. */
+export interface ClientDetailRemovals {
+	clientId: string;
+	emailIds?: string[];
+	phoneIds?: string[];
+	addressIds?: string[];
+	linkIds?: string[];
+	contactIds?: string[];
+}
+
 /* ----------------------------------------------------------------- projects */
 
 /** app keeps the files under userData, custom keeps them in `storagePath`. */
@@ -515,6 +568,30 @@ export interface ProjectStorageInfo {
 	/** Managed files only. A linked file is not Juno's to count. */
 	fileCount: number;
 	byteSize: number;
+}
+
+/** A project with what belongs to it, in one read. */
+export interface ProjectProfile {
+	project: Project;
+	clientName: string | null;
+	/** The status as it reads, or null for none. */
+	status: string | null;
+	links: ProjectLink[];
+	storage: ProjectStorageInfo;
+	files: {
+		total: number;
+		/** At most twenty-five, in the project's own order. */
+		items: {
+			id: string;
+			fileName: string;
+			kind: ProjectAssetKind;
+			mimeType: string | null;
+			byteSize: number | null;
+			caption: string | null;
+			exists: boolean;
+		}[];
+	};
+	counts: { documents: number; threads: number; commands: number };
 }
 
 /** How the projects screen is drawn. Kept in settings.json, not the database. */
@@ -2104,6 +2181,27 @@ export interface SaveThreadAttachmentsResult {
 	outcomes: SavedAttachment[];
 }
 
+/** One received message to keep as a PDF document. */
+export interface KeepMessageInput {
+	messageId: string;
+	/** Left out with projectId, it goes where the conversation is filed. Null for both is Files. */
+	clientId?: string | null;
+	projectId?: string | null;
+	/** Defaults to the subject and the day it was sent. */
+	title?: string;
+	/** Also keep the message's attachments as documents of their own, in the same place. */
+	includeAttachments?: boolean;
+}
+
+export interface KeepMessageResult {
+	/** The document the mail became, without its body. */
+	document: Omit<DocumentRecord, "bodyHtml">;
+	/** What became of each attachment, when they were asked for and the message has any. */
+	attachments: SaveThreadAttachmentsResult | null;
+	/** Pictures the message only pointed at, which are not in the PDF. */
+	remoteImagesLeftOut: number;
+}
+
 export interface DocumentMoveInput {
 	/** The place to keep it, by the owner rule (decision 48). A project with a client brings its client. */
 	clientId?: string | null;
@@ -2235,6 +2333,47 @@ export interface FilePreviewForAgent {
 	text: string | null;
 	truncated: boolean;
 	sheets: PreviewSheet[] | null;
+}
+
+/** One file for its preview alone, or several for a shorter preview of each. */
+export interface FilePreviewRequest {
+	source?: FilePreviewSource | null;
+	sources?: FilePreviewSource[];
+}
+
+/** A file to look at: one, with a page range for a PDF, or up to three with one picture each. */
+export interface PictureRequest extends FilePreviewRequest {
+	/** The first page of a PDF to draw, from 1. Default 1. */
+	page?: number;
+	/** How many pages of one PDF, at most three. Default 1. */
+	pages?: number;
+}
+
+/** What the words of a picture answer say about one file. Its pictures follow, in `shown` order. */
+export interface PictureViewFile {
+	name: string | null;
+	mediaType: string | null;
+	size: number | null;
+	kind: "image" | "pdf" | null;
+	/** Pages in the PDF. Null for a picture. */
+	totalPages: number | null;
+	shown: { page: number | null; width: number; height: number; mimeType: string; bytes: number }[];
+	/** Why this file has no picture, when it has none. */
+	error?: string;
+}
+
+export interface PictureView {
+	files: PictureViewFile[];
+}
+
+/** A file in a batch that could not be read, with the reason, so the others still come back. */
+export interface FilePreviewFailure {
+	source: FilePreviewSource;
+	error: string;
+}
+
+export interface FilePreviewBatch {
+	items: (FilePreviewForAgent | FilePreviewFailure)[];
 }
 
 export interface AddVersionInput {
@@ -2737,6 +2876,56 @@ export interface MailMessageBody {
 }
 
 /**
+ * A body as an agent reads it in a batch: one text, cut at a limit, and said
+ * to be cut when it is. `mail.messages.body` with one id gives all of it.
+ */
+export interface MailBodyBrief {
+	messageId: string;
+	/** The body as Markdown when the message has HTML, as its plain text otherwise. Null when it has not been fetched, or the message is gone. */
+	body: string | null;
+	format: "markdown" | "text";
+	/** How long the whole body is, in characters. */
+	length: number;
+	/** True when `body` stops before the end. */
+	truncated: boolean;
+	remoteImages: number;
+	suspicious: boolean;
+	/** False for an id that names no message. */
+	found: boolean;
+}
+
+export type MailMessageWithBody = MailMessage & { body: MailBodyBrief };
+
+/** A conversation with its messages and their bodies, a page of it at a time. */
+export interface MailThreadFull {
+	summary: MailThreadSummary;
+	/** In the order asked for: newest first unless `order` says oldest. */
+	messages: MailMessageWithBody[];
+	outgoing: MailThreadOutgoing[];
+	/** How many messages the conversation has in all. */
+	messageCount: number;
+	order: "newest" | "oldest";
+	/** The offset of the next page, or null when this was the last one. */
+	nextOffset: number | null;
+}
+
+export interface MailThreadFullQuery {
+	/** Messages in this page. Default 10, at most 25. */
+	limit?: number;
+	offset?: number;
+	order?: "newest" | "oldest";
+	/** Characters of each body. Default 8000, at most 40000. */
+	maxBodyChars?: number;
+}
+
+/** One id for the whole body as the reader has it, or several for a brief of each. */
+export interface MailBodiesRequest {
+	id?: string;
+	ids?: string[];
+	maxChars?: number;
+}
+
+/**
  * A message Juno sent (or is sending) in this thread that has not come back
  * from the server's Sent folder yet. It is read from the outbox, and it drops
  * out of the thread the moment a synced message with the same Message-ID
@@ -3044,6 +3233,24 @@ export interface MailReplyInput {
 	actor?: "user" | "agent";
 }
 
+/** A received message passed on to somebody else, with the files it came with. */
+export interface MailForwardInput {
+	messageId: string;
+	/** Who it goes to. A forward has no worked-out recipient. */
+	to: MailAddress[];
+	cc?: MailAddress[];
+	bcc?: MailAddress[];
+	/** Plain text, the new part only. The original is quoted under it. */
+	bodyText?: string;
+	/** The new part in the Markdown subset. Instead of bodyText. */
+	bodyMarkdown?: string;
+	/** Default true: every attachment of the original that is not an inline picture. */
+	includeAttachments?: boolean;
+	/** Only these attachments of the original, inline ones included when named. */
+	attachmentIds?: string[];
+	actor?: "user" | "agent";
+}
+
 /** What a reply starts from: the addresses and subject, worked out from the original. */
 /** Reply to the sender, reply to everyone, or forward it to somebody new. */
 export type MailReplyMode = "reply" | "reply_all" | "forward";
@@ -3068,7 +3275,18 @@ export interface MailOutboxListQuery {
 	accountId?: string;
 	states?: MailOutboxState[];
 	limit?: number;
+	/**
+	 * False for rows without their bodies, each with a snippet of the text in
+	 * their place. Each adapter says which it wants; left out, the bodies are there.
+	 */
+	withBody?: boolean;
 }
+
+/** A composed message as a list names it: everything but the body, and the start of its text. */
+export type MailOutboxListRow = Omit<MailOutboxMessage, "bodyText" | "bodyHtml"> & {
+	/** The first 200 characters of the plain text. */
+	snippet: string;
+};
 
 export interface MailOutboxCounts {
 	pending: number;

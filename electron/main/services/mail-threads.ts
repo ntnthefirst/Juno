@@ -11,8 +11,12 @@ import { join, resolve, sep } from "node:path";
 import type {
 	MailAddress,
 	MailAttachment,
+	MailBodiesRequest,
+	MailBodyBrief,
 	MailMessage,
 	MailMessageBody,
+	MailThreadFull,
+	MailThreadFullQuery,
 	MailSpecialUse,
 	MailThread,
 	MailThreadListQuery,
@@ -629,6 +633,83 @@ export function renderBody(
 	return { document: result.document, scriptNonce: result.scriptNonce, remoteImages: 0 };
 }
 
+function escapeHtml(value: string): string {
+	return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+function people(list: MailAddress[]): string {
+	return list.map((person) => (person.name ? `${person.name} <${person.address}>` : person.address)).join(", ");
+}
+
+/** The day and time a message was sent, on this machine's clock, for a header a person reads. */
+function sentLine(iso: string): string {
+	const date = new Date(iso);
+	if (Number.isNaN(date.getTime())) return iso;
+	return new Intl.DateTimeFormat("en-GB", { dateStyle: "long", timeStyle: "short" }).format(date);
+}
+
+/**
+ * A message as a page to print and keep (services/mail-document.ts): its
+ * headers, then its body made safe exactly as the reader's is. Inline pictures
+ * that came with the message are in it. Remote ones are not, and are counted.
+ * Null for a message that does not exist; refused for one whose body has not
+ * been fetched, because a page with headers and no letter is not the mail.
+ */
+export function printable(
+	id: string,
+	db: Db = getDb(),
+): { html: string; message: MailMessage; summary: MailThreadSummary; remoteImages: number } | null {
+	const row = db
+		.select()
+		.from(mailMessages)
+		.where(and(eq(mailMessages.id, id), isNull(mailMessages.deletedAt)))
+		.get();
+	if (!row) return null;
+	const thread = db
+		.select({ thread: mailThreads, clientName: clients.name })
+		.from(mailThreads)
+		.leftJoin(clients, eq(mailThreads.clientId, clients.id))
+		.where(and(eq(mailThreads.id, row.threadId), isNull(mailThreads.deletedAt)))
+		.get();
+	if (!thread) return null;
+	if (row.bodyFetchedAt === null || (row.bodyHtml === null && row.bodyText === null)) {
+		throw new Error("This message's body has not been downloaded yet. Sync the account, then try again.");
+	}
+	const message = toMessage(row, attachmentsFor(db, [id]).get(id) ?? [], folderLabels(db, [row.folderId]).get(row.folderId));
+	const files = message.attachments.filter((attachment) => !attachment.isInline).map((attachment) => attachment.filename);
+
+	const lines: [label: string, value: string][] = [
+		["From", message.from ? people([message.from]) : ""],
+		["To", people(message.to)],
+		["Cc", people(message.cc)],
+		["Date", sentLine(message.sentAt ?? message.internalDate)],
+		["Subject", message.subject || "(no subject)"],
+		["Attachments", files.join(", ")],
+	];
+	const headerRows = lines
+		.filter(([, value]) => value.length > 0)
+		.map(([label, value]) => `<tr><th>${label}</th><td>${escapeHtml(value)}</td></tr>`)
+		.join("");
+	const lead = (remoteImages: number) =>
+		`<div class="juno-mail-head"><table>${headerRows}</table>` +
+		(remoteImages > 0
+			? `<p>${remoteImages} remote ${remoteImages === 1 ? "picture was" : "pictures were"} not loaded.</p>`
+			: "") +
+		"</div>";
+
+	let html: string;
+	let remoteImages = 0;
+	if (row.bodyHtml) {
+		// Once to count what is left out, so the header can say so, and once with the header in place.
+		remoteImages = sanitiseHtml(row.bodyHtml).remoteImages;
+		html = sanitiseHtml(row.bodyHtml, { inlineImages: inlineImages(db, id), print: { lead: lead(remoteImages) } }).document;
+	} else {
+		html = textDocumentBody(row.bodyText ?? "", { print: { lead: lead(0) } }).document;
+	}
+	const [summary] = summarise(db, [thread]);
+	return { html, message, summary: summary!, remoteImages };
+}
+
 /** What the reader needs beside the frame. See MailMessageBody. */
 export async function getBody(id: string, db: Db = getDb()): Promise<MailMessageBody | null> {
 	const row = db
@@ -652,6 +733,148 @@ export async function getBody(id: string, db: Db = getDb()): Promise<MailMessage
 		};
 	}
 	return { messageId: id, text: row.bodyText, markdown: null, hasHtml: false, remoteImages: 0, suspicious: false, links: [] };
+}
+
+/** How much of a conversation one call hands an agent. A body past its limit says so. */
+export const THREAD_FULL_LIMITS = {
+	messages: 10,
+	maxMessages: 25,
+	bodyChars: 8_000,
+	maxBodyChars: 40_000,
+	/** The most messages `readBodies` reads at once. */
+	maxBodyIds: 20,
+};
+
+function clamp(value: unknown, fallback: number, max: number): number {
+	const number = typeof value === "number" && Number.isFinite(value) ? Math.trunc(value) : fallback;
+	return Math.min(Math.max(number, 1), max);
+}
+
+/**
+ * A body as one text, cut at `maxChars`: the Markdown of the sanitised HTML
+ * when there is HTML, the plain text otherwise. Never the raw HTML.
+ */
+function briefOf(row: MessageRow, maxChars: number): MailBodyBrief {
+	if (row.bodyHtml) {
+		const result = sanitiseHtml(row.bodyHtml);
+		const markdown = htmlToMarkdown(result.document);
+		return {
+			messageId: row.id,
+			body: markdown.slice(0, maxChars),
+			format: "markdown",
+			length: markdown.length,
+			truncated: markdown.length > maxChars,
+			remoteImages: result.remoteImages,
+			suspicious: result.suspicious,
+			found: true,
+		};
+	}
+	const text = row.bodyText;
+	return {
+		messageId: row.id,
+		body: text === null ? null : text.slice(0, maxChars),
+		format: "text",
+		length: text?.length ?? 0,
+		truncated: (text?.length ?? 0) > maxChars,
+		remoteImages: 0,
+		suspicious: false,
+		found: true,
+	};
+}
+
+/**
+ * A conversation in one read: its messages, each with its body and its
+ * attachment list. Bounded twice, by how many messages a page holds and by how
+ * much of each body, and both are said: `nextOffset` when there are more
+ * messages, `body.truncated` when a body stops early. The rest of a body comes
+ * from `readBodies` with that one id.
+ */
+export async function getThreadFull(
+	id: string,
+	query: MailThreadFullQuery = {},
+	db: Db = getDb(),
+): Promise<MailThreadFull | null> {
+	const thread = await getThread(id, db);
+	if (!thread) return null;
+	const limit = clamp(query.limit, THREAD_FULL_LIMITS.messages, THREAD_FULL_LIMITS.maxMessages);
+	const maxChars = clamp(query.maxBodyChars, THREAD_FULL_LIMITS.bodyChars, THREAD_FULL_LIMITS.maxBodyChars);
+	const offset = Math.max(Math.trunc(query.offset ?? 0), 0);
+	const order = query.order === "oldest" ? "oldest" : "newest";
+
+	// getThread lists oldest first. The newest is what is usually asked about.
+	const ordered = order === "oldest" ? thread.messages : [...thread.messages].reverse();
+	const page = ordered.slice(offset, offset + limit);
+	const rows =
+		page.length === 0
+			? []
+			: db
+					.select()
+					.from(mailMessages)
+					.where(
+						and(
+							inArray(
+								mailMessages.id,
+								page.map((message) => message.id),
+							),
+							isNull(mailMessages.deletedAt),
+						),
+					)
+					.all();
+	const byId = new Map(rows.map((row) => [row.id, row]));
+	return {
+		summary: thread.summary,
+		messages: page.map((message) => {
+			const row = byId.get(message.id);
+			return { ...message, body: row ? briefOf(row, maxChars) : missingBody(message.id) };
+		}),
+		outgoing: thread.outgoing,
+		messageCount: ordered.length,
+		order,
+		nextOffset: offset + page.length < ordered.length ? offset + page.length : null,
+	};
+}
+
+function missingBody(messageId: string): MailBodyBrief {
+	return { messageId, body: null, format: "text", length: 0, truncated: false, remoteImages: 0, suspicious: false, found: false };
+}
+
+/**
+ * A body, or several. One `id` gives the whole body as the reader has it
+ * (`getBody`). `ids` gives a brief of each, in the order asked, cut at
+ * `maxChars`; an id that names no message comes back with `found` false, so
+ * one stale id does not lose the rest.
+ */
+export async function readBodies(
+	request: MailBodiesRequest,
+	db: Db = getDb(),
+): Promise<MailMessageBody | null | { items: MailBodyBrief[] }> {
+	if (request.ids !== undefined) {
+		if (!Array.isArray(request.ids) || request.ids.some((id) => typeof id !== "string" || id.trim() === "")) {
+			throw new Error("Pass the messages as a list of ids.");
+		}
+		const ids = [...new Set(request.ids)];
+		if (ids.length === 0) throw new Error("Pick at least one message.");
+		if (ids.length > THREAD_FULL_LIMITS.maxBodyIds) {
+			throw new Error(`At most ${THREAD_FULL_LIMITS.maxBodyIds} messages at a time. Split the list.`);
+		}
+		const maxChars = clamp(request.maxChars, THREAD_FULL_LIMITS.bodyChars, THREAD_FULL_LIMITS.maxBodyChars);
+		const rows = db
+			.select()
+			.from(mailMessages)
+			.where(and(inArray(mailMessages.id, ids), isNull(mailMessages.deletedAt)))
+			.all();
+		const byId = new Map(rows.map((row) => [row.id, row]));
+		return {
+			items: ids.map((id) => {
+				const row = byId.get(id);
+				return row ? briefOf(row, maxChars) : missingBody(id);
+			}),
+		};
+	}
+	if (typeof request.id !== "string" || request.id.trim() === "") {
+		throw new Error("Name a message with id, or several with ids.");
+	}
+	return getBody(request.id, db);
 }
 
 async function requireThread(id: string, db: Db): Promise<MailThreadSummary> {

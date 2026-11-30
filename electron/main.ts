@@ -29,8 +29,11 @@ import { configureClaudeDesktop } from "./main/services/claude-desktop";
 import { serverStatus, startAgentSurface, startAutomationScheduler, stopAgentSurface } from "./main/mcp";
 import { registerAppScheme, registerAppSchemePrivileges } from "./main/scheme";
 import { configureBackups, createBeforeMigrations, setCloseHook } from "./main/services/backup";
-import { configureDocuments, printPdf } from "./main/services/document-pdf";
+import { configureDocuments, printForeignPage, printPdf } from "./main/services/document-pdf";
+import { configureMailDocuments } from "./main/services/mail-document";
 import { configureConversion } from "./main/services/document-convert";
+import { configureAgentPictures } from "./main/services/agent-pictures";
+import { rasterise } from "./main/services/picture-raster";
 import * as documentWorking from "./main/services/document-working";
 import { configureWorkingCopies } from "./main/services/document-working";
 import { configurePreview, forgetPreviews, tidyPreviewCache } from "./main/services/file-preview";
@@ -155,6 +158,10 @@ if (!app.requestSingleInstanceLock()) {
 			powerpointAvailable: powerpointInstalled,
 			convertWithPowerPoint,
 		});
+		// A mail is kept as a document by printing it in a window that fetches nothing (decision 88).
+		configureMailDocuments({ printPage: printForeignPage });
+		// An agent looks at a picture or a page through a window nobody sees (decision 87).
+		configureAgentPictures({ rasterise });
 		// A Word file or a deck is previewed as the PDF its own program makes,
 		// kept under the data folder (decision 83). A smoke run starts no Office
 		// program unless asked to, so it is the same run on every machine.
@@ -5860,6 +5867,9 @@ if (!app.requestSingleInstanceLock()) {
 						// Files are parsed in a worker thread, which only a run of the built
 						// (or packaged) app can show starts at all.
 						await (await import("./main/smoke-files")).checkFileWorker();
+						// A client calls the agent server and reads the reply as it is sent:
+						// once, as text, and a file as pictures drawn in a hidden window.
+						await (await import("./main/smoke-agent")).checkAgentReads();
 						console.log(`SMOKE_READY migrations=${migrations.applied.length} db=${databasePath()}`);
 						app.quit();
 					})();

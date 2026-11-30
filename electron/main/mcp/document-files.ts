@@ -1,16 +1,20 @@
-import type { DocumentMoveInput, FilePreviewSource } from "../../shared/types";
+import type { DocumentMoveInput, FilePreviewRequest, FilePreviewSource } from "../../shared/types";
+import * as pictures from "../services/agent-pictures";
 import * as compare from "../services/document-compare";
 import * as convert from "../services/document-convert";
 import * as imports from "../services/document-import";
 import * as fromMail from "../services/document-mail";
 import * as organise from "../services/document-organise";
 import * as preview from "../services/file-preview";
+import * as mailDocument from "../services/mail-document";
 import type { ToolDescriptor } from "./types";
 
 /**
  * Tools for documents as files (decisions 75 to 77 and 81): moving and copying
- * to another client or project, renaming, a preview as words and cells,
- * converting to PDF and keeping a mail attachment. There are no folders.
+ * to another client or project, one at a time or several, renaming, a preview
+ * as words and cells, a look at a picture or a page (decision 87), converting
+ * to PDF, and keeping a mail attachment or a whole mail (decision 88). There
+ * are no folders.
  *
  * Opening a file in another app has no tool. The agent operates the business,
  * not the window (mcp.md section 7).
@@ -36,13 +40,56 @@ const PLACE_PROPERTIES = {
 	},
 };
 
-function previewSource(args: Record<string, unknown>): FilePreviewSource {
-	if (args.version_id) return { kind: "version", versionId: String(args.version_id) };
-	if (args.document_id) return { kind: "document", documentId: String(args.document_id) };
-	if (args.attachment_id) return { kind: "attachment", attachmentId: String(args.attachment_id) };
-	if (args.asset_id) return { kind: "asset", assetId: String(args.asset_id) };
-	throw new Error("Name one of document_id, version_id, attachment_id or asset_id.");
+const DOCUMENT_IDS = {
+	type: "array",
+	items: { type: "string" },
+	minItems: 1,
+	maxItems: 500,
+	description: "The documents' ids, from documents.list. At most 500.",
+};
+
+function ids(value: unknown): string[] {
+	return Array.isArray(value) ? value.map(String) : [];
 }
+
+/** The file or files a call names, as the service takes them. Which is valid is the service's to say. */
+function fileRequest(args: Record<string, unknown>): FilePreviewRequest {
+	const source: FilePreviewSource | null = args.version_id
+		? { kind: "version", versionId: String(args.version_id) }
+		: args.document_id
+			? { kind: "document", documentId: String(args.document_id) }
+			: args.attachment_id
+				? { kind: "attachment", attachmentId: String(args.attachment_id) }
+				: args.asset_id
+					? { kind: "asset", assetId: String(args.asset_id) }
+					: null;
+	return {
+		source,
+		sources: [
+			...ids(args.document_ids).map((documentId): FilePreviewSource => ({ kind: "document", documentId })),
+			...ids(args.version_ids).map((versionId): FilePreviewSource => ({ kind: "version", versionId })),
+			...ids(args.attachment_ids).map((attachmentId): FilePreviewSource => ({ kind: "attachment", attachmentId })),
+			...ids(args.asset_ids).map((assetId): FilePreviewSource => ({ kind: "asset", assetId })),
+		],
+	};
+}
+
+const ID_LIST = (what: string): Record<string, unknown> => ({
+	type: "array",
+	items: { type: "string" },
+	description: `Several ${what}, instead of one.`,
+});
+
+const FILE_PROPERTIES = {
+	document_id: { type: "string", description: "A document, for its newest version." },
+	version_id: { type: "string", description: "From documents.list_versions." },
+	attachment_id: { type: "string", description: "A mail attachment's id." },
+	asset_id: { type: "string", description: "A project file's id." },
+	document_ids: ID_LIST("documents"),
+	version_ids: ID_LIST("versions"),
+	attachment_ids: ID_LIST("mail attachments"),
+	asset_ids: ID_LIST("project files"),
+};
 
 export const documentFileTools: ToolDescriptor[] = [
 	{
@@ -60,6 +107,43 @@ export const documentFileTools: ToolDescriptor[] = [
 			additionalProperties: false,
 		},
 		handler: async (args) => organise.move(String(args.id), placeArgs(args)),
+	},
+	{
+		name: "documents.move_many",
+		title: "Move several documents",
+		description:
+			"Keeps several documents under another client or project in one go, by the same rule as " +
+			"documents.move, as one request listing every document by its title. All of them move or none " +
+			"does: a title the new place already has refuses the call. One already there is left alone. " +
+			"Every id must be a document's. Returns the ones it moved, without their bodies.",
+		readOnly: false,
+		requiresConfirmation: true,
+		inputSchema: {
+			type: "object",
+			properties: { document_ids: DOCUMENT_IDS, ...PLACE_PROPERTIES },
+			required: ["document_ids"],
+			additionalProperties: false,
+		},
+		prepare: async (args) => organise.reviewMany({ action: "move", place: placeArgs(args) }, args.document_ids as string[]),
+		handler: async (args) => organise.moveMany(args.document_ids as string[], placeArgs(args)),
+	},
+	{
+		name: "documents.remove_many",
+		title: "Delete several documents",
+		description:
+			"Soft deletes several documents in one go, as one request listing every document by its title. " +
+			"One already deleted is left alone. Every id must be a document's, or nothing is removed. Returns " +
+			"the ones it removed, without their bodies.",
+		readOnly: false,
+		requiresConfirmation: true,
+		inputSchema: {
+			type: "object",
+			properties: { document_ids: DOCUMENT_IDS },
+			required: ["document_ids"],
+			additionalProperties: false,
+		},
+		prepare: async (args) => organise.reviewMany({ action: "remove" }, args.document_ids as string[]),
+		handler: async (args) => organise.removeMany(args.document_ids as string[]),
 	},
 	{
 		name: "documents.rename",
@@ -117,21 +201,43 @@ export const documentFileTools: ToolDescriptor[] = [
 			"What a file says, without opening it: its name, size, type and date, and its words (a PDF, a Word " +
 			"file, text, a Pages, Numbers or Keynote file) or its cells per sheet (a spreadsheet or a CSV), cut at " +
 			"a limit. An iWork file's words come in the order the file keeps them. A picture or any other " +
-			"file gives its details only. Name one of document_id (its newest version), version_id, " +
-			"attachment_id (a mail attachment) or asset_id (a project file).",
+			"file gives its details only; documents.view shows it. Name one file, or up to 10 with the " +
+			"plural lists: that returns { items } in the order document_ids, version_ids, attachment_ids, " +
+			"asset_ids, each shorter (the text is shared out over the files and a sheet stops at 100 rows), " +
+			"and a file that cannot be read comes back as { source, error }.",
+		readOnly: true,
+		requiresConfirmation: false,
+		inputSchema: { type: "object", properties: FILE_PROPERTIES, additionalProperties: false },
+		handler: async (args) => preview.readForAgent(fileRequest(args)),
+	},
+	{
+		name: "documents.view",
+		title: "Look at a file",
+		description:
+			"Shows a file as pictures you can see: a photo or a drawing (a mail attachment, an inline picture " +
+			"of a message, a document or a project file) or pages of a PDF, such as a scan that has no words " +
+			"for documents.preview. A Word file or a deck is shown only when Juno already has a PDF preview of it. " +
+			"One file gives one picture, or up to 3 pages of a PDF from page on; a list of up to 3 files gives " +
+			"one picture each. Every picture is scaled to at most 1568 pixels on its longer edge and encoded " +
+			"again, so it is for reading and not a copy of the file. Nothing is fetched: a picture a mail only " +
+			"links to is not shown. The words of the reply list each file with its pages and sizes.",
 		readOnly: true,
 		requiresConfirmation: false,
 		inputSchema: {
 			type: "object",
 			properties: {
-				document_id: { type: "string" },
-				version_id: { type: "string", description: "From documents.list_versions." },
-				attachment_id: { type: "string", description: "A mail attachment's id." },
-				asset_id: { type: "string", description: "A project file's id." },
+				...FILE_PROPERTIES,
+				page: { type: "integer", minimum: 1, description: "For a PDF: the first page to show. Default 1." },
+				pages: { type: "integer", minimum: 1, maximum: 3, description: "For one PDF: how many pages. Default 1." },
 			},
 			additionalProperties: false,
 		},
-		handler: async (args) => preview.previewForAgent(previewSource(args)),
+		handler: async (args) =>
+			pictures.view({
+				...fileRequest(args),
+				...(args.page !== undefined ? { page: Number(args.page) } : {}),
+				...(args.pages !== undefined ? { pages: Number(args.pages) } : {}),
+			}),
 	},
 	{
 		name: "documents.compare",
@@ -205,6 +311,37 @@ export const documentFileTools: ToolDescriptor[] = [
 				attachmentId: String(args.attachment_id),
 				versionOf: optionalId(args.version_of) ?? null,
 				...(args.title !== undefined ? { title: String(args.title) } : {}),
+				...placeArgs(args),
+			}),
+	},
+	{
+		name: "documents.import_message",
+		title: "Keep a whole mail as a document",
+		description:
+			"Keeps one received message as a PDF document: its From, To, Cc, Date and Subject, then its body " +
+			"as it reads, with the pictures that came inside it. Pictures it only links to are not loaded, and " +
+			"the result says how many. Without a place it goes where the conversation is filed: its project, " +
+			"or else its client, or else Files. The title is the subject and the date unless you give one. With " +
+			"include_attachments its attachments are kept as documents of their own in the same place, each " +
+			"checked as documents.import_from_thread checks them.",
+		readOnly: false,
+		requiresConfirmation: true,
+		inputSchema: {
+			type: "object",
+			properties: {
+				message_id: { type: "string", description: "The message's id, from mail.threads.get." },
+				title: { type: "string", description: "Defaults to the subject and the day it was sent." },
+				include_attachments: { type: "boolean", description: "Default false." },
+				...PLACE_PROPERTIES,
+			},
+			required: ["message_id"],
+			additionalProperties: false,
+		},
+		handler: async (args) =>
+			mailDocument.keepMessage({
+				messageId: String(args.message_id),
+				...(args.title !== undefined ? { title: String(args.title) } : {}),
+				...(args.include_attachments !== undefined ? { includeAttachments: args.include_attachments === true } : {}),
 				...placeArgs(args),
 			}),
 	},

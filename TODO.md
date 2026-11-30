@@ -41,6 +41,16 @@ Everything decided and buildable here is built. What is left needs your hands.
   Settings > MCP > Connect a client, install, paste the token, and call a tool
   from a chat. Then close Juno, check the chat says Juno is not running, and
   open it again.
+- **No client has been shown a picture or the single-copy result yet.**
+  Version 1.4.4 sends a tool's result once, as text, and no longer as
+  `structuredContent` too (decision 86), and it can send pictures (decision
+  87). Both are tested against the SDK's own client and in the smoke run, and
+  neither against Claude Desktop or Claude Code. Connect one, ask it to list
+  clients and check the answer is read as before, then ask it to look at a
+  scanned PDF on a client's Documents tab (`documents.view`) and at a photo
+  attached to a mail, and write down whether it sees them and whether three
+  pages in one call come through. If a reply is refused for its size, the
+  ceiling is `PICTURE_LIMITS.maxBytes` in `services/agent-pictures.ts`.
 - **The example styled mail has not been read in a real mail client yet.**
   Start a copy of it (Mail, Styled mail, the example, Use a copy), address it
   to yourself and send it. Put a real logo and a real
@@ -151,6 +161,28 @@ The file is read only from the code side. These are yours to draw or tidy.
 
 Nothing here needs a decision, only time.
 
+- **Keeping a mail as a document has no place in the window.** An agent can
+  (`documents.import_message`, decision 88) and a person cannot: the reader's
+  "..." and the list's right-click menu have no "Keep as document". The
+  service is `mail-document.keepMessage` and takes a message id, where the
+  mail menu is asked about a thread, so the item also needs the message in
+  view passed along (`services/menu-registry.ts`, the `mail` kind), an IPC
+  channel, and the place question for a conversation filed under nothing
+  (`AttachmentPlacePage`). Draw the menu item first.
+- **Forward in the composer carries no attachments.** The window's Forward
+  starts from `replySeed`, which is text. `mail-outbox-files.forward` makes
+  the draft with the original's files on it and is what an agent calls
+  (`mail.forward`); pointing the Forward button at it changes what Forward
+  does for a person, so it waits for a yes.
+- **`documents.list` has no page.** It returns every document of the client,
+  the project or the whole business, without bodies since 1.4.4. A limit in
+  the service would also cut the window's list, which reads all of them, so
+  it needs the page-by-page helper the clients and notes lists have
+  (`src/lib/list-all-*.ts`) first.
+- **A scan read through wasm is drawn without it.** The window that draws a
+  PDF page for an agent loads pdf.js with no fonts and no decoders beside it,
+  as the viewer in the app does, so a page whose pictures are JPEG 2000 may
+  come out blank where they are. No real scan has been tried.
 - **A page cannot be duplicated or copied yet.** Its pictures live in a folder
   named after the page (decision 68), so a copy would need its own folder and
   its blocks pointed at it. The service refuses with a sentence until then.
@@ -202,6 +234,14 @@ Written down so nobody builds them by accident.
 - **No OCR for scans.** A PDF with no text layer cannot be matched to a
   document, only imported. OCR needs a large engine and language data shipped
   in the app, which is a decision about installer size and not a missing piece.
+  An agent can look at the pages (`documents.view`, decision 87) and read them
+  itself; Juno still stores no words for them.
+- **No tool hands an agent a file's bytes, and none loads a remote picture.**
+  What it gets is words, or a drawing of the file (decision 87). A "download
+  attachment" tool or a "load images" argument would undo the bounds that
+  decision sets.
+- **No bulk `documents.link`.** It would be `documents.move_many` without the
+  check that a title is unique in a place (decision 86).
 - **An automation cannot pass one step's result to the next.** Anything that
   needs the output of a previous step is a job for an agent, which can read and
   then decide, rather than for a recording.

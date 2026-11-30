@@ -35,6 +35,13 @@ neither Word nor PowerPoint, so a Word file shows as HTML there on every
 machine; `JUNO_SMOKE_OFFICE=1` lets it use them where they are installed
 (decision 83). Close any Office it leaves behind yourself, and only the ones
 you started.
+Every smoke run also calls the agent server as a client would, with a token
+(`electron/main/smoke-agent.ts`): a batch read has to come back as one block of
+text, sent once, and a PDF, a large picture and an SVG as picture blocks that
+are the right size and not blank. That is the only run of the hidden window
+that draws pictures for an agent. A demo run also keeps a mail as a PDF through
+the real printer and reads its header back. The line to look for is
+`SMOKE_AGENT`.
 `JUNO_SMOKE_MANY=1` seeds 500 clients and prints how long the Clients list takes
 to show them and how a scroll holds up. `JUNO_SMOKE_PERF=1` is the timing run
 (`electron/main/smoke-perf.ts`): it seeds 500 clients, 150 projects, 300

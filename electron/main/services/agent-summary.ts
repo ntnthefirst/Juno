@@ -110,6 +110,7 @@ const VERBS: Record<string, string> = {
 	unlink_project: "Unlink the project from",
 	add_file_from_mail: "File a mail attachment in",
 	attach_project_file: "Attach a project file to",
+	attach_from_mail: "Attach a received file to",
 	refresh: "Fetch again",
 	preview: "Look at a",
 };
@@ -150,6 +151,8 @@ function special(toolName: string, args: Record<string, unknown>, db: Db): strin
 			return typeof args.subject === "string" && args.subject ? `Write the draft "${clip(args.subject)}"` : "Write a mail draft";
 		case "mail.reply":
 			return named ? `Write a reply to "${named}"` : "Write a reply to a mail";
+		case "mail.forward":
+			return named ? `Write a forward of "${named}"` : "Write a forward of a mail";
 		case "mail.send":
 			return named ? `Send the draft "${named}"` : "Send a draft";
 		case "mail.styled.create":
@@ -157,6 +160,10 @@ function special(toolName: string, args: Record<string, unknown>, db: Db): strin
 		// A request an older version parked. The tool is gone; the sentence still reads.
 		case "mail.send_from_template":
 			return named ? `Send a mail from the template "${named}"` : "Send a mail from a template";
+		case "clients.update_details":
+			return named ? `Change the details of "${named}"` : "Change a client's details";
+		case "clients.remove_details":
+			return named ? `Remove details from "${named}"` : "Remove details from a client";
 		case "mail.sync":
 			return "Fetch new mail";
 		case "documents.import":
@@ -165,6 +172,8 @@ function special(toolName: string, args: Record<string, unknown>, db: Db): strin
 			return typeof args.file_name === "string" && args.file_name ? `Keep "${clip(args.file_name)}" as a document` : "Keep a file as a document";
 		case "documents.import_from_thread":
 			return named ? `Keep the attachments of "${named}" as documents` : "Keep a conversation's attachments as documents";
+		case "documents.import_message":
+			return named ? `Keep the mail "${named}" as a document` : "Keep a mail as a document";
 		case "documents.list_from_thread":
 			return named ? `Look at the attachments of "${named}"` : "Look at a conversation's attachments";
 		case "time.start":

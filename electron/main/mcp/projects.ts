@@ -21,6 +21,7 @@ import type {
 import * as assets from "../services/project-assets";
 import * as commands from "../services/project-commands";
 import * as links from "../services/project-links";
+import * as projectProfile from "../services/project-profile";
 import * as timeline from "../services/project-timeline";
 import * as projects from "../services/projects";
 import type { ToolDescriptor } from "./types";
@@ -143,6 +144,25 @@ export const projectTools: ToolDescriptor[] = [
 			additionalProperties: false,
 		},
 		handler: (args) => projects.get(args.project_id as string),
+	},
+	{
+		name: "projects.get_full",
+		title: "Read a project with what belongs to it",
+		description:
+			"One project with everything attached, in one call: the row, its client's name and its status as it " +
+			"reads, its links, where its files are kept, its files by name (at most 25; total is the real count) " +
+			"and how many documents, mail conversations and start commands it has. Use it instead of " +
+			"projects.get, projects.list_links, projects.get_storage and projects.list_assets. Null when the " +
+			"project does not exist or was deleted.",
+		readOnly: true,
+		requiresConfirmation: false,
+		inputSchema: {
+			type: "object",
+			properties: { project_id: { type: "string", description: "The project's id." } },
+			required: ["project_id"],
+			additionalProperties: false,
+		},
+		handler: (args) => projectProfile.full(args.project_id as string),
 	},
 	{
 		name: "projects.create",

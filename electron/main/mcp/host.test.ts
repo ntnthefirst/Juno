@@ -173,6 +173,8 @@ describe("the permission table", () => {
 		expect(permissions.rowOf("clients.delete")).toBe("delete");
 		expect(permissions.rowOf("mail.draft")).toBe("drafts");
 		expect(permissions.rowOf("mail.reply")).toBe("drafts");
+		expect(permissions.rowOf("mail.forward")).toBe("drafts");
+		expect(permissions.rowOf("mail.outbox.attach_from_mail")).toBe("drafts");
 		expect(permissions.rowOf("time.start")).toBe("change");
 		expect(permissions.rowOf("mail.blocks.create")).toBe("change");
 	});
@@ -511,7 +513,8 @@ describe("what the declarations promise", () => {
 					!localOnly.has(tool.name),
 			)
 			.map((tool) => tool.name);
-		expect(unguarded).toEqual(["mail.draft", "mail.reply", "mail.styled.create"]);
+		// The four that write a draft. A draft opens in the editor and nothing leaves.
+		expect(unguarded).toEqual(["mail.draft", "mail.forward", "mail.reply", "mail.styled.create"]);
 	});
 
 	it("has no tool that unlocks Juno or approves an action", () => {
@@ -609,6 +612,50 @@ describe("actions on a selection", () => {
 		expect((await notes.list()).map((note) => note.title)).toEqual(["Workshop checklist (copy)"]);
 	});
 
+	it("moves several documents as a change and parks a bulk removal naming every document", async () => {
+		expect(permissions.rowOf("documents.move")).toBe("change");
+		expect(permissions.rowOf("documents.move_many")).toBe("change");
+		expect(permissions.rowOf("documents.remove_many")).toBe("delete");
+		expect(permissions.isLockedTool("documents.remove_many")).toBe(true);
+
+		const { mkdtempSync } = await import("node:fs");
+		const documents = await import("../services/documents");
+		const { importFile } = await import("../services/document-import");
+		const clients = await import("../services/clients");
+		documents.configureDocumentStorage(mkdtempSync(join(tmpdir(), "juno-host-docs-")));
+		const acme = await clients.create({ name: "Acme" });
+		const made = [];
+		for (const fileName of ["Offerte.txt", "Plan.txt"]) {
+			made.push(
+				await importFile({ source: { kind: "bytes", fileName, data: new Uint8Array(Buffer.from(fileName)) }, clientId: null }),
+			);
+		}
+		const ids = made.map((record) => record.id);
+
+		const parkedMove = (await callTool("documents.move_many", { document_ids: ids, client_id: acme.id })) as Parked;
+		expect(parkedMove.status).toBe("pending");
+		expect(parkedMove.summary).toBe("Move 2 documents");
+		const [pendingMove] = await actions.list({ states: ["pending"] });
+		expect(pendingMove!.preview).toContain("Each is kept under Acme afterwards.");
+		expect(pendingMove!.preview).toContain("- Offerte\n- Plan");
+		await actions.approve(parkedMove.actionId);
+		expect(await documents.list({ clientId: acme.id })).toHaveLength(2);
+
+		forceSettings({ read: "allow", change: "allow", drafts: "allow", send: "allow", delete: "allow" });
+		const parked = (await callTool("documents.remove_many", { document_ids: ids })) as Parked;
+		expect(parked.status).toBe("pending");
+		expect(parked.summary).toBe("Remove 2 documents");
+		const pending = (await actions.list({ states: ["pending"] }))[0]!;
+		expect(pending.preview).toContain("- Offerte\n- Plan");
+		expect(await documents.list({ clientId: acme.id })).toHaveLength(2);
+
+		await actions.approve(parked.actionId);
+		expect(await documents.list({ clientId: acme.id })).toHaveLength(0);
+		await expect(callTool("documents.remove_many", { document_ids: [ids[0], "missing"] })).rejects.toThrow(
+			/No document with id "missing"/,
+		);
+	});
+
 	it("refuses at once a bulk client call that names a client nobody has", async () => {
 		const clients = await import("../services/clients");
 		const real = await clients.create({ name: "Van Damme" });
@@ -616,6 +663,174 @@ describe("actions on a selection", () => {
 			/No client with id "missing"/,
 		);
 		expect(await actions.list({ states: ["pending"] })).toHaveLength(0);
+	});
+});
+
+describe("what a list hands an agent", () => {
+	it("lists documents without their bodies, and keeps the body on the single read", async () => {
+		const pages = await import("../services/pages");
+		const page = await pages.create({
+			title: "Afspraken",
+			blocks: [{ id: "b1", type: "text", text: "De plaatsing is op dinsdag." }],
+		} as never);
+
+		const rows = (await callTool("documents.list", {})) as Record<string, unknown>[];
+		expect(rows.map((row) => row.title)).toEqual(["Afspraken"]);
+		expect("bodyHtml" in rows[0]!).toBe(false);
+		const own = (await callTool("documents.list_unfiled", {})) as Record<string, unknown>[];
+		expect("bodyHtml" in own[0]!).toBe(false);
+		expect(JSON.stringify(rows)).not.toContain("plaatsing");
+
+		const whole = (await callTool("documents.get", { id: page.document.id })) as { bodyHtml: string };
+		expect(whole.bodyHtml).toContain("De plaatsing is op dinsdag.");
+		// The window's list is the same service with the body asked for.
+		const documents = await import("../services/documents");
+		expect((await documents.list({ withBody: true }))[0]!.bodyHtml).toContain("plaatsing");
+		expect((await documents.list())[0]!.bodyHtml).toContain("plaatsing");
+	});
+
+	it("lists the outbox with a snippet in place of each body", async () => {
+		configureCredentialStore(new MemoryCredentialStore());
+		const account = await mailAccounts.create({ email: "me@juno.test", imapHost: "imap.juno.test", password: "secret" });
+		const draft = (await callTool("mail.draft", {
+			account_id: account.id,
+			to: [{ address: "laura@obet.be" }],
+			subject: "Plaatsing",
+			body_text: `Dag Laura,\n\n${"De plaatsing is op dinsdag. ".repeat(40)}`,
+		})) as { id: string };
+
+		const rows = (await callTool("mail.outbox.list", {})) as Record<string, unknown>[];
+		expect(rows).toHaveLength(1);
+		expect("bodyText" in rows[0]!).toBe(false);
+		expect("bodyHtml" in rows[0]!).toBe(false);
+		expect(rows[0]!.snippet).toMatch(/^Dag Laura, De plaatsing is op dinsdag\./);
+		expect(String(rows[0]!.snippet).length).toBeLessThanOrEqual(200);
+
+		const whole = (await callTool("mail.outbox.get", { id: draft.id })) as { bodyText: string; bodyMarkdown: string };
+		expect(whole.bodyText.length).toBeGreaterThan(1000);
+		const outbox = await import("../services/mail-outbox");
+		expect((await outbox.list({ withBody: true }))[0]!.bodyText.length).toBeGreaterThan(1000);
+	});
+
+	it("filters threads by the project they are filed under and by the kind of folder", async () => {
+		configureCredentialStore(new MemoryCredentialStore());
+		const account = await mailAccounts.create({ email: "me@juno.test", imapHost: "imap.juno.test", password: "secret" });
+		const projects = await import("../services/projects");
+		const kitchen = await projects.create({ name: "Keuken" });
+		const connection = getConnection();
+		const run = (statement: string, ...values: unknown[]) => connection.prepare(statement).run(...(values as never[]));
+		const stamp = "2026-10-02T09:00:00.000Z";
+		for (const [id, path, use] of [["f-in", "INBOX", "inbox"], ["f-sent", "Sent", "sent"]]) {
+			run(
+				"INSERT INTO mail_folders (id, owner_id, created_at, updated_at, account_id, path, name, special_use) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+				id, "owner", stamp, stamp, account.id, path, path, use,
+			);
+		}
+		for (const [id, folder, project] of [["t-in", "f-in", null], ["t-sent", "f-sent", kitchen.id]]) {
+			run(
+				"INSERT INTO mail_threads (id, owner_id, created_at, updated_at, account_id, subject, subject_norm, project_id, first_message_at, last_message_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+				id, "owner", stamp, stamp, account.id, id, id, project, stamp, stamp,
+			);
+			run(
+				"INSERT INTO mail_messages (id, owner_id, created_at, updated_at, account_id, folder_id, thread_id, uid, message_id, from_address, internal_date) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+				`${id}-m`, "owner", stamp, stamp, account.id, folder, id, 1, `<${id}@x.test>`, "laura@obet.be", stamp,
+			);
+		}
+		const ids = async (args: Record<string, unknown>) =>
+			((await callTool("mail.threads.list", args)) as { id: string }[]).map((row) => row.id).sort();
+		expect(await ids({})).toEqual(["t-in", "t-sent"]);
+		expect(await ids({ folder_use: "sent" })).toEqual(["t-sent"]);
+		expect(await ids({ folder_use: "inbox" })).toEqual(["t-in"]);
+		expect(await ids({ project_id: kitchen.id })).toEqual(["t-sent"]);
+		expect(await callTool("mail.threads.list_ids", { project_id: kitchen.id })).toEqual(["t-sent"]);
+		expect(await callTool("mail.threads.list_ids", { folder_use: "inbox" })).toEqual(["t-in"]);
+	});
+});
+
+describe("a client's details in one call", () => {
+	type Parked = { status: string; actionId: string; summary: string };
+
+	async function hyge() {
+		const intake = await import("../services/client-intake");
+		const profile = await import("../services/client-profile");
+		const client = await intake.createWithContact({
+			name: "Hyge bv",
+			emails: [{ email: "info@hyge.be" }, { email: "facturatie@hyge.be", label: "Facturatie" }],
+			contacts: [{ name: "Jan Peeters" }],
+		});
+		return { client, read: async () => (await profile.full(client.id))! };
+	}
+
+	it("reads the whole client without asking", async () => {
+		const { client } = await hyge();
+		const read = (await callTool("clients.get_full", { client_id: client.id })) as { emails: unknown[]; contacts: unknown[] };
+		expect(read.emails).toHaveLength(2);
+		expect(read.contacts).toHaveLength(1);
+		expect(permissions.rowOf("clients.get_full")).toBe("read");
+		expect(permissions.rowOf("projects.get_full")).toBe("read");
+	});
+
+	it("parks adds and edits as one request in plain words, and runs them at once when changes are allowed", async () => {
+		const { client, read } = await hyge();
+		expect(permissions.rowOf("clients.update_details")).toBe("change");
+		const args = {
+			client_id: client.id,
+			add_phones: [{ phone: "+32 470 12 34 56", label: "Gsm" }],
+			update_emails: [{ id: (await read()).emails[1]!.id, is_primary: true }],
+		};
+		const parked = (await callTool("clients.update_details", args)) as Parked;
+		expect(parked.status).toBe("pending");
+		expect(parked.summary).toBe("Change 2 details of Hyge bv");
+		const [pending] = await actions.list({ states: ["pending"] });
+		expect(pending!.preview).toContain("- Phone +32 470 12 34 56 (Gsm), primary");
+		expect(pending!.preview).toContain("- Email facturatie@hyge.be (Facturatie): made primary");
+		expect((await read()).phones).toHaveLength(0);
+
+		await actions.approve(parked.actionId);
+		expect((await read()).phones).toHaveLength(1);
+		expect((await read()).emails[0]).toMatchObject({ email: "facturatie@hyge.be", isPrimary: true });
+
+		await permissions.setPermissions({ change: "allow" });
+		const direct = (await callTool("clients.update_details", {
+			client_id: client.id,
+			add_links: [{ url: "hyge.be" }],
+		})) as { links: unknown[] };
+		expect(direct.links).toHaveLength(1);
+	});
+
+	it("parks a removal whatever the levels say, names every row, and removes nothing until approved", async () => {
+		const { client, read } = await hyge();
+		forceSettings({ read: "allow", change: "allow", drafts: "allow", send: "allow", delete: "allow" });
+		expect(permissions.rowOf("clients.remove_details")).toBe("delete");
+		expect(permissions.isLockedTool("clients.remove_details")).toBe(true);
+		const before = await read();
+
+		const parked = (await callTool("clients.remove_details", {
+			client_id: client.id,
+			email_ids: [before.emails[1]!.id],
+			contact_ids: [before.contacts[0]!.id],
+		})) as Parked;
+		expect(parked.status).toBe("pending");
+		expect(parked.summary).toBe("Remove 2 details of Hyge bv");
+		const [pending] = await actions.list({ states: ["pending"] });
+		expect(pending!.preview).toContain("- Email facturatie@hyge.be (Facturatie)");
+		expect(pending!.preview).toContain("- Contact Jan Peeters");
+		expect(await read()).toEqual(before);
+
+		await actions.approve(parked.actionId);
+		expect((await read()).emails).toHaveLength(1);
+		expect((await read()).contacts).toHaveLength(0);
+	});
+
+	it("has no way to remove through the tool that adds, and refuses a dead request at once", async () => {
+		const { client } = await hyge();
+		const schema = toolByName("clients.update_details")!.inputSchema as { properties: Record<string, unknown> };
+		expect(Object.keys(schema.properties).filter((key) => /remove|delete|_ids$/.test(key))).toEqual([]);
+		await expect(callTool("clients.remove_details", { client_id: client.id, phone_ids: ["missing"] })).rejects.toThrow(
+			/No phone with id "missing"/,
+		);
+		await expect(callTool("clients.update_details", { client_id: client.id })).rejects.toThrow(/Nothing to change/);
+		expect(await actions.list({})).toHaveLength(0);
 	});
 });
 

@@ -82,11 +82,8 @@ export async function create(input: ClientPhoneInput, db: Db = getDb()): Promise
 	return insertPhone(input, db);
 }
 
-export async function update(
-	id: string,
-	patch: ClientPhonePatch,
-	db: Db = getDb(),
-): Promise<ClientPhone> {
+/** The synchronous body of `update`, so a caller can compose it into one transaction. */
+export function updatePhone(id: string, patch: ClientPhonePatch, db: Db): ClientPhone {
 	return db.transaction((tx) => {
 		livePhone(id, tx);
 
@@ -99,7 +96,12 @@ export async function update(
 	});
 }
 
-export async function remove(id: string, db: Db = getDb()): Promise<ClientPhone> {
+export async function update(id: string, patch: ClientPhonePatch, db: Db = getDb()): Promise<ClientPhone> {
+	return updatePhone(id, patch, db);
+}
+
+/** The synchronous body of `remove`, so a caller can compose it into one transaction. */
+export function removePhone(id: string, db: Db): ClientPhone {
 	const stamp = now();
 	const row = db
 		.update(clientPhones)
@@ -109,6 +111,10 @@ export async function remove(id: string, db: Db = getDb()): Promise<ClientPhone>
 		.get();
 	if (!row) throw new Error(`No phone number with id "${id}" to remove. It may already be deleted.`);
 	return row;
+}
+
+export async function remove(id: string, db: Db = getDb()): Promise<ClientPhone> {
+	return removePhone(id, db);
 }
 
 export async function restore(id: string, db: Db = getDb()): Promise<ClientPhone> {

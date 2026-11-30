@@ -29,7 +29,9 @@ import {
 	iworkPicture,
 	MAX_HELD_BYTES,
 	preview,
+	PREVIEW_BATCH,
 	previewForAgent,
+	readForAgent,
 	sanitiseDocumentHtml,
 	servePreview,
 } from "./file-preview";
@@ -269,6 +271,45 @@ describe("a preview", () => {
 		const picture = await previewForAgent(bytes("pixel.png", PNG_BYTES), db);
 		expect(picture).toMatchObject({ kind: "image", text: null, sheets: null });
 		expect(JSON.stringify(picture)).not.toContain("app://");
+	});
+
+	it("reads several files in one call, each shorter, and keeps going past one that cannot be read", async () => {
+		const db = freshDb();
+		const long = "woord ".repeat(30_000);
+		const rows = Array.from({ length: 150 }, (_, n) => `rij ${n},x`).join("\n");
+		const batch = await readForAgent(
+			{
+				sources: [
+					bytes("lang.txt", long),
+					bytes("lijst.csv", rows),
+					{ kind: "document", documentId: "missing" },
+					bytes("kort.txt", "kort"),
+				],
+			},
+			db,
+		);
+		if (!("items" in batch)) throw new Error("A list came back as one file.");
+		expect(batch.items).toHaveLength(4);
+		const [text, sheet, missing, short] = batch.items;
+		// Four files share the budget, so each gets a quarter of it.
+		expect(text).toMatchObject({ truncated: true });
+		expect((text as { text: string }).text).toHaveLength(PREVIEW_BATCH.totalCharacters / 4);
+		expect((sheet as { sheets: { rows: string[][]; truncatedRows: boolean }[] }).sheets[0]).toMatchObject({ truncatedRows: true });
+		expect((sheet as { sheets: { rows: string[][] }[] }).sheets[0]!.rows).toHaveLength(PREVIEW_BATCH.rows);
+		expect(missing).toMatchObject({ source: { kind: "document", documentId: "missing" } });
+		expect((missing as { error: string }).error).toMatch(/no file yet/);
+		expect(short).toMatchObject({ text: "kort", truncated: false });
+	});
+
+	it("gives one named file its whole preview, and refuses none, both or too many", async () => {
+		const db = freshDb();
+		const one = await readForAgent({ source: bytes("kort.txt", "kort"), sources: [] }, db);
+		expect(one).toMatchObject({ kind: "text", text: "kort" });
+		await expect(readForAgent({ source: null, sources: [] }, db)).rejects.toThrow(/Name one of/);
+		await expect(readForAgent({ source: bytes("a.txt", "a"), sources: [bytes("b.txt", "b")] }, db)).rejects.toThrow(/not both/);
+		await expect(
+			readForAgent({ sources: Array.from({ length: 11 }, (_, n) => bytes(`${n}.txt`, "x")) }, db),
+		).rejects.toThrow(/At most 10/);
 	});
 
 	it("holds no more than its ceiling of bytes in memory, dropping the oldest address first", async () => {

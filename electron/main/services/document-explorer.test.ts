@@ -263,6 +263,93 @@ describe("moving, duplicating, copying and renaming", () => {
 	});
 });
 
+describe("several documents at once", () => {
+	async function three(db: Awaited<ReturnType<typeof setUp>>["db"], clientId: string) {
+		const made = [];
+		for (const name of ["Offerte.txt", "Plan.txt", "Notities.txt"]) {
+			made.push(await importFile({ source: bytes(name, `inhoud van ${name}`), clientId }, db));
+		}
+		return made;
+	}
+
+	it("moves them together to a project, by the owner rule, and returns rows without a body", async () => {
+		const { db, acme, other } = await setUp();
+		const site = await projects.create({ name: "Webshop", clientId: other.id }, db);
+		const made = await three(db, acme.id);
+
+		const moved = await organise.moveMany(made.map((record) => record.id), { projectId: site.id }, db);
+		expect(moved.map((row) => [row.title, row.clientId, row.projectId])).toEqual([
+			["Offerte", other.id, site.id],
+			["Plan", other.id, site.id],
+			["Notities", other.id, site.id],
+		]);
+		expect(moved.every((row) => !("bodyHtml" in row))).toBe(true);
+		expect(await documents.list({ clientId: acme.id }, db)).toEqual([]);
+
+		// One already there is left alone and not in the result.
+		expect(await organise.moveMany([made[0]!.id], { projectId: site.id }, db)).toEqual([]);
+	});
+
+	it("moves none when the place already has one of the titles, or two of them share one", async () => {
+		const { db, acme, other } = await setUp();
+		const made = await three(db, acme.id);
+		await importFile({ source: bytes("Plan.txt", "een ander plan"), clientId: other.id }, db);
+		await expect(organise.moveMany(made.map((record) => record.id), { clientId: other.id }, db)).rejects.toThrow(
+			/Brouwerij Noord already has a document named "Plan"/,
+		);
+		expect((await documents.list({ clientId: acme.id }, db)).map((row) => row.title).sort()).toEqual(["Notities", "Offerte", "Plan"]);
+
+		// The same title from two places, going to a third.
+		const { db: second, acme: a, other: b } = await setUp();
+		const one = await importFile({ source: bytes("Offerte.txt", "een"), clientId: a.id }, second);
+		const two = await importFile({ source: bytes("Offerte.txt", "twee"), clientId: b.id }, second);
+		await expect(organise.moveMany([one.id, two.id], { clientId: null, projectId: null }, second)).rejects.toThrow(
+			/already a document named "Offerte"/,
+		);
+		expect((await documents.get(one.id, second))!.clientId).toBe(a.id);
+	});
+
+	it("removes them together, leaves a removed one alone, and refuses a list with an id nobody has", async () => {
+		const { db, acme } = await setUp();
+		const made = await three(db, acme.id);
+		await documents.remove(made[2]!.id, db);
+
+		const removed = await organise.removeMany(made.map((record) => record.id), db);
+		expect(removed.map((row) => row.title)).toEqual(["Offerte", "Plan"]);
+		expect(await documents.list({ clientId: acme.id }, db)).toEqual([]);
+
+		const again = await three(db, acme.id);
+		await expect(organise.removeMany([again[0]!.id, "missing"], db)).rejects.toThrow(/No document with id "missing"/);
+		expect(await documents.list({ clientId: acme.id }, db)).toHaveLength(3);
+		await expect(organise.moveMany([], { clientId: acme.id }, db)).rejects.toThrow(/at least one document/);
+	});
+
+	it("puts every title and the place in the review, and refuses a move that could not run before it is parked", async () => {
+		const { db, acme, other, website } = await setUp();
+		const made = await three(db, other.id);
+		const ids = made.map((record) => record.id);
+
+		const move = organise.reviewMany({ action: "move", place: { projectId: website.id } }, ids, db);
+		expect(move.summary).toBe("Move 3 documents");
+		expect(move.preview).toContain("Each is kept under Website (Acme) afterwards.");
+		expect(move.preview).toContain("- Offerte\n- Plan\n- Notities");
+		// A rehearsal: nothing moved.
+		expect(await documents.list({ clientId: other.id }, db)).toHaveLength(3);
+
+		const remove = organise.reviewMany({ action: "remove" }, ids, db);
+		expect(remove.summary).toBe("Remove 3 documents");
+		expect(remove.preview).toContain("- Offerte\n- Plan\n- Notities");
+
+		await importFile({ source: bytes("Plan.txt", "al daar"), clientId: acme.id }, db);
+		expect(() => organise.reviewMany({ action: "move", place: { clientId: acme.id } }, ids, db)).toThrow(
+			/Acme already has a document named "Plan"/,
+		);
+		expect(() => organise.reviewMany({ action: "move", place: { clientId: other.id } }, ids, db)).toThrow(
+			/There already, or removed: every one/,
+		);
+	});
+});
+
 describe("a mail attachment kept as a document", () => {
 	async function withAttachment(connection: ReturnType<typeof freshConnection>["connection"], clientId: string, fileName: string, data: Uint8Array) {
 		const mailDir = mkdtempSync(join(tmpdir(), "juno-explorer-mail-"));

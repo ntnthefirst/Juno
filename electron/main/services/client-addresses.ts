@@ -90,11 +90,8 @@ export async function create(
 	return insertAddress(input, db);
 }
 
-export async function update(
-	id: string,
-	patch: ClientAddressPatch,
-	db: Db = getDb(),
-): Promise<ClientAddress> {
+/** The synchronous body of `update`, so a caller can compose it into one transaction. */
+export function updateAddress(id: string, patch: ClientAddressPatch, db: Db): ClientAddress {
 	return db.transaction((tx) => {
 		liveAddress(id, tx);
 
@@ -112,7 +109,12 @@ export async function update(
 	});
 }
 
-export async function remove(id: string, db: Db = getDb()): Promise<ClientAddress> {
+export async function update(id: string, patch: ClientAddressPatch, db: Db = getDb()): Promise<ClientAddress> {
+	return updateAddress(id, patch, db);
+}
+
+/** The synchronous body of `remove`, so a caller can compose it into one transaction. */
+export function removeAddress(id: string, db: Db): ClientAddress {
 	const stamp = now();
 	const row = db
 		.update(clientAddresses)
@@ -122,6 +124,10 @@ export async function remove(id: string, db: Db = getDb()): Promise<ClientAddres
 		.get();
 	if (!row) throw new Error(`No address with id "${id}" to remove. It may already be deleted.`);
 	return row;
+}
+
+export async function remove(id: string, db: Db = getDb()): Promise<ClientAddress> {
+	return removeAddress(id, db);
 }
 
 export async function restore(id: string, db: Db = getDb()): Promise<ClientAddress> {

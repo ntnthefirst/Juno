@@ -16,6 +16,8 @@
  * - Everything a call writes is written in one transaction.
  */
 
+import type { Db } from "../db";
+
 /** The most rows one call may name. A selection larger than this is a mistake, not a task. */
 export const MAX_BULK_IDS = 500;
 
@@ -75,4 +77,24 @@ export function reviewOf(
 		parts.push(`${skippedAs}, so left alone: ${skipped.map((row) => row.name || "Untitled").join(", ")}.`);
 	}
 	return { summary: `${verb} ${counted(acting.length, noun)}`, preview: parts.join("\n\n") };
+}
+
+const ROLLBACK = Symbol("rollback");
+
+/**
+ * Runs a change and undoes it, so what it would do, and whether it can, are
+ * known before a person is asked. A request that could never run is refused
+ * when it is made instead of waiting for an approval that would fail.
+ */
+export function rehearse<T>(db: Db, work: (tx: Db) => T): T {
+	let result: T | undefined;
+	try {
+		db.transaction((tx) => {
+			result = work(tx);
+			throw ROLLBACK;
+		});
+	} catch (cause) {
+		if (cause !== ROLLBACK) throw cause;
+	}
+	return result as T;
 }

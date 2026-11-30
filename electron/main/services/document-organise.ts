@@ -16,18 +16,19 @@
  *
  * No Electron import, so every rule here is covered by a test.
  */
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import { copyFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { extensionOf } from "../../shared/mime";
 import type { DocumentMoveInput, DocumentPlace } from "../../shared/types";
 import { getDb, type Db } from "../db";
-import { now } from "../db/columns";
+import { LOCAL_OWNER_ID, now } from "../db/columns";
 import { documents } from "../db/schema";
-import { assertTitleFree, availableTitle, resolvePlace } from "./document-place";
+import { cleanIds, rehearse, requireAll, reviewOf, type BulkReview } from "./bulk";
+import { assertTitleFree, availableTitle, resolvePlace, type ResolvedPlace } from "./document-place";
 import * as versions from "./document-versions";
 import * as pages from "./pages";
-import { documentStorageDir, fileNameFor, get, type DocumentRecord } from "./documents";
+import { documentStorageDir, fileNameFor, get, toListRow, type DocumentListRow, type DocumentRecord } from "./documents";
 
 const MAX_TITLE = 200;
 
@@ -154,4 +155,134 @@ export async function duplicate(id: string, db: Db = getDb()): Promise<DocumentR
  */
 export async function copyTo(id: string, target: DocumentMoveInput, db: Db = getDb()): Promise<DocumentRecord> {
 	return copyInto(id, target, true, db);
+}
+
+/* ---------------------------------------------------------------- several */
+
+const NOUN = { one: "document", many: "documents" };
+
+type DocumentRow = typeof documents.$inferSelect;
+
+/**
+ * The rows a bulk call names, deleted or not, in the order given. Every id
+ * must be one of this owner's documents or nothing happens (services/bulk.ts).
+ */
+function ownRows(ids: unknown, db: Db): DocumentRow[] {
+	const wanted = cleanIds(ids, NOUN);
+	const rows = db
+		.select()
+		.from(documents)
+		.where(and(inArray(documents.id, wanted), eq(documents.ownerId, LOCAL_OWNER_ID)))
+		.all();
+	const byId = new Map(rows.map((row) => [row.id, row]));
+	requireAll(wanted, new Set(byId.keys()), NOUN);
+	return wanted.map((id) => byId.get(id)!);
+}
+
+function inPlace(row: DocumentRow, place: ResolvedPlace): boolean {
+	return row.clientId === place.clientId && row.projectId === place.projectId;
+}
+
+/** Where a place is, in words: a project by its name, a client by its, or Files for neither. */
+function placeName(place: ResolvedPlace): string {
+	if (place.projectName) return place.clientName ? `${place.projectName} (${place.clientName})` : place.projectName;
+	return place.clientName ?? "Files";
+}
+
+/**
+ * Moves each document, inside the caller's transaction. One already there, or
+ * deleted, is left alone. A title the place already has, or two of the moved
+ * documents sharing one, refuses the whole call: each is checked against what
+ * is there by then, the ones moved before it included.
+ */
+function moveRows(rows: DocumentRow[], place: ResolvedPlace, tx: Db): string[] {
+	const stamp = now();
+	const moved: string[] = [];
+	for (const row of rows) {
+		if (row.deletedAt !== null || inPlace(row, place)) continue;
+		assertTitleFree(place, row.title, tx, row.id);
+		tx.update(documents)
+			.set({ clientId: place.clientId, projectId: place.projectId, updatedAt: stamp })
+			.where(eq(documents.id, row.id))
+			.run();
+		moved.push(row.id);
+	}
+	return moved;
+}
+
+async function listRows(ids: string[], db: Db): Promise<DocumentListRow[]> {
+	const out: DocumentListRow[] = [];
+	for (const id of ids) {
+		const record = await get(id, db);
+		if (record) out.push(toListRow(record));
+	}
+	return out;
+}
+
+/**
+ * Keeps several documents under another client or project, in one go and by
+ * the same rule as `move`. All of them move or none does. Returns the ones it
+ * moved, without their bodies.
+ */
+export async function moveMany(ids: string[], input: DocumentMoveInput, db: Db = getDb()): Promise<DocumentListRow[]> {
+	const moved = db.transaction((tx) => moveRows(ownRows(ids, tx), resolvePlace(input, tx), tx));
+	return listRows(moved, db);
+}
+
+/**
+ * Soft deletes several documents in one go. One already deleted is left
+ * alone. Returns the ones it removed, as they were.
+ */
+export async function removeMany(ids: string[], db: Db = getDb()): Promise<DocumentListRow[]> {
+	const live = ownRows(ids, db).filter((row) => row.deletedAt === null);
+	const before = await listRows(
+		live.map((row) => row.id),
+		db,
+	);
+	if (live.length === 0) return [];
+	const stamp = now();
+	db.transaction((tx) => {
+		tx.update(documents)
+			.set({ deletedAt: stamp, updatedAt: stamp })
+			.where(
+				inArray(
+					documents.id,
+					live.map((row) => row.id),
+				),
+			)
+			.run();
+	});
+	return before;
+}
+
+/**
+ * What a person reads before an agent's bulk call on documents runs: every
+ * document by its title, and where they go. A move is rehearsed and rolled
+ * back first, so one that would meet a title already there is refused when it
+ * is asked for and not when it is approved.
+ */
+export function reviewMany(
+	request: { action: "move"; place: DocumentMoveInput } | { action: "remove" },
+	ids: string[],
+	db: Db = getDb(),
+): BulkReview {
+	const rows = ownRows(ids, db);
+	if (request.action === "remove") {
+		return reviewOf(
+			{ verb: "Remove", noun: NOUN, afterwards: "Each stays on this machine and can be brought back.", skippedAs: "Removed already" },
+			rows.map((row) => ({ name: row.title, skipped: row.deletedAt !== null })),
+		);
+	}
+	const place = resolvePlace(request.place, db);
+	const review = reviewOf(
+		{
+			verb: "Move",
+			noun: NOUN,
+			afterwards: `Each is kept under ${placeName(place)} afterwards. Only where it is kept changes.`,
+			skippedAs: "There already, or removed",
+		},
+		rows.map((row) => ({ name: row.title, skipped: row.deletedAt !== null || inPlace(row, place) })),
+	);
+	rehearse(db, (tx) => moveRows(rows, place, tx));
+	return review;
 }

@@ -5,6 +5,7 @@ import { mkdirSync, mkdtempSync, renameSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { agentContent } from "../../shared/agent-content";
 import { UnauthorizedError, type OAuthClientProvider } from "@modelcontextprotocol/sdk/client/auth.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import type { OAuthClientInformationMixed, OAuthTokens } from "@modelcontextprotocol/sdk/shared/auth.js";
@@ -37,6 +38,10 @@ const deps: HttpServerDeps = {
 	callTool: async (name, args) => {
 		calls.push({ name, args });
 		if (name === "demo.fail") throw new Error("It failed on purpose.");
+		if (name === "demo.look") {
+			return agentContent({ name: "scan.pdf", pages: 1 }, [{ mimeType: "image/jpeg", data: "QUJD" }]);
+		}
+		if (name === "demo.rows") return [{ id: "a" }, { id: "b" }];
 		return { echoed: args.text ?? null };
 	},
 };
@@ -89,7 +94,7 @@ type RpcResult = {
 	tools?: { name: string; annotations?: Record<string, unknown> }[];
 	structuredContent?: unknown;
 	isError?: boolean;
-	content?: { text: string }[];
+	content?: { type: string; text?: string; data?: string; mimeType?: string }[];
 };
 type RpcBody = { error?: string; result?: RpcResult };
 
@@ -357,8 +362,32 @@ describe("using the tools after the handshake", () => {
 			{ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "demo.echo", arguments: { text: "hi" } } },
 			{ "mcp-protocol-version": "2025-06-18" },
 		);
-		expect(called.json?.result?.structuredContent).toEqual({ echoed: "hi" });
+		// Sent once, as compact JSON in a text block, and not a second time (decision 86).
+		expect(called.json?.result?.content).toEqual([{ type: "text", text: '{"echoed":"hi"}' }]);
+		expect(called.json?.result?.structuredContent).toBeUndefined();
 		expect(calls).toEqual([{ name: "demo.echo", args: { text: "hi" } }]);
+	});
+
+	it("sends a list as it is, and a marked picture as an image block after the words", async () => {
+		const token = await handshake();
+		const rows = await rpc(
+			token,
+			{ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "demo.rows", arguments: {} } },
+			{ "mcp-protocol-version": "2025-06-18" },
+		);
+		expect(rows.json?.result?.content).toEqual([{ type: "text", text: '[{"id":"a"},{"id":"b"}]' }]);
+
+		const looked = await rpc(
+			token,
+			{ jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "demo.look", arguments: {} } },
+			{ "mcp-protocol-version": "2025-06-18" },
+		);
+		expect(looked.json?.result?.content).toEqual([
+			{ type: "text", text: '{"name":"scan.pdf","pages":1}' },
+			{ type: "image", data: "QUJD", mimeType: "image/jpeg" },
+		]);
+		// The marker is the server's own business and never reaches the client.
+		expect(JSON.stringify(looked.json)).not.toContain("juno.agent-content");
 	});
 
 	it("reports a failing tool as an error result the agent can read", async () => {
@@ -513,7 +542,8 @@ describe("a real MCP client", () => {
 		const tools = await client.listTools();
 		expect(tools.tools.map((tool) => tool.name)).toEqual(["demo.echo"]);
 		const result = await client.callTool({ name: "demo.echo", arguments: { text: "hello" } });
-		expect(result.structuredContent).toEqual({ echoed: "hello" });
+		expect(result.content).toEqual([{ type: "text", text: '{"echoed":"hello"}' }]);
+		expect(result.structuredContent).toBeUndefined();
 		await client.close();
 
 		expect(connections.list().map((row) => row.name)).toEqual(["SDK test client"]);

@@ -26,7 +26,9 @@ import JSZip from "jszip";
 import { extensionOf } from "../../shared/mime";
 import type {
 	FilePreview,
+	FilePreviewBatch,
 	FilePreviewForAgent,
+	FilePreviewRequest,
 	FilePreviewMeta,
 	FilePreviewOptions,
 	FilePreviewSource,
@@ -534,4 +536,101 @@ export async function previewForAgent(source: FilePreviewSource, db: Db = getDb(
 		transfer: ownBytes(file),
 	});
 	return { meta, kind, text, truncated, sheets: null };
+}
+
+/** How much several files read in one call may say between them. */
+export const PREVIEW_BATCH = {
+	maxFiles: 10,
+	/** Characters of text across the whole call, shared out evenly. */
+	totalCharacters: 120_000,
+	/** Rows of each sheet. */
+	rows: 100,
+};
+
+function shortened(preview: FilePreviewForAgent, characters: number): FilePreviewForAgent {
+	const text = preview.text !== null && preview.text.length > characters ? preview.text.slice(0, characters) : preview.text;
+	return {
+		...preview,
+		text,
+		truncated: preview.truncated || text !== preview.text,
+		sheets:
+			preview.sheets?.map((sheet) =>
+				sheet.rows.length > PREVIEW_BATCH.rows
+					? { ...sheet, rows: sheet.rows.slice(0, PREVIEW_BATCH.rows), truncatedRows: true }
+					: sheet,
+			) ?? null,
+	};
+}
+
+/**
+ * What one file says, or what several say. One `source` gives the preview
+ * `previewForAgent` gives. `sources` gives a shorter one of each, in the order
+ * asked, sharing one budget of text; a file that cannot be read comes back
+ * with its reason, so the others still do.
+ */
+export async function readForAgent(
+	request: FilePreviewRequest,
+	db: Db = getDb(),
+): Promise<FilePreviewForAgent | FilePreviewBatch> {
+	const sources = request.sources ?? [];
+	if (sources.length === 0) {
+		if (!request.source) throw new Error("Name one of document_id, version_id, attachment_id or asset_id, or a list of them.");
+		return previewForAgent(request.source, db);
+	}
+	if (request.source) throw new Error("Name one file, or a list of files, not both.");
+	if (sources.length > PREVIEW_BATCH.maxFiles) {
+		throw new Error(`At most ${PREVIEW_BATCH.maxFiles} files at a time. Split the list.`);
+	}
+	const characters = Math.floor(PREVIEW_BATCH.totalCharacters / sources.length);
+	const items: FilePreviewBatch["items"] = [];
+	// One after another: each read can hold a whole file, and the worker takes one job at a time.
+	for (const source of sources) {
+		try {
+			items.push(shortened(await previewForAgent(source, db), characters));
+		} catch (cause) {
+			items.push({ source, error: cause instanceof Error ? cause.message : "This file could not be read." });
+		}
+	}
+	return { items };
+}
+
+/** The largest file an agent is shown as a picture. A photo is a few megabytes; a scan of a contract less. */
+export const MAX_VIEW_BYTES = 25 * 1024 * 1024;
+
+/** A file that can be drawn for an agent: a picture, or a PDF. */
+export interface ViewableFile {
+	meta: FilePreviewMeta;
+	kind: "image" | "pdf";
+	bytes: Buffer;
+}
+
+/**
+ * The bytes of a file an agent asked to look at, for services/agent-pictures.ts
+ * to draw and never to send as they are. A picture or an SVG is itself, a PDF
+ * is itself, and a Word file or a deck is the PDF its own program already made
+ * of it for a preview (decision 83); no program is started for this. Anything
+ * else has no picture, and says where its words are.
+ */
+export async function fileForView(source: FilePreviewSource, db: Db = getDb()): Promise<ViewableFile> {
+	if (source.kind === "bytes") throw new Error("A file is looked at by its id.");
+	const file = await resolve(source, db);
+	const meta = metaOf(file);
+	const family = familyOf(file.name);
+	if (file.size > MAX_VIEW_BYTES) {
+		throw new Error(`"${file.name}" is larger than 25 MB, which is too large to show as a picture.`);
+	}
+	if (family === "image" || family === "svg") return { meta, kind: "image", bytes: bytesOf(file) };
+	if (family === "pdf") {
+		const bytes = bytesOf(file);
+		if (!isPdfBytes(bytes)) throw new Error(`"${file.name}" is not a PDF Juno can read.`);
+		return { meta, kind: "pdf", bytes };
+	}
+	if (family === "word" || family === "legacy-word" || family === "presentation") {
+		const office = await officePdf(
+			{ name: file.name, path: file.path, bytes: file.bytes, versionId: file.versionId },
+			{ convert: false },
+		);
+		if (office) return { meta, kind: "pdf", bytes: Buffer.from(office.pdf) };
+	}
+	throw new Error(`Juno has no picture of "${file.name}". Read what it says with documents.preview.`);
 }

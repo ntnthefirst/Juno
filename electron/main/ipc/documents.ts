@@ -35,9 +35,10 @@ import * as preview from "../services/file-preview";
 
 export function registerDocumentsIpc(): void {
 	ipcMain.handle("documents.list", (_event, query?: { clientId?: string; projectId?: string }) =>
-		documents.list(query ?? {}),
+		// The window's list keeps the body, as it always had it. An agent's list leaves it out.
+		documents.list({ ...(query ?? {}), withBody: true }),
 	);
-	ipcMain.handle("documents.listUnfiled", () => documents.listUnfiled());
+	ipcMain.handle("documents.listUnfiled", () => documents.listUnfiled(undefined, { withBody: true }));
 	ipcMain.handle("documents.move", (_event, id: string, input: DocumentMoveInput) => organise.move(id, input));
 	ipcMain.handle("documents.rename", (_event, id: string, title: string) => organise.rename(id, title));
 	ipcMain.handle("documents.duplicate", (_event, id: string) => organise.duplicate(id));

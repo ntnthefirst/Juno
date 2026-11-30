@@ -2,6 +2,26 @@
 
 Newest first. The rules for writing an entry are in `.claude/rules/release-notes.md`.
 
+## 1.4.3
+Released: 2026-11-30
+
+A styled mail is written like any mail and saves to Drafts. A new one starts from a copy of an earlier one.
+
+### New
+- A styled mail saves itself to Drafts while you write it, and opens on the canvas again from Drafts or Outbox.
+- Styled mail in Mail lists your earlier styled mails, and Use a copy starts a new one from the one you pick.
+- New, empty in the Styled mail column starts from a blank canvas.
+- To, Subject, attachments, Delete and Send sit over the canvas, as they do on a plain message.
+- An agent can start a styled mail from a copy, change its layout, and ask to send it like any draft.
+
+### Improvements
+- Your mail templates are in the Styled mail column as saved designs, ready to copy.
+- The Fill step is gone: a copy shows each value a design asked for as text, which you write over in place.
+- The Styled mail screen and its Manage button are gone, because a styled mail is edited where it is written.
+- A styled mail carries a Styled mark in Drafts and Outbox.
+- An element you paste keeps its phone layout, also in another styled mail.
+- An agent sends a styled mail as a draft, since a template can no longer be sent in one step.
+
 ## 1.4.2
 Released: 2026-11-30
 

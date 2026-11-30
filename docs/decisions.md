@@ -3118,3 +3118,145 @@ value changed in each, often enough that copying and writing over it by hand
 is the slow part. That is a mail merge, and it would be built as one: a list
 of recipients over one styled draft, not a template with a form in front of
 it.
+
+## 86. An agent's result is sent once, and a read comes whole
+
+Every result of a tool went to the client twice: indented as text, and again
+as `structuredContent`. Whoever reads the reply pays for both, and the second
+copy says nothing the first did not. With about 250 tools listed on every
+connection, lists whose rows carried whole bodies, and a client's details
+spread over six reads, most of what an agent read was packaging.
+
+- **A result is one text block of compact JSON.** `contentOf` in
+  `mcp/http-server.ts` writes it, with no indentation and no
+  `structuredContent`. The protocol asks for `structuredContent` only from a
+  tool that declares an `outputSchema`, and no tool here declares one, so
+  leaving it out is what the specification describes for such a tool. The
+  text block is the part every client reads: Claude Desktop through the
+  extension, whose bridge forwards a reply as it is, and a client connected
+  by address. A client that read only `structuredContent` would now find
+  nothing; none is known that does for a tool with no output schema.
+- **A list returns rows made for a list.** `documents.list`,
+  `documents.list_unfiled` and `mail.outbox.list` leave the body out for an
+  agent, through a `withBody` option the service takes and both adapters
+  pass, so the window's lists are what they were. The body is on the single
+  read. An outbox row carries the start of its text instead.
+- **A read comes whole.** A conversation with its bodies
+  (`mail.threads.get_full`), several bodies (`mail.messages.body` with
+  `ids`), several files' words (`documents.preview` with lists), and a client
+  or a project with what belongs to it (`clients.get_full`,
+  `projects.get_full`). Each has a ceiling and says when it is reached: a
+  page of ten messages with the offset of the next, a body cut at a stated
+  length with its whole length beside it, twenty of a client's projects with
+  the real count. The single reads stay as small as they were.
+- **A change comes whole.** A client's emails, phones, addresses, links and
+  contacts are added and edited in one call, one transaction and one
+  approval that lists every change in words (`clients.update_details`), and
+  removed in one call (`clients.remove_details`). They are two tools because
+  a tool has one permission row: a call that removes has to wait for a
+  person whatever the levels say (decision 57), and a call that only adds
+  should not. Several documents move in one call (`documents.move_many`) or
+  are removed in one (`documents.remove_many`, under Delete), each as one
+  request naming every document. There is no bulk `documents.link`: it would
+  be the move without the check that a title is unique in a place (decision
+  48).
+- **A request that could never run is refused when it is made.** The bulk
+  calls rehearse their change in a transaction that is rolled back
+  (`rehearse` in `services/bulk.ts`), so the person is only ever asked about
+  something that can happen.
+- **The tool list is held to a size.** The sentence about approval is one
+  clause, the canvas is described once and briefly with a pointer to the
+  tools that return one, the Markdown subset is spelled out on `mail.draft`
+  alone, and a write no longer states the default `destructiveHint`.
+  `mcp/tool-budget.test.ts` fails when the list passes its budget, so a long
+  description is a choice somebody makes. With eleven tools more than 1.4.3
+  the list is 205,657 bytes against 212,043.
+
+**What would reverse this:** a client that needs typed results. Then the tools
+it needs declare an `outputSchema` and return `structuredContent` beside the
+text, tool by tool, which is what the protocol expects.
+
+## 87. An agent can look at a picture, and what it is sent is a drawing
+
+An agent could read a file's words and never see it. A photo a client mailed,
+a drawing in a project and a scanned contract with no text layer were all a
+name and a size. `mail.ts` said opening an attachment is a person's decision,
+which was right about the bytes and wrong about what an agent needs to be
+useful with a scan.
+
+- **A service marks pictures, and the server sends them.** A service returns
+  `agentContent(value, pictures)` (`shared/agent-content.ts`) and the agent
+  server turns the value into the text block and each picture into an image
+  block. The server knows nothing about which tool it was. Whatever keeps a
+  result (an approved request's row, an automation's log) keeps the words and
+  drops the pictures.
+- **One tool, by id.** `documents.view` takes a document, a version, a mail
+  attachment or a project file, the same four sources a preview takes
+  (decision 76), and never a path. An inline picture that came with a message
+  is an attachment and is named the same way. A Word file or a deck is shown
+  only when Juno already has the PDF its own program made (decision 83); no
+  program is started for an agent's look.
+- **What is sent is a drawing, never the file.** Each picture is scaled so its
+  longer edge is at most 1568 pixels and encoded again as JPEG or PNG. One
+  file gives one picture or up to three pages of a PDF; a list of up to three
+  files gives one each. All the pictures of a call share 720,000 bytes before
+  base64, which stays under the megabyte some clients allow a reply, and a
+  picture is encoded smaller until it fits. An SVG is drawn as a picture,
+  which runs nothing, and the drawing is what leaves.
+  `services/agent-pictures.ts` checks every picture that comes back, its
+  type, its first bytes and its size, before it is sent.
+- **Nothing is fetched.** The bytes are the ones on this machine. A picture a
+  mail only points at was never downloaded (decision 20) and is not
+  downloaded for an agent either.
+- **The drawing happens in a window built for hostile input**
+  (`services/picture-raster.ts`): sandboxed, with no preload, a session of
+  its own whose every request to the network is cancelled, a content policy
+  that names no host, no navigation and no permissions, one window for one
+  file, destroyed when it is done or after 45 seconds. Chromium decodes the
+  picture and pdf.js, the legacy build the viewer in the app uses, draws the
+  page. No native image library is added: this machine cannot build one
+  (decision 18).
+- **It is a read.** `documents.view` is in the Read row. The owner who turned
+  reading off, or set it to ask, has decided about pictures too. With reading
+  set to ask, an approved look runs and its pictures are not kept with the
+  request, so the agent learns it was approved and has to ask again to see.
+
+**What would reverse this:** a client that cannot take image blocks, which
+would get a text block saying so, or scans that need better than 1568 pixels
+to read, which would raise the edge and lower the pages a call returns.
+
+## 88. A mail is kept as a document by printing it
+
+A conversation's attachments could be kept (decision 79). The mail itself,
+the sentence in which a client agreed to a price, could not: it lived in the
+mailbox and nowhere else.
+
+- **One message becomes one PDF** (`services/mail-document.ts`,
+  `documents.import_message`): From, To, Cc, Date, Subject and the names of
+  its attachments, then its body. It is filed as any imported file is, under
+  the place named, or else the conversation's project, its client, or Files.
+  The title is the subject and the day it was sent, with a number after it
+  when that is taken. The header is in English because it is the owner's own
+  record, not something a client reads.
+- **The body is the reader's, made safe the same way.** It goes through
+  `sanitiseHtml` with a `print` option, which leaves the script out
+  altogether. Pictures that came inside the message are in the PDF. A picture
+  it only links to is not, and the header says how many were left out. The
+  print window runs no script and its session cancels every request to the
+  network (`printForeignPage`), so the page's own policy is not the only
+  thing between a tracking pixel and the network.
+- **It files, so it waits.** For an agent it sits in the row of
+  `documents.import_from_mail` and parks the same way. With
+  `include_attachments` the message's attachments go through
+  `saveFromThread`, checked as a drop is, to the same place.
+- **A received file goes out again without becoming a document.**
+  `mail.outbox.attach_from_mail` copies an attachment of a received message
+  onto a draft, and `mail.forward` writes a forward as a draft with the
+  original's attachments on it, whole or not at all. Both write a draft only.
+  A forward is plain: a styled mail is still never a forward (decision 85).
+- **The window does not offer any of this yet.** Keeping a mail and
+  forwarding with attachments are the agent's alone until a menu item and a
+  composer change are drawn and agreed. They are listed in TODO.md.
+
+**What would reverse this:** the owner wanting the original message itself,
+headers and all, for which an `.eml` kept beside the PDF is the answer.

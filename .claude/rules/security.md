@@ -55,6 +55,9 @@ May not expose, ever:
   a path from the window, and a signed or older version's copy is read only (decision 75).
   Neither has an MCP tool. Convert to PDF hands Word two paths the service built, as
   environment variables of a script whose text never changes (decision 77).
+  An agent's `documents.view` takes the same four ids and is handed a drawing of the
+  file, at most 1568 pixels on its longer edge and encoded again, never its bytes and
+  never an address (decision 87).
   There are two exceptions, and both fetch through `services/public-fetch.ts`: https
   only, a public host on every redirect, a size cap counted as the body arrives, and
   a time limit. `mail.templates.loadPicture` is reached only after the person
@@ -113,6 +116,14 @@ the user.
 - **No remote images by default.** Remote content is a read receipt and an IP leak.
   Rewrite `src` to a placeholder and offer a per-message "load images" action that
   the user clicks. Never a global default-on setting.
+- **Nothing loads them on a person's behalf either.** An agent that reads a
+  message is given its words and the pictures that came inside it, by id
+  (`documents.view`, decision 87); a mail kept as a PDF is printed with the
+  pictures it carried (decision 88). Neither fetches a picture the message only
+  points at, and no tool has a "load images" argument. The window that draws a
+  picture for an agent and the window that prints a mail each have a session
+  that cancels every request to the network, so this does not rest on the
+  sanitiser alone.
 - Links inside a message open externally after the protocol check in section 3,
   and the real target is shown to the user, not the anchor text.
 - Attachments are written to disk with a sanitised filename, never executed, never

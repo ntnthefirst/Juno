@@ -27,9 +27,9 @@ Lowercase, dot-separated, singular domain, one verb.
 
 ```
 clients.list          clients.get          clients.create
-clients.update        clients.archive
+clients.update        clients.archive      clients.get_full
 mail.sync             mail.search          mail.get_thread
-mail.draft            mail.reply
+mail.draft            mail.reply           mail.forward
 documents.render      documents.sign       documents.duplicate
 calendar.list_events  calendar.create_event
 reminders.list        reminders.complete
@@ -40,6 +40,10 @@ reminders.list        reminders.complete
   `create`, `update`, `archive`, `delete`. Don't invent `fetch`, `retrieve`,
   `getAll`, `remove`.
 - Multi-word verbs are `snake_case`: `mail.get_thread`, not `mail.getThread`.
+- Two suffixes are reused the same way. `_full` is the read that brings what
+  belongs to a record with it (`clients.get_full`, `projects.get_full`,
+  `mail.threads.get_full`), beside a plain `get` that stays small. `_many` is
+  the same act on a list of ids (`clients.delete_many`, `documents.move_many`).
 - A tool is never named after a screen. `clients.list`, not `clients.table_view`.
 
 ## 3. Arguments and returns
@@ -53,8 +57,23 @@ reminders.list        reminders.complete
 - **Returns are the service's typed row, serialised, with no reshaping.** Dates
   stay UTC ISO-8601 strings, money stays integer cents ([data.md](data.md)).
   Formatting for a human is the caller's job, not the tool's.
+- **A result is sent once** (decision 86): compact JSON in one text block, with
+  no `structuredContent`, because no tool declares an `outputSchema`. The host
+  does that for every tool; a tool never formats its own reply.
 - List tools take `limit` and `cursor` and default to a bounded page. A tool that
   can return 40,000 mail rows will, once, into a context window.
+- **A list row has no body.** A document's HTML, a draft's text and a message's
+  body belong to the single read. When the window's list needs the field, the
+  service takes an option (`withBody`) and both adapters pass it; the adapter
+  never strips a field itself.
+- **A read that returns much says where it stopped.** A page of messages names
+  the offset of the next one, a body that was cut says so and gives its whole
+  length, and a count beside a shortened list is the real count. A reader that
+  cannot tell a cut answer from a whole one will act on half of it.
+- **A picture is returned by marking it, never by a path or an address.** The
+  service returns `agentContent(value, pictures)` (`shared/agent-content.ts`)
+  and the host sends each picture as an image block. Only
+  `services/agent-pictures.ts` makes one (decision 87).
 - Errors come back as a typed failure with a message that says what to do next
   ([writing.md](writing.md)), not a stack trace and not a bare `false`.
 - Every tool is scoped by `owner_id` and filters soft-deleted rows, exactly like
@@ -66,16 +85,19 @@ Every tool declares which it is, in its description and in a `sideEffect` flag o
 the registration. There is no third category.
 
 **Read-only** (safe to call unattended, any number of times): `clients.list`,
-`clients.get`, `mail.search`, `mail.get_thread`, `calendar.list_events`,
-`reminders.list`, `documents.list_unfiled`.
+`clients.get`, `clients.get_full`, `mail.search`, `mail.get_thread`,
+`mail.threads.get_full`, `calendar.list_events`, `reminders.list`,
+`documents.list_unfiled`, `documents.view`.
 
 **Side-effectful**: everything that writes, and in particular everything that
 **signs, deletes or files something**: `documents.sign`, `documents.file`,
-`clients.delete`, `calendar.create_event` when it invites someone.
+`documents.import_message`, `clients.delete`, `clients.remove_details`,
+`calendar.create_event` when it invites someone.
 
 **Sending mail is on this list, in exactly one shape** (decisions 44 and 85).
-An agent writes drafts, plain ones with `mail.draft` and `mail.reply` and
-styled ones with `mail.styled.create`, which open in the editor, and asks to
+An agent writes drafts, plain ones with `mail.draft`, `mail.reply` and
+`mail.forward` and styled ones with `mail.styled.create`, which open in the
+editor, and asks to
 send one with `mail.send`. That parks in the Agent tab with the whole message
 as a preview, and nothing shows in the mail screen. A styled mail is a draft
 like any other and is never a reply. Do not add a tool that queues or retries a
@@ -101,6 +123,16 @@ In practice:
 - No "confirm once, apply to all". No remembered consent. Per action, every time.
 - Bulk operations are one pending action listing every affected row, not N
   approvals and not one blanket yes.
+- **A tool has one permission row, so a call that mixes kinds is two tools.**
+  The gate judges a call by its tool's name. Adding and editing a client's
+  details is `clients.update_details`, in the change row; taking some away is
+  `clients.remove_details`, in the delete row, because a removal has to wait
+  for a person whatever the levels say. Do not give a change tool an argument
+  that removes.
+- **A request that could never run is refused when it is made.** A tool whose
+  call a person will be asked about has a `prepare` that checks it first (a
+  bulk change is rehearsed in a transaction and rolled back, `rehearse` in
+  `services/bulk.ts`), so nobody approves something that then fails.
 
 **One exception, and it is narrow (decision 64): a mailbox rule the owner wrote and
 switched on.** It files mail on its own, after each sync, on mail that arrives
@@ -170,6 +202,12 @@ If step 3 cannot be one line, stop and fix the service first.
 - Don't expose a `sql.query` tool, a `fs.read` tool, or anything that takes a raw
   path or statement. See [security.md](security.md).
 - Don't expose a tool that returns a credential, in any form, masked or not.
+- Don't expose a tool that returns a file's bytes. Words come from
+  `documents.preview` and a look from `documents.view`, which sends a drawing of
+  the file, scaled down and encoded again, and never fetches a picture a mail
+  only points at ([security.md](security.md) section 4).
+- Don't let a description grow without looking at `mcp/tool-budget.test.ts`.
+  Every client reads the whole tool list on every connection.
 - Don't add a tool that drives the UI ("open the clients screen"). The agent
   operates the business, not the window. The right-click menus (`menu.show`,
   decision 59) are interface only for the same reason, and so is reading the

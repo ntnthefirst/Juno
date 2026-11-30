@@ -26,7 +26,9 @@ import JSZip from "jszip";
 import { extensionOf } from "../../shared/mime";
 import type {
 	FilePreview,
+	FilePreviewBatch,
 	FilePreviewForAgent,
+	FilePreviewRequest,
 	FilePreviewMeta,
 	FilePreviewOptions,
 	FilePreviewSource,
@@ -534,4 +536,60 @@ export async function previewForAgent(source: FilePreviewSource, db: Db = getDb(
 		transfer: ownBytes(file),
 	});
 	return { meta, kind, text, truncated, sheets: null };
+}
+
+/** How much several files read in one call may say between them. */
+export const PREVIEW_BATCH = {
+	maxFiles: 10,
+	/** Characters of text across the whole call, shared out evenly. */
+	totalCharacters: 120_000,
+	/** Rows of each sheet. */
+	rows: 100,
+};
+
+function shortened(preview: FilePreviewForAgent, characters: number): FilePreviewForAgent {
+	const text = preview.text !== null && preview.text.length > characters ? preview.text.slice(0, characters) : preview.text;
+	return {
+		...preview,
+		text,
+		truncated: preview.truncated || text !== preview.text,
+		sheets:
+			preview.sheets?.map((sheet) =>
+				sheet.rows.length > PREVIEW_BATCH.rows
+					? { ...sheet, rows: sheet.rows.slice(0, PREVIEW_BATCH.rows), truncatedRows: true }
+					: sheet,
+			) ?? null,
+	};
+}
+
+/**
+ * What one file says, or what several say. One `source` gives the preview
+ * `previewForAgent` gives. `sources` gives a shorter one of each, in the order
+ * asked, sharing one budget of text; a file that cannot be read comes back
+ * with its reason, so the others still do.
+ */
+export async function readForAgent(
+	request: FilePreviewRequest,
+	db: Db = getDb(),
+): Promise<FilePreviewForAgent | FilePreviewBatch> {
+	const sources = request.sources ?? [];
+	if (sources.length === 0) {
+		if (!request.source) throw new Error("Name one of document_id, version_id, attachment_id or asset_id, or a list of them.");
+		return previewForAgent(request.source, db);
+	}
+	if (request.source) throw new Error("Name one file, or a list of files, not both.");
+	if (sources.length > PREVIEW_BATCH.maxFiles) {
+		throw new Error(`At most ${PREVIEW_BATCH.maxFiles} files at a time. Split the list.`);
+	}
+	const characters = Math.floor(PREVIEW_BATCH.totalCharacters / sources.length);
+	const items: FilePreviewBatch["items"] = [];
+	// One after another: each read can hold a whole file, and the worker takes one job at a time.
+	for (const source of sources) {
+		try {
+			items.push(shortened(await previewForAgent(source, db), characters));
+		} catch (cause) {
+			items.push({ source, error: cause instanceof Error ? cause.message : "This file could not be read." });
+		}
+	}
+	return { items };
 }

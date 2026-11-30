@@ -1,4 +1,4 @@
-import type { DocumentMoveInput, FilePreviewSource } from "../../shared/types";
+import type { DocumentMoveInput, FilePreviewRequest, FilePreviewSource } from "../../shared/types";
 import * as compare from "../services/document-compare";
 import * as convert from "../services/document-convert";
 import * as imports from "../services/document-import";
@@ -36,13 +36,48 @@ const PLACE_PROPERTIES = {
 	},
 };
 
-function previewSource(args: Record<string, unknown>): FilePreviewSource {
-	if (args.version_id) return { kind: "version", versionId: String(args.version_id) };
-	if (args.document_id) return { kind: "document", documentId: String(args.document_id) };
-	if (args.attachment_id) return { kind: "attachment", attachmentId: String(args.attachment_id) };
-	if (args.asset_id) return { kind: "asset", assetId: String(args.asset_id) };
-	throw new Error("Name one of document_id, version_id, attachment_id or asset_id.");
+function ids(value: unknown): string[] {
+	return Array.isArray(value) ? value.map(String) : [];
 }
+
+/** The file or files a call names, as the service takes them. Which is valid is the service's to say. */
+function fileRequest(args: Record<string, unknown>): FilePreviewRequest {
+	const source: FilePreviewSource | null = args.version_id
+		? { kind: "version", versionId: String(args.version_id) }
+		: args.document_id
+			? { kind: "document", documentId: String(args.document_id) }
+			: args.attachment_id
+				? { kind: "attachment", attachmentId: String(args.attachment_id) }
+				: args.asset_id
+					? { kind: "asset", assetId: String(args.asset_id) }
+					: null;
+	return {
+		source,
+		sources: [
+			...ids(args.document_ids).map((documentId): FilePreviewSource => ({ kind: "document", documentId })),
+			...ids(args.version_ids).map((versionId): FilePreviewSource => ({ kind: "version", versionId })),
+			...ids(args.attachment_ids).map((attachmentId): FilePreviewSource => ({ kind: "attachment", attachmentId })),
+			...ids(args.asset_ids).map((assetId): FilePreviewSource => ({ kind: "asset", assetId })),
+		],
+	};
+}
+
+const ID_LIST = (what: string): Record<string, unknown> => ({
+	type: "array",
+	items: { type: "string" },
+	description: `Several ${what}, instead of one.`,
+});
+
+const FILE_PROPERTIES = {
+	document_id: { type: "string", description: "A document, for its newest version." },
+	version_id: { type: "string", description: "From documents.list_versions." },
+	attachment_id: { type: "string", description: "A mail attachment's id." },
+	asset_id: { type: "string", description: "A project file's id." },
+	document_ids: ID_LIST("documents"),
+	version_ids: ID_LIST("versions"),
+	attachment_ids: ID_LIST("mail attachments"),
+	asset_ids: ID_LIST("project files"),
+};
 
 export const documentFileTools: ToolDescriptor[] = [
 	{
@@ -117,21 +152,14 @@ export const documentFileTools: ToolDescriptor[] = [
 			"What a file says, without opening it: its name, size, type and date, and its words (a PDF, a Word " +
 			"file, text, a Pages, Numbers or Keynote file) or its cells per sheet (a spreadsheet or a CSV), cut at " +
 			"a limit. An iWork file's words come in the order the file keeps them. A picture or any other " +
-			"file gives its details only. Name one of document_id (its newest version), version_id, " +
-			"attachment_id (a mail attachment) or asset_id (a project file).",
+			"file gives its details only; documents.view shows it. Name one file, or up to 10 with the " +
+			"plural lists: that returns { items } in the order document_ids, version_ids, attachment_ids, " +
+			"asset_ids, each shorter (the text is shared out over the files and a sheet stops at 100 rows), " +
+			"and a file that cannot be read comes back as { source, error }.",
 		readOnly: true,
 		requiresConfirmation: false,
-		inputSchema: {
-			type: "object",
-			properties: {
-				document_id: { type: "string" },
-				version_id: { type: "string", description: "From documents.list_versions." },
-				attachment_id: { type: "string", description: "A mail attachment's id." },
-				asset_id: { type: "string", description: "A project file's id." },
-			},
-			additionalProperties: false,
-		},
-		handler: async (args) => preview.previewForAgent(previewSource(args)),
+		inputSchema: { type: "object", properties: FILE_PROPERTIES, additionalProperties: false },
+		handler: async (args) => preview.readForAgent(fileRequest(args)),
 	},
 	{
 		name: "documents.compare",

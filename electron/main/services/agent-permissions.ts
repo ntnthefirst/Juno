@@ -131,6 +131,7 @@ export const TOOL_ROWS: Record<AgentPermissionKind, string[]> = {
 		"mail.styled.list",
 		"mail.threads.count_drafts",
 		"mail.threads.get",
+		"mail.threads.get_full",
 		"mail.threads.list",
 		"mail.threads.list_ids",
 		"notes.get",

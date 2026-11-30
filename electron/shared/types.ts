@@ -2237,6 +2237,22 @@ export interface FilePreviewForAgent {
 	sheets: PreviewSheet[] | null;
 }
 
+/** One file for its preview alone, or several for a shorter preview of each. */
+export interface FilePreviewRequest {
+	source?: FilePreviewSource | null;
+	sources?: FilePreviewSource[];
+}
+
+/** A file in a batch that could not be read, with the reason, so the others still come back. */
+export interface FilePreviewFailure {
+	source: FilePreviewSource;
+	error: string;
+}
+
+export interface FilePreviewBatch {
+	items: (FilePreviewForAgent | FilePreviewFailure)[];
+}
+
 export interface AddVersionInput {
 	documentId: string;
 	source: ImportSource;
@@ -2734,6 +2750,56 @@ export interface MailMessageBody {
 	remoteImages: number;
 	suspicious: boolean;
 	links: { href: string; text: string }[];
+}
+
+/**
+ * A body as an agent reads it in a batch: one text, cut at a limit, and said
+ * to be cut when it is. `mail.messages.body` with one id gives all of it.
+ */
+export interface MailBodyBrief {
+	messageId: string;
+	/** The body as Markdown when the message has HTML, as its plain text otherwise. Null when it has not been fetched, or the message is gone. */
+	body: string | null;
+	format: "markdown" | "text";
+	/** How long the whole body is, in characters. */
+	length: number;
+	/** True when `body` stops before the end. */
+	truncated: boolean;
+	remoteImages: number;
+	suspicious: boolean;
+	/** False for an id that names no message. */
+	found: boolean;
+}
+
+export type MailMessageWithBody = MailMessage & { body: MailBodyBrief };
+
+/** A conversation with its messages and their bodies, a page of it at a time. */
+export interface MailThreadFull {
+	summary: MailThreadSummary;
+	/** In the order asked for: newest first unless `order` says oldest. */
+	messages: MailMessageWithBody[];
+	outgoing: MailThreadOutgoing[];
+	/** How many messages the conversation has in all. */
+	messageCount: number;
+	order: "newest" | "oldest";
+	/** The offset of the next page, or null when this was the last one. */
+	nextOffset: number | null;
+}
+
+export interface MailThreadFullQuery {
+	/** Messages in this page. Default 10, at most 25. */
+	limit?: number;
+	offset?: number;
+	order?: "newest" | "oldest";
+	/** Characters of each body. Default 8000, at most 40000. */
+	maxBodyChars?: number;
+}
+
+/** One id for the whole body as the reader has it, or several for a brief of each. */
+export interface MailBodiesRequest {
+	id?: string;
+	ids?: string[];
+	maxChars?: number;
 }
 
 /**

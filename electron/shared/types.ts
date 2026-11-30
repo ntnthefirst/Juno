@@ -2728,6 +2728,8 @@ export const PREVIEW_ORIGIN = "app://preview";
 export interface MailMessageBody {
 	messageId: string;
 	text: string | null;
+	/** The HTML body as the Markdown subset an agent can write back. Null when the message has no HTML body. */
+	markdown: string | null;
 	hasHtml: boolean;
 	remoteImages: number;
 	suspicious: boolean;
@@ -2964,6 +2966,8 @@ export interface MailOutboxMessage extends Standard {
 	subject: string;
 	bodyText: string;
 	bodyHtml: string | null;
+	/** The body in the Markdown subset. Set when one message is read with get(), not on the lists. */
+	bodyMarkdown?: string;
 	messageId: string;
 	inReplyTo: string | null;
 	replyToMessageId: string | null;
@@ -2997,8 +3001,10 @@ export interface MailDraftInput {
 	cc?: MailAddress[];
 	bcc?: MailAddress[];
 	subject: string;
-	/** Plain text. The HTML version is made from it unless bodyHtml is given. */
-	bodyText: string;
+	/** Plain text. The HTML version is made from it unless bodyHtml is given. Not together with bodyMarkdown. */
+	bodyText?: string;
+	/** The body in the Markdown subset of services/mail-markdown.ts, for bold, italic, underline, lists and links. Instead of bodyText. */
+	bodyMarkdown?: string;
 	/** Already rendered HTML, from a template. Left out for a plain message. */
 	bodyHtml?: string | null;
 	/** The local message this answers. Sets the threading headers. */
@@ -3038,7 +3044,9 @@ export interface MailReplyInput {
 	messageId: string;
 	mode?: MailReplyMode;
 	/** Plain text, the new part only. The quoted original is added under it. */
-	bodyText: string;
+	bodyText?: string;
+	/** The new part in the Markdown subset. Instead of bodyText. */
+	bodyMarkdown?: string;
 	/** Replaces the worked-out recipients. Required for a forward. */
 	to?: MailAddress[];
 	cc?: MailAddress[];

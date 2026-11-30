@@ -2,6 +2,14 @@
 
 Newest first. The rules for writing an entry are in `.claude/rules/release-notes.md`.
 
+## 1.4.2
+Released: 2026-11-30
+
+An agent connected to Juno can read and write formatted mail.
+
+### New
+- An agent can write bold, italic, underline, lists and links in a draft or a reply, and read them in a message or a draft.
+
 ## 1.4.1
 Released: 2026-11-30
 

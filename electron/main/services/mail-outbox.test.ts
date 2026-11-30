@@ -692,6 +692,115 @@ describe("createReply", () => {
 	});
 });
 
+describe("a body written as Markdown", () => {
+	const to = [{ name: null, address: "laura@obet.be" }];
+
+	it("makes a draft with the formatting the editor offers, and a plain text twin", async () => {
+		const draft = await outbox.createDraft(
+			{
+				accountId,
+				to,
+				subject: "Offerte",
+				bodyMarkdown: "Dag **Laura**,\n\nDit is *belangrijk* en <u>dringend</u>:\n\n- een\n- twee\n\n[offerte](https://example.com/o)",
+			},
+			db,
+		);
+		expect(draft.state).toBe("draft");
+		expect(draft.bodyHtml).toContain("<b>Laura</b>");
+		expect(draft.bodyHtml).toContain("<i>belangrijk</i>");
+		expect(draft.bodyHtml).toContain("<u>dringend</u>");
+		expect(draft.bodyHtml).toContain("<ul><li>een</li><li>twee</li></ul>");
+		expect(draft.bodyHtml).toContain('<a href="https://example.com/o">offerte</a>');
+		expect(draft.bodyText).toContain("Dag Laura,");
+		expect(draft.bodyText).not.toContain("<b>");
+		expect(draft.bodyText).not.toContain("**");
+	});
+
+	it("keeps a script or a javascript link inert", async () => {
+		const draft = await outbox.createDraft(
+			{
+				accountId,
+				to,
+				subject: "x",
+				bodyMarkdown: "<script>alert(1)</script> [klik](javascript:alert(1)) <img src=x onerror=alert(1)>",
+			},
+			db,
+		);
+		expect(draft.bodyHtml).not.toContain("<script");
+		expect(draft.bodyHtml).not.toContain("<img");
+		expect(draft.bodyHtml).not.toContain("<a ");
+		expect(draft.bodyHtml).not.toContain("href");
+	});
+
+	it("refuses text and Markdown together, and neither, with a message that says what to pass", async () => {
+		await expect(
+			outbox.createDraft({ accountId, to, subject: "x", bodyText: "a", bodyMarkdown: "b" }, db),
+		).rejects.toThrow(/body_text for plain text or body_markdown/);
+		await expect(outbox.createDraft({ accountId, to, subject: "x" }, db)).rejects.toThrow(/body_markdown/);
+		const draft = await outbox.createDraft({ accountId, to, subject: "x", bodyText: "a" }, db);
+		await expect(outbox.updateDraft(draft.id, { bodyText: "a", bodyMarkdown: "b" }, db)).rejects.toBeInstanceOf(
+			outbox.MailBodyError,
+		);
+		const original = storeOriginal(db);
+		await expect(
+			outbox.createReply({ messageId: original, bodyText: "a", bodyMarkdown: "b" }, db),
+		).rejects.toBeInstanceOf(outbox.MailBodyError);
+	});
+
+	it("replaces a draft's body on update, and changes nothing else", async () => {
+		const draft = await outbox.createDraft({ accountId, to, subject: "Offerte", bodyText: "oud" }, db);
+		const updated = await outbox.updateDraft(draft.id, { bodyMarkdown: "**nieuw**\n\n1. a\n2. b" }, db);
+		expect(updated.bodyHtml).toContain("<b>nieuw</b>");
+		expect(updated.bodyHtml).toContain("<ol><li>a</li><li>b</li></ol>");
+		expect(updated.bodyText).toContain("nieuw");
+		expect(updated.subject).toBe("Offerte");
+		expect(updated.to).toEqual(to);
+	});
+
+	it("reads a draft back as Markdown and writes it again unchanged", async () => {
+		const draft = await outbox.createDraft(
+			{ accountId, to, subject: "x", bodyMarkdown: "Dag *Laura*,\n\n- **een**\n- twee\n\nZie [site](https://example.com)." },
+			db,
+		);
+		const read = (await outbox.get(draft.id, db))!;
+		expect(read.bodyMarkdown).toBe("Dag *Laura*,\n\n- **een**\n- twee\n\nZie [site](https://example.com).");
+		const again = await outbox.updateDraft(draft.id, { bodyMarkdown: read.bodyMarkdown! }, db);
+		expect(again.bodyHtml).toBe(draft.bodyHtml);
+	});
+
+	it("reads a plain text draft as Markdown too", async () => {
+		const draft = await outbox.createDraft({ accountId, to, subject: "x", bodyText: "Een * ster\nen een [haak]" }, db);
+		expect((await outbox.get(draft.id, db))!.bodyMarkdown).toBe("Een \\* ster\nen een \\[haak\\]");
+	});
+
+	it("keeps variable chips: a token written becomes a chip, a chip read becomes a token", async () => {
+		const draft = await outbox.createDraft(
+			{ accountId, to, subject: "x", bodyMarkdown: "Dag {{first_name}}, groeten van **{{my_name}}**" },
+			db,
+		);
+		expect(draft.bodyHtml).toContain('data-juno-variable="first_name"');
+		expect(draft.bodyText).toContain("Dag {{first_name}}, groeten van {{my_name}}");
+		const read = (await outbox.get(draft.id, db))!;
+		expect(read.bodyMarkdown).toBe("Dag {{first_name}}, groeten van **{{my_name}}**");
+	});
+
+	it("answers with formatted text above the quoted original", async () => {
+		const original = storeOriginal(db);
+		const draft = await outbox.createReply(
+			{ messageId: original, bodyMarkdown: "Zeker, **vrijdag** werkt.\n\n- optie een\n- optie twee" },
+			db,
+		);
+		expect(draft.subject).toBe("Re: Offerte");
+		expect(draft.inReplyTo).toBe("<orig@obet.be>");
+		expect(draft.bodyHtml!.startsWith('<p style="margin:0 0 12px 0;">Zeker, <b>vrijdag</b> werkt.</p><ul>')).toBe(true);
+		expect(draft.bodyHtml).toContain("<blockquote");
+		expect(draft.bodyText.startsWith("Zeker, vrijdag werkt.")).toBe(true);
+		expect(draft.bodyText).toContain("> Kunnen we de offerte bekijken?");
+		const nothing = outbox.createReply({ messageId: original, bodyMarkdown: "  " }, db);
+		await expect(nothing).rejects.toThrow(/needs some text/);
+	});
+});
+
 describe("templates", () => {
 	it("renders a template in Dutch from the values typed for it", async () => {
 		const cover = await coverTemplate();

@@ -594,8 +594,11 @@ export const mailTools: ToolDescriptor[] = [
 		name: "mail.messages.body",
 		title: "Read a message's body",
 		description:
-			"The plain text of a message, plus every link it carries with its real target and how " +
-			"many remote images were blocked. Null text means the body has not been fetched yet.",
+			"The plain text of a message, plus markdown: its HTML body as Markdown with bold, italic, " +
+			"underline, lists, links (with their real target), quotes, headings as bold lines and tables " +
+			"as one line per row, pictures, styles and hidden elements left out. markdown is null when the " +
+			"message has no HTML body. Also every link with its real target and how many remote images " +
+			"were blocked. Null text means the body has not been fetched yet.",
 		readOnly: true,
 		requiresConfirmation: false,
 		inputSchema: {

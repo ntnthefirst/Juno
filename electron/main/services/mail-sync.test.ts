@@ -276,10 +276,14 @@ describe("sync", () => {
 		const body = (await threads.getBody(thread.messages[0]!.id, db))!;
 		expect(body.hasHtml).toBe(false);
 		expect(body.text).toContain("hierbij de offerte");
+		expect(body.markdown).toBeNull();
 
 		const htmlThread = (await threads.getThread(list[0]!.id, db))!;
 		const rendered = threads.renderBody(htmlThread.messages[0]!.id, {}, db)!;
 		expect(rendered.document).toContain("<b>daar</b>");
+		const htmlBody = (await threads.getBody(htmlThread.messages[0]!.id, db))!;
+		expect(htmlBody.hasHtml).toBe(true);
+		expect(htmlBody.markdown).toBe("Hallo **daar**");
 		expect(rendered.document).toContain("Content-Security-Policy");
 
 		const inbox = (await folders.list(accountId, db))[0]!;

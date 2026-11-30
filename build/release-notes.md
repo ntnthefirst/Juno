@@ -2,6 +2,27 @@
 
 Newest first. The rules for writing an entry are in `.claude/rules/release-notes.md`.
 
+## 1.4.4
+Released: 2026-11-30
+
+An agent connected to Juno reads more in one request, sees pictures and scans, and keeps a mail as a document.
+
+### New
+- An agent can look at a picture or at pages of a scanned PDF, from a mail, a document or a project's files.
+- An agent can keep a whole mail as a PDF document, with its attachments as documents beside it.
+- An agent can forward a mail with its attachments, or put a received attachment on a draft.
+- An agent can read a whole conversation with the text of every message in one request.
+- An agent can read a client with every email, phone, address, link and contact in one request.
+- An agent can change several of a client's details at once, and you approve them as one request.
+- An agent can move or delete several documents at once, as one request that names each of them.
+
+### Improvements
+- Juno's answers to an agent are less than half as long, which leaves it more room to work.
+- An agent can list the mail filed under a project, and the mail in every Sent or Drafts folder at once.
+
+### Fixes
+- An agent was told that only a PDF could be attached to a mail, when a document of any kind can.
+
 ## 1.4.3
 Released: 2026-11-30
 

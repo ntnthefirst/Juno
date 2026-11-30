@@ -6,16 +6,17 @@
  * large, and stays testable without a window.
  *
  * The drawing happens in a window nobody sees, because Chromium is the one
- * thing here that can decode every picture format and paint a PDF page, and
- * adding a native image library for it is what decision 18 avoids. The window
- * is a place for hostile input and is built like one:
+ * thing here that can decode every picture format and paint a PDF page, and a
+ * native image library is something this project does not build (decision
+ * 18). The window is a place for hostile input and is built like one:
  *
  * - sandboxed, isolated, no preload and no node, so the page has no bridge;
  * - a session of its own, kept in memory, whose every request to the network
  *   or the disk is cancelled, and a content policy that names no host, so a
  *   picture or a PDF that points somewhere is never followed;
  * - it cannot navigate, open a window or ask for a permission;
- * - one call, one window: it is destroyed when the call ends or runs long.
+ * - one file, one window: it is destroyed when the file is drawn or the
+ *   drawing runs long, so a file that breaks the page takes only itself down.
  *
  * A picture goes in through an `<img>`, where an SVG is only ever a picture
  * and runs nothing. A PDF is drawn by pdf.js, the same legacy build the

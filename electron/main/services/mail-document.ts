@@ -8,8 +8,9 @@
  *   picture, no link that navigates. Pictures that came inside the message are
  *   in it, because they are on this machine. A picture the message only points
  *   at is left out, and the header says how many were.
- * - **It files something, so it waits for a person** when an agent asks, in the
- *   same row as keeping an attachment (`documents.import_from_mail`).
+ * - **It is a change to local records**, in the same permission row as keeping
+ *   an attachment (`documents.import_from_mail`): an agent's call asks first
+ *   unless the owner allowed changes, and nothing leaves the machine.
  * - **The attachments are separate.** With `includeAttachments` each goes
  *   through `saveFromThread`, the same check a drop gets, to the same place.
  *

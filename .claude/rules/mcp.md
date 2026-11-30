@@ -91,8 +91,8 @@ the registration. There is no third category.
 
 **Side-effectful**: everything that writes, and in particular everything that
 **signs, deletes or files something**: `documents.sign`, `documents.file`,
-`documents.import_message`, `clients.delete`, `clients.remove_details`,
-`calendar.create_event` when it invites someone.
+`clients.delete`, `clients.remove_details`, `calendar.create_event` when it
+invites someone.
 
 **Sending mail is on this list, in exactly one shape** (decisions 44 and 85).
 An agent writes drafts, plain ones with `mail.draft`, `mail.reply` and

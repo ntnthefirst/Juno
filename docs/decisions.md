@@ -3245,9 +3245,10 @@ mailbox and nowhere else.
   print window runs no script and its session cancels every request to the
   network (`printForeignPage`), so the page's own policy is not the only
   thing between a tracking pixel and the network.
-- **It files, so it waits.** For an agent it sits in the row of
-  `documents.import_from_mail` and parks the same way. With
-  `include_attachments` the message's attachments go through
+- **It is a change to local records, like keeping an attachment.** For an
+  agent it sits in the row of `documents.import_from_mail`, so it asks first
+  unless the owner allowed changes, and nothing leaves the machine either
+  way. With `include_attachments` the message's attachments go through
   `saveFromThread`, checked as a drop is, to the same place.
 - **A received file goes out again without becoming a document.**
   `mail.outbox.attach_from_mail` copies an attachment of a received message

@@ -4,16 +4,17 @@ import * as compare from "../services/document-compare";
 import * as convert from "../services/document-convert";
 import * as imports from "../services/document-import";
 import * as fromMail from "../services/document-mail";
-import * as mailDocument from "../services/mail-document";
 import * as organise from "../services/document-organise";
 import * as preview from "../services/file-preview";
+import * as mailDocument from "../services/mail-document";
 import type { ToolDescriptor } from "./types";
 
 /**
  * Tools for documents as files (decisions 75 to 77 and 81): moving and copying
- * to another client or project, renaming, a preview as words and cells, a look
- * at a picture or a page (decision 87), converting to PDF and keeping a mail
- * attachment. There are no folders.
+ * to another client or project, one at a time or several, renaming, a preview
+ * as words and cells, a look at a picture or a page (decision 87), converting
+ * to PDF, and keeping a mail attachment or a whole mail (decision 88). There
+ * are no folders.
  *
  * Opening a file in another app has no tool. The agent operates the business,
  * not the window (mcp.md section 7).

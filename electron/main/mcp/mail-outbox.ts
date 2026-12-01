@@ -431,7 +431,7 @@ export const mailOutboxTools: ToolDescriptor[] = [
 			"bodyMarkdown on mail.outbox.get), never both, and it replaces the whole body. It is turned into " +
 			"HTML in the house style. The body of a styled mail is its layout: pass layout with the whole " +
 			"canvas, read from layout on mail.outbox.get, and never a body with it. A layout on a plain draft " +
-			"makes it a styled mail, which a reply cannot become. A draft, a message waiting for approval and one that failed can be changed; " +
+			"is refused: a plain mail, a reply and a forward stay plain. A draft, a message waiting for approval and one that failed can be changed; " +
 			"one waiting for approval becomes a draft again, so ask with mail.send once more. A message that is " +
 			"queued, sending or sent is refused. " +
 			"Nothing is sent; to send it ask with mail.send. Find the id with mail.outbox.list.",

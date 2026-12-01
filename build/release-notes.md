@@ -2,6 +2,14 @@
 
 Newest first. The rules for writing an entry are in `.claude/rules/release-notes.md`.
 
+## 1.4.5
+Released: 2026-12-01
+
+A forward can no longer be turned into a styled mail.
+
+### Fixes
+- An agent used to be able to give a forward or another plain draft a layout afterwards, which made it a styled mail.
+
 ## 1.4.4
 Released: 2026-11-30
 

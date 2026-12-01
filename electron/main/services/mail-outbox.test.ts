@@ -884,6 +884,13 @@ describe("a styled mail", () => {
 			await expect(outbox.updateDraft(reply.id, { layout }, db)).rejects.toThrow(/cannot be a reply or a forward/);
 			expect((await outbox.get(reply.id, db))!.styled).toBe(false);
 
+			// A forward names no message it answers, so it is held by the rule for every plain draft.
+			const passedOn = await outbox.createReply({ messageId, bodyText: "Ter info.", mode: "forward", to }, db);
+			await expect(outbox.updateDraft(passedOn.id, { layout }, db)).rejects.toThrow(/cannot be given a layout/);
+			const plain = await outbox.createDraft({ accountId, to, subject: "x", bodyText: "Dag." }, db);
+			await expect(outbox.updateDraft(plain.id, { layout }, db)).rejects.toThrow(/cannot be given a layout/);
+			expect((await outbox.get(passedOn.id, db))!.styled).toBe(false);
+
 			const styled = await outbox.createDraft({ accountId, to, subject: "x", layout }, db);
 			await expect(outbox.updateDraft(styled.id, { replyToMessageId: messageId }, db)).rejects.toThrow(
 				outbox.MailStyledReplyError,

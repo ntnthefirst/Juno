@@ -91,6 +91,9 @@ const ONE_BODY =
 const LAYOUT_ALONE =
 	"A styled mail's body is its layout. Pass layout alone, without body_text, body_markdown or HTML.";
 
+const PLAIN_STAYS_PLAIN =
+	"A plain mail cannot be given a layout afterwards. Delete it and start a new styled mail instead.";
+
 const STYLED_BODY =
 	"This is a styled mail, so its body is its layout. Pass layout to change it, with mail.outbox.get to read the current one.";
 
@@ -846,6 +849,10 @@ export async function updateDraft(id: string, patch: MailDraftPatch, db: Db = ge
 	const styled = row.layoutJson !== null;
 	if (patch.layout) {
 		if (row.replyToMessageId || patch.replyToMessageId) throw new MailStyledReplyError();
+		// A mail is styled from the start or never. A forward carries no mark of
+		// what it passes on, so a plain draft that could take a canvas later would
+		// let one become a styled mail after all.
+		if (!styled) throw new MailBodyError(PLAIN_STAYS_PLAIN);
 		Object.assign(values, styledBody(patch.layout));
 	} else if (styled && patch.layout === null) {
 		throw new MailBodyError(

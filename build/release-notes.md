@@ -2,6 +2,25 @@
 
 Newest first. The rules for writing an entry are in `.claude/rules/release-notes.md`.
 
+## 1.4.6
+Released: 2026-12-02
+
+Every list selects the same way, and Mail shows a conversation beside its list.
+
+### New
+- Mail shows the conversation you select beside the list, so you file one and read the next without going back.
+- The folders in Mail fold away while you read, and a button in the title bar keeps them on show.
+- Ctrl Shift M moves the selected mail to a folder you find by typing, or files it under a client or project.
+- A bar at the foot of a list holds the actions for the rows you selected, in Clients, Projects, Notes, Files and Mail.
+
+### Improvements
+- A click selects a client or a project and a double click or Enter opens it, as in Files.
+- Ctrl and Shift with a click, Shift with the arrows, Ctrl A and Escape work in every list.
+- A right click on one of several selected rows acts on all of them.
+- Deleting a client, project, note or document no longer asks first. The message that follows offers Undo, and so does Ctrl Z.
+- Typing the first letters of a name goes to that row in Clients, Projects and Notes.
+- Unread mail is marked with a small still dot instead of the pulsing oval.
+
 ## 1.4.5
 Released: 2026-12-01
 

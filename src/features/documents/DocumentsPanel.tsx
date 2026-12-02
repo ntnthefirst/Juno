@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { openedNotice } from "@shared/opened";
 import type { DocumentRecord } from "@shared/types";
+import { BulkBar } from "../../components/BulkBar";
 import { Button } from "../../components/Button";
-import { Dialog } from "../../components/Dialog";
 import { MenuButton } from "../../components/Menu";
 import { RowsSkeleton } from "../../components/RowsSkeleton";
 import { Segmented } from "../../components/Segmented";
@@ -96,7 +96,6 @@ export function DocumentsPanel({ scope, name, search = "", openDocumentId = null
 		openDocumentId ? selectOnly(documentKey(openDocumentId)) : NO_SELECTION,
 	);
 	const [renaming, setRenaming] = useState<string | null>(null);
-	const [confirm, setConfirm] = useState<DocumentRecord[] | null>(null);
 	const [deleted, setDeleted] = useState<DocumentRecord[] | null>(null);
 	const [picker, setPicker] = useState<Picker | null>(null);
 	const [preview, setPreview] = useState<{ id: string; title: string } | null>(null);
@@ -382,7 +381,8 @@ export function DocumentsPanel({ scope, name, search = "", openDocumentId = null
 				if (selected.length === 1) setRenaming(documentKey(selected[0]!.id));
 				return;
 			case "delete":
-				if (selected.length > 0) setConfirm(selected);
+				// Not asked about: the toast offers it back, and so does Ctrl Z.
+				if (selected.length > 0) void remove(selected);
 				return;
 			case "duplicate":
 				duplicate(selected);
@@ -429,7 +429,7 @@ export function DocumentsPanel({ scope, name, search = "", openDocumentId = null
 				sign: () => sign(record),
 				"send-file": () => onTakeOver({ kind: "send", record }),
 				rename: () => setRenaming(item.key),
-				delete: () => setConfirm(together),
+				delete: () => void remove(together),
 				done: (message) => {
 					changed();
 					if (message) setNotice(message);
@@ -592,6 +592,19 @@ export function DocumentsPanel({ scope, name, search = "", openDocumentId = null
 					</div>
 				)}
 
+				<BulkBar
+					placement="sticky"
+					count={selected.length >= 2 ? selected.length : 0}
+					total={shown.length}
+					onClear={() => setSelection(NO_SELECTION)}
+					actions={[
+						{ id: "move", icon: "move-right", label: "Move to", onSelect: () => pickFor("move", selected) },
+						{ id: "copy", icon: "copy", label: "Copy to", onSelect: () => pickFor("copy", selected) },
+						{ id: "duplicate", icon: "templates", label: "Duplicate", keys: "Ctrl D", onSelect: () => duplicate(selected) },
+						{ id: "delete", icon: "remove", label: "Delete", keys: "Delete", danger: true, onSelect: () => void remove(selected) },
+					]}
+				/>
+
 				{drop.dragging ? (
 					<div className="pointer-events-none absolute inset-0 flex items-center justify-center rounded-[var(--radius-lg)] bg-[var(--accent-soft)]/80">
 						<p className="font-[var(--weight-medium)] text-[var(--accent)]">Drop to add to {name}</p>
@@ -638,27 +651,6 @@ export function DocumentsPanel({ scope, name, search = "", openDocumentId = null
 							changed();
 						}}
 					/>
-				) : null}
-				{confirm ? (
-					<Dialog title="Delete" width="narrow" onClose={() => setConfirm(null)}>
-						<p className="mt-3 text-base">
-							{confirm.length === 1 ? `Delete ${confirm[0]!.title}?` : `Delete ${confirm.length} documents?`} You can undo this straight
-							after.
-						</p>
-						<div className="mt-6 flex justify-end gap-2">
-							<Button onClick={() => setConfirm(null)}>Cancel</Button>
-							<Button
-								variant="danger"
-								onClick={() => {
-									const gone = confirm;
-									setConfirm(null);
-									void remove(gone);
-								}}
-							>
-								Delete
-							</Button>
-						</div>
-					</Dialog>
 				) : null}
 				{items ? <AddFilesFlow items={items} place={here} placeName={name} onDone={finished} /> : null}
 				{picker ? (

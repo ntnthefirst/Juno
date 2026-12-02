@@ -3,14 +3,12 @@ import type { DocumentRecord, Project, ProjectSummary, ProjectsView, ReferenceIt
 import { usePublishBreadcrumb } from "../../app/breadcrumb-context";
 import { blankMenuFor } from "../../lib/blank-menu";
 import { openNewRecord, useRecordsChanged } from "../../lib/new-record";
-import { Button } from "../../components/Button";
-import { Dialog } from "../../components/Dialog";
+import { BulkBar } from "../../components/BulkBar";
 import { EmptyState } from "../../components/EmptyState";
 import { ListSearchBar } from "../../components/ListSearchBar";
 import { Select } from "../../components/Select";
-import { SelectionBar } from "../../components/SelectionBar";
 import { Toast } from "../../components/Toast";
-import { useRowSelection } from "../../lib/use-row-selection";
+import { useListSelection } from "../../lib/use-list-selection";
 import { clearPending, peekPending } from "../../lib/open-entity";
 import { messageOf } from "../../lib/errors";
 import { useRecentTouch } from "../../lib/use-recent-touch";
@@ -156,6 +154,8 @@ export function ProjectsScreen() {
 		setTab("notes");
 		setSelectedId(project.id);
 		setSelectedName(project.name);
+		// Coming back to the list finds the row it left from selected.
+		list.select(project.id);
 	}
 
 	async function remove(project: ProjectSummary) {
@@ -217,16 +217,27 @@ export function ProjectsScreen() {
 		);
 	}, [rows, view, needle, statusFilter]);
 	const shownIds = useMemo(() => shown.map((row) => row.id), [shown]);
-	const selection = useRowSelection(shownIds);
-	// A delete of several asks first, and is undone as one.
-	const [confirmingDelete, setConfirmingDelete] = useState<string[] | null>(null);
+	const namesById = useMemo(() => new Map(shown.map((row) => [row.id, row.name])), [shown]);
+	// How many cards the grid has across, which is what the up and down arrows go by.
+	const [gridColumns, setGridColumns] = useState(1);
+	const list = useListSelection({
+		ordered: shownIds,
+		columns: view?.layout === "grid" ? gridColumns : 1,
+		onOpen: (id) => {
+			const row = shown.find((other) => other.id === id);
+			if (row) open(row);
+		},
+		onDelete: (ids) => void deleteSelected(ids),
+		labelOf: (id) => namesById.get(id) ?? "",
+	});
+	// A delete is not asked about: it is undone from the toast, or with Ctrl Z.
 	const [deletedMany, setDeletedMany] = useState<Project[] | null>(null);
 
 	async function archiveSelected(ids: string[]) {
 		try {
 			const archived = await window.juno.projects.archiveMany(ids);
 			setNotice(archived.length === 1 ? `${archived[0]!.name} archived.` : `${archived.length} projects archived.`);
-			selection.clear();
+			list.clear();
 			refreshList();
 		} catch (cause: unknown) {
 			setNotice(messageOf(cause));
@@ -234,10 +245,9 @@ export function ProjectsScreen() {
 	}
 
 	async function deleteSelected(ids: string[]) {
-		setConfirmingDelete(null);
 		try {
 			const removed = await window.juno.projects.removeMany(ids);
-			selection.clear();
+			list.clear();
 			setDeleted(null);
 			setDeletedMany(removed);
 			refreshList();
@@ -392,7 +402,7 @@ export function ProjectsScreen() {
 	}
 
 	return (
-		<div className="flex h-full flex-col px-6 py-8 lg:px-8 xl:px-10">
+		<div className="relative flex h-full flex-col px-6 py-8 lg:px-8 xl:px-10">
 			<ListSearchBar
 				search={term}
 				onSearch={setTerm}
@@ -417,33 +427,11 @@ export function ProjectsScreen() {
 			{/* Drawn in the title bar, so it takes no room on the page. */}
 			{view ? <ViewControls view={view} onChange={changeView} /> : null}
 
-			{selection.selectedIds.length > 0 && shown.length > 0 ? (
-				<div className="mb-6">
-					<SelectionBar
-						count={selection.selectedIds.length}
-						allSelected={selection.allSelected}
-						onSelectAll={selection.selectAll}
-						onClear={selection.clear}
-						actions={[
-							{
-								id: "archive",
-								icon: "archive",
-								label: "Archive",
-								onSelect: () => void archiveSelected(selection.selectedIds),
-							},
-							{
-								id: "delete",
-								icon: "remove",
-								label: "Delete",
-								danger: true,
-								onSelect: () => setConfirmingDelete(selection.selectedIds),
-							},
-						]}
-					/>
-				</div>
-			) : null}
-
-			<div className="min-h-0 w-full flex-1 overflow-y-auto" onContextMenu={blankMenuFor("projects")}>
+			<div
+				{...list.containerProps}
+				className="min-h-0 w-full flex-1 overflow-y-auto pb-16"
+				onContextMenu={blankMenuFor("projects")}
+			>
 				{load.status === "loading" || !view ? (
 					<RowsSkeleton rows={8} label="Loading your projects" />
 				) : load.status === "error" ? (
@@ -483,20 +471,23 @@ export function ProjectsScreen() {
 						rows={shown}
 						size={view.size}
 						previews={view.previews}
-						held={selection.held}
-						onPick={selection.pick}
+						list={list}
+						onColumns={setGridColumns}
 						onOpen={open}
 						onRemove={(project) => void remove(project)}
+						onArchiveMany={(ids) => void archiveSelected(ids)}
+						onDeleteMany={(ids) => void deleteSelected(ids)}
 						onFailed={setNotice}
 					/>
 				) : (
 					<ProjectTable
 						rows={shown}
 						dense={view.layout === "list" || !view.previews}
-						held={selection.held}
-						onPick={selection.pick}
+						list={list}
 						onOpen={open}
 						onRemove={(project) => void remove(project)}
+						onArchiveMany={(ids) => void archiveSelected(ids)}
+						onDeleteMany={(ids) => void deleteSelected(ids)}
 						onFailed={setNotice}
 					/>
 				)}
@@ -526,24 +517,22 @@ export function ProjectsScreen() {
 				<Toast message={notice} onDismiss={() => setNotice(null)} />
 			) : null}
 
-			{confirmingDelete ? (
-				<Dialog
-					title={confirmingDelete.length === 1 ? "Delete 1 project?" : `Delete ${confirmingDelete.length} projects?`}
-					width="narrow"
-					onClose={() => setConfirmingDelete(null)}
-				>
-					<p className="mt-3 text-base">
-						{confirmingDelete.length === 1 ? "The project is" : `${confirmingDelete.length} projects are`} removed
-						from your list. You can undo this straight after.
-					</p>
-					<div className="mt-6 flex justify-end gap-2">
-						<Button onClick={() => setConfirmingDelete(null)}>Cancel</Button>
-						<Button variant="danger" onClick={() => void deleteSelected(confirmingDelete)}>
-							Delete
-						</Button>
-					</div>
-				</Dialog>
-			) : null}
+			<BulkBar
+				count={list.count >= 2 ? list.count : 0}
+				total={shown.length}
+				onClear={list.clear}
+				actions={[
+					{ id: "archive", icon: "archive", label: "Archive", onSelect: () => void archiveSelected(list.selectedIds) },
+					{
+						id: "delete",
+						icon: "remove",
+						label: "Delete",
+						keys: "Delete",
+						danger: true,
+						onSelect: () => void deleteSelected(list.selectedIds),
+					},
+				]}
+			/>
 		</div>
 	);
 }

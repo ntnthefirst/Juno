@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { newBlockId, parseMarkdown, toMarkdown, type Block } from "@shared/blocks";
 import type { Note, NoteHit, ProjectSummary } from "@shared/types";
 import { BlockEditor } from "../../components/BlockEditor";
 import { Button } from "../../components/Button";
 import { Checkbox } from "../../components/Checkbox";
 import { Dialog } from "../../components/Dialog";
-import { SelectionBar } from "../../components/SelectionBar";
+import { BulkBar } from "../../components/BulkBar";
 import { EmptyState } from "../../components/EmptyState";
 import { TitleSearch } from "../../app/TitleSearch";
 import { Icon } from "../../components/Icon";
@@ -22,7 +22,7 @@ import { clearPending, peekPending, requestOpen } from "../../lib/open-entity";
 import { useScreenAction } from "../../lib/screen-actions";
 import { useLoaded } from "../../lib/use-loaded";
 import { useRecentTouch } from "../../lib/use-recent-touch";
-import { useRowSelection } from "../../lib/use-row-selection";
+import { useListSelection } from "../../lib/use-list-selection";
 import { editedLabel, groupLabel, noteTitle, notePreview, rowTime } from "./note-format";
 import { listAllNotes } from "../../lib/list-all-notes";
 import { RowsSkeleton } from "../../components/RowsSkeleton";
@@ -48,8 +48,6 @@ export function NotesScreen() {
 	const [notice, setNotice] = useState<{ message: string; undo?: () => void } | null>(null);
 	const [moving, setMoving] = useState<Note | null>(null);
 	const [focusTitle, setFocusTitle] = useState(false);
-	// A delete of several asks first, and is undone as one.
-	const [confirmingDelete, setConfirmingDelete] = useState<string[] | null>(null);
 	// Writes what the open note has typed and not yet saved. A delete waits for
 	// it, so the note goes, and comes back on Undo, with its last keystrokes.
 	const [saveOpenNote, setSaveOpenNote] = useState<(() => Promise<void>) | null>(null);
@@ -135,26 +133,6 @@ export function NotesScreen() {
 		}
 	}
 
-	async function duplicate(note: Note) {
-		try {
-			const copy = await window.juno.notes.duplicate(note.id);
-			setSelectedId(copy.id);
-			reload();
-		} catch (cause: unknown) {
-			setNotice({ message: messageOf(cause) });
-		}
-	}
-
-	function onRowKey(event: KeyboardEvent, note: Note) {
-		if (event.key === "Delete") {
-			event.preventDefault();
-			void remove(note);
-		} else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "d") {
-			event.preventDefault();
-			void duplicate(note);
-		}
-	}
-
 	const groups = useMemo(() => (searching ? null : groupByDay(rows, (row) => row.note.updatedAt)), [rows, searching]);
 
 	// The rows in the order they are drawn, which is what select all and a Shift run go by.
@@ -162,13 +140,30 @@ export function NotesScreen() {
 		() => (groups ? groups.flatMap((group) => group.items) : rows).map((row) => row.note.id),
 		[groups, rows],
 	);
-	const selection = useRowSelection(orderedIds);
-	const hasSelection = selection.selectedIds.length > 0;
+	const titlesById = useMemo(() => new Map(rows.map((row) => [row.note.id, noteTitle(row.note)])), [rows]);
+	// A note shows beside the list as soon as it is selected, so there is nothing for a double click to open.
+	const list = useListSelection({
+		ordered: orderedIds,
+		onShow: (id) => {
+			if (id) setSelectedId(id);
+		},
+		onDelete: (ids) => void deleteSelected(ids),
+		onCommand: (command, ids) => {
+			if (command.kind === "duplicate" && ids.length > 0) void duplicateSelected(ids);
+		},
+		labelOf: (id) => titlesById.get(id) ?? "",
+	});
+	const selecting = list.count >= 2;
 
 	async function duplicateSelected(ids: string[]) {
 		try {
 			const copies = await window.juno.notes.duplicateMany(ids);
-			selection.clear();
+			if (copies.length === 1) {
+				setSelectedId(copies[0]!.id);
+				list.select(copies[0]!.id);
+			} else {
+				list.clear();
+			}
 			setNotice({ message: copies.length === 1 ? "Note duplicated." : `${copies.length} notes duplicated.` });
 			reload();
 		} catch (cause: unknown) {
@@ -177,11 +172,10 @@ export function NotesScreen() {
 	}
 
 	async function deleteSelected(ids: string[]) {
-		setConfirmingDelete(null);
 		try {
 			if (openId !== null && ids.includes(openId)) await saveOpenNote?.();
 			const removed = await window.juno.notes.removeMany(ids);
-			selection.clear();
+			list.clear();
 			if (openId !== null && ids.includes(openId)) setSelectedId(null);
 			const removedIds = removed.map((note) => note.id);
 			setNotice({
@@ -200,70 +194,68 @@ export function NotesScreen() {
 	}
 
 	/**
-	 * A note has no avatar for the tick to stand in for, so the tick comes in
-	 * front of the title: under the pointer, on keyboard focus, and on every row
-	 * once anything is ticked. Once anything is, a click ticks rather than opens.
+	 * A click selects a note and shows it beside the list. A note has no avatar
+	 * for the box to stand in for, so the box comes in front of the title: under
+	 * the pointer, and on every row once several are selected.
 	 */
 	function renderRow({ note, preview }: Row) {
 		const open = note.id === openId;
-		const checked = selection.held.has(note.id);
+		const checked = list.held.has(note.id);
 		return (
 			<div
 				key={note.id}
-				className={[
-					"group flex h-[72px] w-full flex-none items-center gap-[10px] overflow-hidden rounded-[var(--radius-md)] px-3 transition-colors duration-[var(--duration-fast)] ease-[var(--ease)]",
-					checked
-						? "bg-[var(--accent-soft)]"
-						: open && !hasSelection
-							? "bg-[var(--hover)]"
-							: "hover:bg-[var(--hover)]/60",
-				].join(" ")}
-			>
-				<label
-					className={`flex-none cursor-pointer items-center ${hasSelection ? "flex" : "hidden group-hover:flex group-focus-within:flex"}`}
-				>
-					<Checkbox
-						checked={checked}
-						onChange={(event) => selection.pick(note.id, (event.nativeEvent as MouseEvent).shiftKey)}
-						aria-label={`Select ${noteTitle(note)}`}
-					/>
-				</label>
-				{renderRowButton(note, preview, open)}
-			</div>
-		);
-	}
-
-	function renderRowButton(note: Note, preview: string, open: boolean) {
-		return (
-			<button
-				type="button"
-				aria-current={open && !hasSelection ? "true" : undefined}
-				aria-pressed={hasSelection ? selection.held.has(note.id) : undefined}
-				onClick={(event) => (hasSelection ? selection.pick(note.id, event.shiftKey) : setSelectedId(note.id))}
-				onKeyDown={(event) => onRowKey(event, note)}
-				onContextMenu={contextMenuFor(
-					{ kind: "note", id: note.id },
-					{
-						delete: () => void remove(note),
-						"move-to-project": () => setMoving(note),
-						done: (message) => {
+				{...list.rowProps(note.id)}
+				aria-current={open && !selecting ? "true" : undefined}
+				onContextMenu={(event) => {
+					const ids = list.targets(note.id);
+					const handlers = {
+						done: (message: string | undefined) => {
 							if (message) setNotice({ message });
 							reload();
 						},
-						failed: (message) => setNotice({ message }),
-					},
-				)}
-				className="flex min-w-0 flex-1 flex-col items-start gap-[2px] self-stretch justify-center overflow-hidden text-left"
+						failed: (message: string) => setNotice({ message }),
+					};
+					if (ids.length > 1) {
+						contextMenuFor(
+							{ kind: "note", id: note.id, context: "several" },
+							{ duplicate: () => void duplicateSelected(ids), delete: () => void deleteSelected(ids), ...handlers },
+						)(event);
+						return;
+					}
+					contextMenuFor(
+						{ kind: "note", id: note.id },
+						{ delete: () => void remove(note), "move-to-project": () => setMoving(note), ...handlers },
+					)(event);
+				}}
+				className={[
+					"group flex h-[72px] w-full flex-none items-center gap-[10px] overflow-hidden rounded-[var(--radius-md)] px-3 transition-colors duration-[var(--duration-fast)] ease-[var(--ease)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--focus)]",
+					checked
+						? "bg-[var(--accent-soft)]"
+						: open && !selecting
+							? "bg-[var(--hover)]"
+							: "hover:bg-[var(--hover)]/60 active:bg-[var(--hover)]",
+				].join(" ")}
 			>
-				<span className="flex w-full items-center gap-1 text-base font-[var(--weight-semibold)] text-[var(--ink)]">
-					<span className="min-w-0 flex-1 truncate">{noteTitle(note)}</span>
-					{note.pinnedAt ? <Icon name="flag" size={12} className="flex-none text-[var(--ink-muted)]" /> : null}
-				</span>
-				<span className="flex w-full gap-2 text-dense text-[var(--ink-muted)]">
-					<span className="tabular flex-none">{rowTime(note.updatedAt)}</span>
-					<span className="min-w-0 flex-1 truncate">{preview}</span>
-				</span>
-			</button>
+				<label
+					className={`flex-none items-center ${selecting ? "flex" : "hidden group-hover:flex has-[:focus-visible]:flex"}`}
+				>
+					<Checkbox
+						checked={checked}
+						onChange={(event) => list.toggle(note.id, (event.nativeEvent as MouseEvent).shiftKey)}
+						aria-label={`Select ${noteTitle(note)}`}
+					/>
+				</label>
+				<div className="flex min-w-0 flex-1 flex-col items-start justify-center gap-[2px] self-stretch overflow-hidden text-left">
+					<span className="flex w-full items-center gap-1 text-base font-[var(--weight-semibold)] text-[var(--ink)]">
+						<span className="min-w-0 flex-1 truncate">{noteTitle(note)}</span>
+						{note.pinnedAt ? <Icon name="flag" size={12} className="flex-none text-[var(--ink-muted)]" /> : null}
+					</span>
+					<span className="flex w-full gap-2 text-dense text-[var(--ink-muted)]">
+						<span className="tabular flex-none">{rowTime(note.updatedAt)}</span>
+						<span className="min-w-0 flex-1 truncate">{preview}</span>
+					</span>
+				</div>
+			</div>
 		);
 	}
 
@@ -273,40 +265,14 @@ export function NotesScreen() {
 		<div className="flex h-full min-h-0" onContextMenu={blankMenuFor("notes")}>
 			<aside
 				aria-label="Notes list"
-				className={["flex w-[320px] flex-none flex-col border-r border-[var(--line)]", empty ? "hidden" : ""].join(" ")}
+				className={["relative flex w-[320px] flex-none flex-col border-r border-[var(--line)]", empty ? "hidden" : ""].join(" ")}
 			>
 				<div className="flex items-baseline gap-2 px-6 pt-6 pb-3">
 					<h1 className="text-h2 text-[var(--ink)]">Notes</h1>
 					{all ? <span className="tabular text-base text-[var(--ink-muted)]">{all.length}</span> : null}
 				</div>
 				<TitleSearch value={search} onChange={setSearch} placeholder="Search notes" />
-				{hasSelection ? (
-					<div className="px-3 pb-1">
-						<SelectionBar
-							compact
-							count={selection.selectedIds.length}
-							allSelected={selection.allSelected}
-							onSelectAll={selection.selectAll}
-							onClear={selection.clear}
-							actions={[
-								{
-									id: "duplicate",
-									icon: "copy",
-									label: "Duplicate",
-									onSelect: () => void duplicateSelected(selection.selectedIds),
-								},
-								{
-									id: "delete",
-									icon: "remove",
-									label: "Delete",
-									danger: true,
-									onSelect: () => setConfirmingDelete(selection.selectedIds),
-								},
-							]}
-						/>
-					</div>
-				) : null}
-				<div className="min-h-0 flex-1 overflow-y-auto px-2 pb-4">
+				<div {...list.containerProps} className="min-h-0 flex-1 overflow-y-auto px-2 pb-20">
 					{notes.status === "loading" ? <RowsSkeleton rows={8} /> : null}
 					{notes.status === "error" ? (
 						<p data-selectable className="px-4 text-dense text-[var(--risk)]">
@@ -325,6 +291,27 @@ export function NotesScreen() {
 							))
 						: rows.map(renderRow)}
 				</div>
+				<BulkBar
+					count={selecting ? list.count : 0}
+					onClear={list.clear}
+					actions={[
+						{
+							id: "duplicate",
+							icon: "copy",
+							label: "Duplicate",
+							keys: "Ctrl D",
+							onSelect: () => void duplicateSelected(list.selectedIds),
+						},
+						{
+							id: "delete",
+							icon: "remove",
+							label: "Delete",
+							keys: "Delete",
+							danger: true,
+							onSelect: () => void deleteSelected(list.selectedIds),
+						},
+					]}
+				/>
 			</aside>
 
 			<section aria-label="Note" className="min-w-0 flex-1 overflow-y-auto">
@@ -358,25 +345,6 @@ export function NotesScreen() {
 					}}
 					onError={(message) => setNotice({ message })}
 				/>
-			) : null}
-
-			{confirmingDelete ? (
-				<Dialog
-					title={confirmingDelete.length === 1 ? "Delete 1 note?" : `Delete ${confirmingDelete.length} notes?`}
-					width="narrow"
-					onClose={() => setConfirmingDelete(null)}
-				>
-					<p className="mt-3 text-base">
-						{confirmingDelete.length === 1 ? "The note is" : `${confirmingDelete.length} notes are`} removed from
-						your list. You can undo this straight after.
-					</p>
-					<div className="mt-6 flex justify-end gap-2">
-						<Button onClick={() => setConfirmingDelete(null)}>Cancel</Button>
-						<Button variant="danger" onClick={() => void deleteSelected(confirmingDelete)}>
-							Delete
-						</Button>
-					</div>
-				</Dialog>
 			) : null}
 
 			{notice ? (

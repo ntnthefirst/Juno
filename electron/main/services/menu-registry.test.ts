@@ -108,6 +108,35 @@ describe("event and client menus", () => {
 	});
 });
 
+describe("menus for several selected rows", () => {
+	it("keeps a client's menu to what applies to every one of them", async () => {
+		const client = await clients.create({ name: "Obet" }, db);
+		const entries = await ask("client", client.id, "several");
+		expect(ids(entries)).toEqual(["send-mail", "archive", "delete"]);
+		expect(entries.at(-1)).toMatchObject({ danger: true, accelerator: "Delete" });
+	});
+
+	it("offers Archive and Delete for several projects", async () => {
+		const project = await projects.create({ name: "Site" }, db);
+		expect(ids(await ask("project", project.id, "several"))).toEqual(["archive", "delete"]);
+	});
+
+	it("offers Duplicate and Delete for several notes, and nothing once the note is gone", async () => {
+		const note = await notes.create({ title: "Prices" }, db);
+		expect(ids(await ask("note", note.id, "several"))).toEqual(["duplicate", "delete"]);
+		await notes.remove(note.id, db);
+		expect(await ask("note", note.id, "several")).toEqual([]);
+	});
+
+	it("names an icon the renderer has for every entry", async () => {
+		const client = await clients.create({ name: "Obet" }, db);
+		const note = await notes.create({ title: "Prices" }, db);
+		for (const entry of [...(await ask("client", client.id, "several")), ...(await ask("note", note.id, "several"))]) {
+			if (entry.icon) expect(MENU_ICONS).toContain(entry.icon);
+		}
+	});
+});
+
 describe("project, add and block menus", () => {
 	it("is short in a list and complete on the project page", async () => {
 		const project = await projects.create({ name: "Site" }, db);
@@ -252,8 +281,25 @@ describe("attachment menu", () => {
 				.run();
 			return id;
 		};
-		return { add };
+		return { add, threadId };
 	}
+
+	it("offers several conversations what applies to all of them, and Delete forever only in the trash", async () => {
+		const { threadId } = await conversation({});
+		expect(ids(await ask("mail", threadId, "several"))).toEqual([
+			"mark-read",
+			"mark-unread",
+			"flag",
+			"archive",
+			"move",
+			"junk",
+			"delete",
+		]);
+		const inTrash = await ask("mail", threadId, "several-trash");
+		expect(ids(inTrash).at(-1)).toBe("delete-forever");
+		expect(ids(inTrash)).not.toContain("delete");
+		expect(inTrash.at(-1)).toMatchObject({ danger: true, separatorBefore: true });
+	});
 
 	it("saves to the conversation's project in one click, with the picker and the rest one step away", async () => {
 		const project = await projects.create({ name: "Keuken" }, db);

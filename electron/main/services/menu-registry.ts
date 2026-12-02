@@ -191,6 +191,14 @@ export async function entriesFor(request: MenuRequest, db: Db = getDb()): Promis
 		case "client": {
 			const client = await clients.get(id, db);
 			if (!client) return [];
+			// Several selected: only what applies to all of them at once.
+			if (context === "several") {
+				return [
+					{ id: "send-mail", label: "Send a mail", icon: "mail" },
+					{ id: "archive", label: "Archive", icon: "archive", separatorBefore: true },
+					{ ...REMOVE, accelerator: "Delete" },
+				];
+			}
 			const primary = (await clientEmails.listForClient(id, db)).find((row) => row.isPrimary) ?? null;
 			// A record's own page is already open on it, so its menu leaves Open out.
 			return [
@@ -258,6 +266,19 @@ export async function entriesFor(request: MenuRequest, db: Db = getDb()): Promis
 			const thread = await threads.getThread(id, db);
 			if (!thread) return [];
 			const { summary } = thread;
+			if (context === "several" || context === "several-trash") {
+				return [
+					{ id: "mark-read", label: "Mark as read", icon: "check" },
+					{ id: "mark-unread", label: "Mark as unread", icon: "mail" },
+					{ id: "flag", label: "Flag", icon: "flag" },
+					{ id: "archive", label: "Archive", icon: "archive", accelerator: "E", separatorBefore: true },
+					{ id: "move", label: "Move to", icon: "archive", accelerator: "CommandOrControl+Shift+M" },
+					{ id: "junk", label: "Junk", icon: "junk" },
+					context === "several-trash"
+						? { id: "delete-forever", label: "Delete forever", icon: "remove", danger: true, separatorBefore: true }
+						: { id: "delete", label: "Move to trash", icon: "remove", accelerator: "Delete", danger: true, separatorBefore: true },
+				];
+			}
 			// The reader's own "..." acts on the message in view, so it leaves out what the list row does to a whole row.
 			if (context === "reader") {
 				return [
@@ -298,6 +319,12 @@ export async function entriesFor(request: MenuRequest, db: Db = getDb()): Promis
 		case "project": {
 			const project = await projects.get(id, db);
 			if (!project) return [];
+			if (context === "several") {
+				return [
+					{ id: "archive", label: "Archive", icon: "archive" },
+					{ ...REMOVE, accelerator: "Delete" },
+				];
+			}
 			// Ctrl O and Delete are handled by the project's own page, so they are
 			// printed on its menu and nowhere else.
 			if (context !== "detail") {
@@ -341,6 +368,12 @@ export async function entriesFor(request: MenuRequest, db: Db = getDb()): Promis
 		case "note": {
 			const note = await notes.get(id, db);
 			if (!note) return [];
+			if (context === "several") {
+				return [
+					{ id: "duplicate", label: "Duplicate", icon: "copy", accelerator: "CommandOrControl+D" },
+					{ ...REMOVE, accelerator: "Delete" },
+				];
+			}
 			return [
 				note.pinnedAt
 					? { id: "unpin-note", label: "Unpin from the top", icon: "flag" }

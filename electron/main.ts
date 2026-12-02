@@ -1070,11 +1070,12 @@ if (!app.requestSingleInstanceLock()) {
 								window.webContents.once("did-finish-load", () => setTimeout(r, 900));
 							});
 							// Selects a row, so the screenshot covers the detail pane as well as
-							// the list. Clicking the real button also proves the row is reachable.
+							// the list. A click selects a row and a double click opens it, so
+							// this is the double click a person makes.
 							await window.webContents.executeJavaScript(
-								`(() => { const b = [...document.querySelectorAll("tbody button")]
-									.find((el) => el.textContent.trim() === "obet");
-									if (b) b.click(); return Boolean(b); })()`,
+								`(() => { const b = [...document.querySelectorAll("tbody tr[data-list-row]")]
+									.find((el) => [...el.querySelectorAll("td span")].some((part) => part.textContent.trim() === "obet"));
+									if (b) b.dispatchEvent(new MouseEvent("dblclick", { bubbles: true })); return Boolean(b); })()`,
 							);
 							await new Promise((r) => setTimeout(r, 900));
 						}
@@ -1445,16 +1446,16 @@ if (!app.requestSingleInstanceLock()) {
 												return null;
 											};
 											if (${JSON.stringify(kind)} === "client") {
-												const row = await until(() => [...document.querySelectorAll("main table tbody tr button")].find((el) => el.textContent.trim() === "obet"));
+												const row = await until(() => [...document.querySelectorAll("main table tbody tr[data-list-row]")].find((el) => [...el.querySelectorAll("td span")].some((part) => part.textContent.trim() === "obet")));
 												if (!row) return "no row for the client obet";
-												row.click();
+												row.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
 											} else {
 												const group = document.querySelector("[role=group][aria-label=Layout]");
 												const cards = group ? [...group.querySelectorAll("button")].find((el) => el.getAttribute("aria-label") === "Cards") : null;
 												if (cards) { cards.click(); await wait(400); }
-												const card = await until(() => [...document.querySelectorAll("main ul > li > button")].find((el) => el.textContent.includes("Ontwikkelovereenkomst site")));
+												const card = await until(() => [...document.querySelectorAll("main ul > li > [data-list-row]")].find((el) => el.textContent.includes("Ontwikkelovereenkomst site")));
 												if (!card) return "no card for the project Ontwikkelovereenkomst site";
-												card.click();
+												card.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
 											}
 											const tab = await until(() => [...document.querySelectorAll("main [role=tab]")].find((el) => el.textContent.trim().startsWith("Documents")));
 											if (!tab) return "the record has no Documents tab";
@@ -1635,7 +1636,7 @@ if (!app.requestSingleInstanceLock()) {
 											await new Promise((r) => setTimeout(r, 400));
 											const main = document.querySelector("main");
 											if (!document.querySelector("[role=group][aria-label=Layout]")) return "no layout switcher";
-											const cards = main.querySelectorAll("ul > li > button");
+											const cards = main.querySelectorAll("ul > li > [data-list-row]");
 											if (cards.length < 3) return "only " + cards.length + " cards";
 											const image = main.querySelector("ul img");
 											if (!image) return "no cover image on any card";
@@ -1700,9 +1701,9 @@ if (!app.requestSingleInstanceLock()) {
 											const group = document.querySelector("[role=group][aria-label=Layout]");
 											const cards = group ? [...group.querySelectorAll("button")].find((el) => el.getAttribute("aria-label") === "Cards") : null;
 											if (cards) { cards.click(); await wait(400); }
-											const own = [...document.querySelectorAll("main ul > li > button")].find((el) => el.textContent.includes("Juno"));
+											const own = [...document.querySelectorAll("main ul > li > [data-list-row]")].find((el) => el.textContent.includes("Juno"));
 											if (!own) return "no card for the project with no client";
-											own.click();
+											own.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
 											await wait(800);
 											const main = document.querySelector("main");
 											if (!main.textContent.includes("Repository")) return "the links are not shown";
@@ -1865,11 +1866,11 @@ if (!app.requestSingleInstanceLock()) {
 											// can take a few seconds, so wait for a row instead of looking once.
 											let row = null;
 											for (let waited = 0; waited < 5000 && !row; waited += 250) {
-												row = document.querySelector("main table tbody tr button");
+												row = document.querySelector("main table tbody tr[data-list-row]");
 												if (!row) await new Promise((r) => setTimeout(r, 250));
 											}
 											if (!row) return "no client rows";
-											row.click();
+											row.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
 											// The record reads its details first, which a busy machine takes a while over.
 											for (let waited = 0; waited < 5000 && !document.querySelector("main [role=tablist]"); waited += 250) await new Promise((r) => setTimeout(r, 250));
 											const main = document.querySelector("main");
@@ -2090,9 +2091,9 @@ if (!app.requestSingleInstanceLock()) {
 											window.__notesSmokeClient = made.id;
 											document.querySelector("nav button[data-nav=clients]").click();
 											await wait(900);
-											const row = [...document.querySelectorAll("main table tbody tr button")].find((el) => el.textContent.includes("Notes smoke"));
+											const row = [...document.querySelectorAll("main table tbody tr[data-list-row]")].find((el) => el.textContent.includes("Notes smoke"));
 											if (!row) return "no client row";
-											row.click();
+											row.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
 											await wait(700);
 											const actions = document.querySelector("button[aria-label$=' actions']");
 											if (!actions) return "no client actions menu";
@@ -2534,7 +2535,8 @@ if (!app.requestSingleInstanceLock()) {
 											if (!badge || badge.textContent.trim() !== "Styled") return "its row has no Styled badge";
 											const plain = [...document.querySelectorAll("li[data-draft-kind=outbox]")].find((el) => el.textContent.includes("Met logo"));
 											if (plain && plain.querySelector("[data-styled-badge]")) return "a plain draft carries the Styled badge";
-											row.querySelector("button[data-row-id]").click();
+											// A click shows a draft beside the list, and a double click opens it to edit.
+											row.querySelector("button[data-row-id]").dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
 											const fields = await until(() => document.querySelector("[data-styled-fields]"));
 											if (!fields) return "the draft did not reopen in the styled editor";
 											if (document.querySelector("[contenteditable][aria-label=Message]")) return "the draft opened in the plain composer";
@@ -4244,9 +4246,10 @@ if (!app.requestSingleInstanceLock()) {
 											const kinds = new Set([...document.querySelectorAll("li[data-draft-kind]")].map((el) => el.getAttribute("data-draft-kind")));
 											if (!kinds.has("outbox")) return "no unsent message in the list";
 											if (!kinds.has("thread")) return "no server draft in the list";
-											const row = [...document.querySelectorAll("ul li button")].find((el) => el.textContent.includes("Met logo"));
+											const row = [...document.querySelectorAll("main ul li[data-draft-kind]")].find((el) => el.textContent.includes("Met logo"));
 											if (!row) return "no draft with a picture";
-											row.click();
+											// A click shows a draft beside the list, and a double click opens it to edit.
+											const own = row.querySelector("button[data-row-id]"); if (own) { own.click(); own.dispatchEvent(new MouseEvent("dblclick", { bubbles: true })); } else row.click();
 											await new Promise((r) => setTimeout(r, 600));
 											await new Promise((r) => setTimeout(r, 900));
 											const host = document.querySelector("[contenteditable][aria-label=Message]");
@@ -4313,12 +4316,13 @@ if (!app.requestSingleInstanceLock()) {
 											if (!nav) return "no drafts entry";
 											nav.click();
 											await new Promise((r) => setTimeout(r, 600));
-											const row = document.querySelector("li[data-draft-kind=thread] button");
+											const row = document.querySelector("li[data-draft-kind=thread]");
 											if (!row) return "no server draft row";
 											row.click();
 											await new Promise((r) => setTimeout(r, 800));
-											if (document.querySelector("li[data-draft-kind]")) return "the list stayed over the thread";
-											const text = document.body.textContent;
+											// It shows beside the list, which stays where it is.
+											if (row.getAttribute("aria-current") !== "true") return "the server draft is not showing beside the list";
+											const text = document.querySelector("main h2")?.closest("div")?.parentElement?.textContent ?? document.body.textContent;
 											if (!text.includes("Offerte website") && !text.includes("Nieuw dit najaar")) return "the thread did not open";
 											return "ok";
 										})()`,
@@ -4331,9 +4335,9 @@ if (!app.requestSingleInstanceLock()) {
 											if (!nav) return "no drafts entry";
 											nav.click();
 											await new Promise((r) => setTimeout(r, 600));
-											const row = document.querySelector("ul li button");
+											const row = document.querySelector("main ul li[data-draft-kind]");
 											if (!row) return "no rows";
-											row.click();
+											const own = row.querySelector("button[data-row-id]"); if (own) { own.click(); own.dispatchEvent(new MouseEvent("dblclick", { bubbles: true })); } else row.click();
 											await new Promise((r) => setTimeout(r, 600));
 											return "ok";
 										})()`,
@@ -4364,13 +4368,13 @@ if (!app.requestSingleInstanceLock()) {
 											boxes[1].click();
 											await new Promise((r) => setTimeout(r, 300));
 											const bar = document.querySelector("[role=toolbar][aria-label=Selection]");
-											if (!bar || !bar.textContent.includes("2 selected")) return "no bar for two held drafts: " + (bar?.textContent ?? "none");
+											if (!bar || !/2 (of \\d+ )?selected/.test(bar.textContent)) return "no bar for two held drafts: " + (bar?.textContent ?? "none");
 											const labels = [...bar.querySelectorAll("button")].map((b) => (b.getAttribute("aria-label") || b.textContent).trim());
 											if (!labels.some((l) => l.startsWith("Send")) || !labels.some((l) => l.startsWith("Delete"))) return "the bar offers " + labels.join(", ");
 											boxes[0].click();
 											boxes[1].click();
 											await new Promise((r) => setTimeout(r, 300));
-											document.querySelector("li[data-draft-kind=outbox] button")?.click();
+											document.querySelector("li[data-draft-kind=outbox] button[data-row-id]")?.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
 											await new Promise((r) => setTimeout(r, 1200));
 											if (!document.querySelector("[contenteditable][aria-label=Message]")) return "the draft did not open";
 											nav("Inbox")?.click();
@@ -4524,31 +4528,54 @@ if (!app.requestSingleInstanceLock()) {
 									window.webContents.sendInputEvent({ type: "mouseMove", x: 4, y: 400 });
 									await new Promise((r) => setTimeout(r, 300));
 
-									// Ticking a row turns the list into something you file in
-									// bulk: the toolbar grows a box, a count and the actions, and
-									// the per-row icons step aside. It is a second layout of the
-									// same screen, so it gets its own picture.
+									// A click on a row selects it and shows it beside the list,
+									// which is the screen's resting layout, so it gets a picture.
+									const shown = await window.webContents.executeJavaScript(
+										`(async () => {
+											const row = document.querySelector("main ul li[data-list-row]");
+											if (!row) return "no row";
+											row.click();
+											await new Promise((r) => setTimeout(r, 900));
+											if (row.getAttribute("aria-selected") !== "true") return "a click did not select the row";
+											if (!document.querySelector("main ul li[data-list-row]")) return "the list left when a conversation opened";
+											return row.getAttribute("aria-current") === "true" ? "ok" : "the selected conversation is not showing beside the list";
+										})()`,
+									);
+									if (shown !== "ok") throw new Error(`Smoke: mail reading pane: ${shown}`);
+									await shoot("mail-reading-pane");
+
+									// Two rows held turn the list into something you file in
+									// bulk: a bar floats over its foot with a count and the
+									// actions, the per-row icons step aside and the pane says how
+									// many are held. It is a second layout, so it gets its own
+									// picture.
 									const ticked = await window.webContents.executeJavaScript(
 										`(async () => {
-											const box = document.querySelector("ul li input[type=checkbox]");
-											if (!box) return "no row checkbox";
-											box.click();
-											await new Promise((r) => setTimeout(r, 400));
-											// The box itself is always there, so it proves nothing. Its
-											// label flips to "Clear selection" only once a row is held.
-											const bar = document.querySelector("input[aria-label='Clear selection']");
-											return bar ? "ok" : "no selection toolbar";
+											const boxes = [...document.querySelectorAll("main ul li[data-list-row] input[type=checkbox]")].slice(0, 2);
+											if (boxes.length < 2) return "fewer than two rows to hold";
+											const first = boxes[0].closest("[data-list-row]");
+											if (first.getAttribute("aria-selected") !== "true") boxes[0].click();
+											boxes[1].click();
+											await new Promise((r) => setTimeout(r, 500));
+											const bar = document.querySelector("[role=toolbar][aria-label=Selection]");
+											if (!bar) return "no selection toolbar";
+											if (!/^2 (of \\d+ )?selected/.test(bar.textContent.trim())) return "the bar reads " + bar.textContent.trim();
+											if (!document.querySelector("main").textContent.includes("2 conversations selected")) return "the pane does not say two are selected";
+											return "ok";
 										})()`,
 									);
 									if (ticked !== "ok") throw new Error(`Smoke: mail selection ${ticked}`);
 									await shoot("mail-selection");
-									await window.webContents.executeJavaScript(
-										`(() => {
-											const box = document.querySelector("ul li input[type=checkbox]");
-											if (box) box.click();
+									// Escape lets the selection go, and the bar with it.
+									const letGo = await window.webContents.executeJavaScript(
+										`(async () => {
+											document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+											await new Promise((r) => setTimeout(r, 500));
+											if (document.querySelector("main ul li[data-list-row][aria-selected=true]")) return "Escape left rows selected";
+											return document.querySelector("[role=toolbar][aria-label=Selection]:not([inert])") ? "the bar stayed" : "ok";
 										})()`,
 									);
-									await new Promise((r) => setTimeout(r, 400));
+									if (letGo !== "ok") throw new Error(`Smoke: mail selection: ${letGo}`);
 
 									// The same list serves a folder the user made and the trash,
 									// so selection has to work in both. The trash is the one that
@@ -4563,11 +4590,12 @@ if (!app.requestSingleInstanceLock()) {
 												if (!nav) return "no folder";
 												nav.click();
 												await new Promise((r) => setTimeout(r, 800));
-												const box = document.querySelector("ul li input[type=checkbox]");
+												const box = document.querySelector("main ul li[data-list-row] input[type=checkbox]");
 												if (!box) return "no rows";
 												box.click();
 												await new Promise((r) => setTimeout(r, 400));
-												if (!document.querySelector("input[aria-label='Clear selection']")) return "no selection toolbar";
+												if (box.closest("[data-list-row]").getAttribute("aria-selected") !== "true") return "the box did not select its row";
+												// One row keeps its actions on the row; the bar is for two and more.
 												if (!document.querySelector("button[aria-label=" + JSON.stringify(${JSON.stringify(removeLabel)}) + "]")) return "no " + ${JSON.stringify(removeLabel)};
 												box.click();
 												await new Promise((r) => setTimeout(r, 300));
@@ -4757,7 +4785,7 @@ if (!app.requestSingleInstanceLock()) {
 											await new Promise((r) => setTimeout(r, 1500));
 											document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
 											await new Promise((r) => setTimeout(r, 900));
-											return document.querySelector("ul li button") ? "ok" : "the list did not come back";
+											return document.querySelector("main ul li") ? "ok" : "the list did not come back";
 										})()`,
 									);
 									if (closed !== "ok") throw new Error(`Smoke: compose close ${closed}`);
@@ -4791,7 +4819,7 @@ if (!app.requestSingleInstanceLock()) {
 									);
 									const opened = await window.webContents.executeJavaScript(
 										`(async () => {
-											const row = document.querySelector("ul li button");
+											const row = document.querySelector("main ul li[data-list-row]");
 											if (!row) return "no rows";
 											row.click();
 											await new Promise((r) => setTimeout(r, 1200));
@@ -4913,7 +4941,7 @@ if (!app.requestSingleInstanceLock()) {
 											const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 											const back = [...document.querySelectorAll("button")].find((el) => el.textContent.trim() === "Back");
 											if (back) { back.click(); await wait(700); }
-											const row = [...document.querySelectorAll("ul li button")].find((el) => el.textContent.includes("Offerte website"));
+											const row = [...document.querySelectorAll("main ul li[data-list-row]")].find((el) => el.textContent.includes("Offerte website"));
 											if (!row) return "no row for the conversation with the attachment";
 											row.click();
 											await wait(1200);

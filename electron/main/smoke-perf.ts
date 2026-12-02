@@ -360,27 +360,36 @@ async function records(window: BrowserWindow): Promise<void> {
 	const documentsTab = { selector: "main [role=tab]", text: "Documents" };
 	// `held`: one click on a file or a page is held for the double-click time
 	// before it opens (lib/click-timing.ts), so the figure waits that out and
-	// includes it, as the person does.
+	// includes it, as the person does. A client and a project open on a double
+	// click, which is what `open` below makes of a row of theirs.
 	const steps: Array<{ name: string; screen: string; selector: string; text: string; before?: { selector: string; text: string }[]; held?: boolean }> = [
 		{ name: "client", screen: "clients", selector: "main tbody tr", text: "Perf client 007" },
-		{ name: "project", screen: "projects", selector: "main button, main a, main tr, main li", text: "Perf project 003" },
+		{ name: "project", screen: "projects", selector: "main [data-list-row]", text: "Perf project 003" },
 		{ name: "thread", screen: "mail", selector: "main li, main button, main tr, main [role=row]", text: "Perf thread 0398" },
 		{ name: "documents", screen: "clients", selector: documentsTab.selector, text: documentsTab.text, before: [{ selector: row, text: "Perf client 006" }] },
 		{ name: "file", screen: "clients", selector: "main [data-explorer-item]", text: "Perf file 010", before: [{ selector: row, text: "Perf client 006" }, documentsTab], held: true },
 		{ name: "page", screen: "clients", selector: "main [data-explorer-item]", text: "Perf page 05", before: [{ selector: row, text: "Perf client 005" }, documentsTab], held: true },
-		{ name: "note", screen: "notes", selector: "main button", text: "Perf note 29" },
+		{ name: "note", screen: "notes", selector: "main [data-list-row]", text: "Perf note 29" },
 	];
 	for (const step of steps) {
 		const ipc = startIpcTimings();
 		const result = (await window.webContents.executeJavaScript(`(async () => {
 			${HELPERS}
+			// A row of a list is selected by a click and opened by a double click.
+			// Mail and Notes show the selected row beside the list, so there the
+			// click is the whole act.
+			const doubled = ${step.screen === "clients" || step.screen === "projects"};
+			const open = (node) => {
+				node.click();
+				if (doubled && node.matches("[data-list-row]")) node.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+			};
 			nav(${JSON.stringify(step.screen)}).click();
 			await settle(performance.now());
 			for (const before of ${JSON.stringify(step.before ?? [])}) {
 				const found = await appear(before.selector, before.text);
 				if (!found) return { missing: 1 };
 				const opener = found.matches("button, [role=tab]") ? found : ([...found.querySelectorAll("button")].find((node) => node.textContent.includes(before.text)) ?? found);
-				opener.click();
+				open(opener);
 				await settle(performance.now());
 			}
 			const found = await appear(${JSON.stringify(step.selector)}, ${JSON.stringify(step.text)});
@@ -388,7 +397,7 @@ async function records(window: BrowserWindow): Promise<void> {
 			// The first match in document order is the outermost: a list item
 			// whose button is inside it. Click the control that holds the text,
 			// since a click on the item itself opens nothing.
-			const clickable = "button, a, tr, [role=row], [role=button], [role=option], [role=treeitem]";
+			const clickable = "button, a, tr, [data-list-row], [role=row], [role=button], [role=option], [role=treeitem]";
 			const target = found.matches(clickable)
 				? found
 				: ([...found.querySelectorAll(clickable)].find((node) => node.textContent.includes(${JSON.stringify(step.text)})) ?? found.closest(clickable) ?? found);
@@ -401,7 +410,7 @@ async function records(window: BrowserWindow): Promise<void> {
 			const watcher = new MutationObserver((records) => { changes += records.length; });
 			watcher.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true });
 			const start = performance.now();
-			target.click();
+			open(target);
 			if (${step.held === true}) await wait(${HELD_MS});
 			const time = await settle(start);
 			watcher.disconnect();

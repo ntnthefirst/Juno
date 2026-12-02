@@ -21,8 +21,13 @@ type ThreadViewProps = {
 	threadId: string;
 	/** The message the clicked row stood for. It is the one that opens. */
 	messageId?: string | null;
-	/** Back to the list. Reading a thread replaces it rather than floating over it. */
+	/**
+	 * Back to the list, for a window too narrow to hold the list beside the
+	 * conversation. In a wider one the list never left, and the button is not drawn.
+	 */
 	onBack: () => void;
+	/** The last message of the conversation was filed from here, so there is nothing left to read. */
+	onEmptied?: () => void;
 	/** The thread's link changed, so the list needs a refresh. */
 	onChanged: () => void;
 	onNotice: (message: string, action?: { label: string; run: () => void }) => void;
@@ -77,6 +82,7 @@ export function ThreadView({
 	threadId,
 	messageId = null,
 	onBack,
+	onEmptied,
 	onChanged,
 	onNotice,
 	onReply,
@@ -262,7 +268,7 @@ export function ThreadView({
 
 	/** After a message left, either the conversation is empty or the rest is shown. */
 	function afterFiled() {
-		if (entries.length <= 1) onBack();
+		if (entries.length <= 1) (onEmptied ?? onBack)();
 		refresh();
 	}
 
@@ -346,13 +352,13 @@ export function ThreadView({
 	};
 
 	return (
-		<div className="flex h-full min-h-0 flex-col animate-fade">
+		<div className="@container flex h-full min-h-0 flex-col animate-fade">
 			<div className="shrink-0 px-6 pt-4">
 				<div className="flex h-8 items-center justify-between gap-4">
 					<button
 						type="button"
 						onClick={onBack}
-						className="-ml-1.5 inline-flex h-7 items-center gap-1 rounded-[var(--radius-md)] px-1.5 text-base text-[var(--ink-muted)] transition-colors duration-[var(--duration-fast)] ease-[var(--ease)] hover:bg-[var(--hover)] hover:text-[var(--ink)]"
+						className="-ml-1.5 inline-flex h-7 items-center gap-1 rounded-[var(--radius-md)] px-1.5 text-base text-[var(--ink-muted)] min-[860px]:invisible transition-colors duration-[var(--duration-fast)] ease-[var(--ease)] hover:bg-[var(--hover)] hover:text-[var(--ink)]"
 					>
 						<Icon name="chevron-left" size={14} />
 						Back
@@ -408,13 +414,16 @@ export function ThreadView({
 							ariaLabel="More options"
 							size="dense"
 						/>
-						<ToolbarDivider />
-						<ToolbarAction
-							icon="panel"
-							label={overviewOpen ? "Hide the conversation" : "Show the conversation"}
-							pressed={overviewOpen}
-							onClick={toggleOverview}
-						/>
+						{/* The conversation's own list needs room beside the message, so a narrow pane leaves it and its switch out. */}
+						<span className="hidden items-center gap-1 @[760px]:flex">
+							<ToolbarDivider />
+							<ToolbarAction
+								icon="panel"
+								label={overviewOpen ? "Hide the conversation" : "Show the conversation"}
+								pressed={overviewOpen}
+								onClick={toggleOverview}
+							/>
+						</span>
 					</div>
 				</div>
 
@@ -496,7 +505,9 @@ export function ThreadView({
 					) : null}
 				</div>
 				{overviewOpen ? (
-					<ConversationPanel entries={entries} openId={openId} onSelect={select} />
+					<div className="hidden @[760px]:flex">
+						<ConversationPanel entries={entries} openId={openId} onSelect={select} />
+					</div>
 				) : null}
 			</div>
 

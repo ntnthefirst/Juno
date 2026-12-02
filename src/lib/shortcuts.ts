@@ -173,6 +173,16 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
 		],
 	},
 	{
+		title: "In any list",
+		rows: [
+			{ combos: ["arrowup", "arrowdown"], label: "Move through the rows, and with Shift select as you go" },
+			{ combos: ["enter"], label: "Open what is selected" },
+			{ combos: [LIST_COMBOS.selectAll], label: "Select all" },
+			{ combos: [LIST_COMBOS.remove], label: "Delete what is selected, with Undo in the message that follows" },
+			{ combos: ["escape"], label: "Let the selection go" },
+		],
+	},
+	{
 		title: "In the documents list",
 		rows: [
 			{ combos: [LIST_COMBOS.preview], label: "Preview" },
@@ -211,7 +221,7 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
 			{ combos: ["e"], label: "Archive" },
 			{ combos: ["s"], label: "Flag" },
 			{ combos: ["u"], label: "Mark read or unread" },
-			{ combos: ["m"], label: "Move to a folder" },
+			{ combos: ["m", "mod+shift+m"], label: "Move to a folder, or file under a client or project" },
 			{ combos: ["delete"], label: "Move to trash, or delete a message not sent yet" },
 		],
 	},

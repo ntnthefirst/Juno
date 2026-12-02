@@ -18,10 +18,8 @@ import { openNewRecord, useRecordsChanged } from "../../lib/new-record";
 import { TitleBarSlot } from "../../app/TitleBarSlot";
 import { TitleSearch } from "../../app/TitleSearch";
 import { Avatar } from "../../components/Avatar";
-import { Button } from "../../components/Button";
 import { Checkbox } from "../../components/Checkbox";
-import { Dialog } from "../../components/Dialog";
-import { SelectionBar } from "../../components/SelectionBar";
+import { BulkBar } from "../../components/BulkBar";
 import { MenuButton } from "../../components/Menu";
 import { EmptyState } from "../../components/EmptyState";
 import { RecordLink } from "../../components/RecordLink";
@@ -62,7 +60,7 @@ import { ProjectForm } from "../projects/ProjectForm";
 import { useRecentTouch } from "../../lib/use-recent-touch";
 import { listAllClients } from "../../lib/list-all-clients";
 import { useGradualCount } from "../../lib/use-gradual-count";
-import { useRowSelection } from "../../lib/use-row-selection";
+import { useListSelection, type ListSelectionApi } from "../../lib/use-list-selection";
 import { RowsSkeleton } from "../../components/RowsSkeleton";
 
 type Load =
@@ -131,9 +129,17 @@ export function ClientsScreen() {
 	// The rows as the table draws them, which is what select all and a Shift run go by.
 	const shownRows = useMemo(() => (load.status === "ready" ? applyView(load.rows, view) : []), [load, view]);
 	const shownIds = useMemo(() => shownRows.map((row) => row.id), [shownRows]);
-	const selection = useRowSelection(shownIds);
-	// A delete of several asks first, and is undone as one.
-	const [confirmingDelete, setConfirmingDelete] = useState<string[] | null>(null);
+	const namesById = useMemo(() => new Map(shownRows.map((row) => [row.id, row.name])), [shownRows]);
+	const list = useListSelection({
+		ordered: shownIds,
+		onOpen: (id) => {
+			const row = shownRows.find((other) => other.id === id);
+			if (row) selectRow(row);
+		},
+		onDelete: (ids) => void deleteSelected(ids),
+		labelOf: (id) => namesById.get(id) ?? "",
+	});
+	// A delete is not asked about: it is undone from the toast, or with Ctrl Z.
 	const [deletedMany, setDeletedMany] = useState<Client[] | null>(null);
 
 	const fetchRows = useCallback(
@@ -179,6 +185,8 @@ export function ClientsScreen() {
 		setDetailTab(tab);
 		setSelectedId(row.id);
 		setSelectedName(row.name);
+		// Coming back to the list finds the row it left from selected.
+		list.select(row.id);
 	}
 
 	function backToList() {
@@ -264,14 +272,14 @@ export function ClientsScreen() {
 			clientId: reachable.length === 1 ? reachable[0]!.id : null,
 			bcc: reachable.map((row) => ({ name: row.name, address: row.email! })),
 		});
-		selection.clear();
+		list.clear();
 	}
 
 	async function archiveSelected(ids: string[]) {
 		try {
 			const archived = await window.juno.clients.archiveMany(ids);
 			setNotice(archived.length === 1 ? `${archived[0]!.name} archived.` : `${archived.length} clients archived.`);
-			selection.clear();
+			list.clear();
 			refreshList();
 		} catch (error: unknown) {
 			setNotice(messageOf(error));
@@ -279,10 +287,9 @@ export function ClientsScreen() {
 	}
 
 	async function deleteSelected(ids: string[]) {
-		setConfirmingDelete(null);
 		try {
 			const removed = await window.juno.clients.removeMany(ids);
-			selection.clear();
+			list.clear();
 			setDeleted(null);
 			setDeletedMany(removed);
 			refreshList();
@@ -606,34 +613,11 @@ export function ClientsScreen() {
 				/>
 			</TitleBarSlot>
 
-			{selection.selectedIds.length > 0 && load.status === "ready" && load.rows.length > 0 ? (
-				<div className="mb-6">
-					<SelectionBar
-						count={selection.selectedIds.length}
-						allSelected={selection.allSelected}
-						onSelectAll={selection.selectAll}
-						onClear={selection.clear}
-						actions={[
-							{ id: "mail", icon: "mail", label: "Send mail", onSelect: () => mailSelected(selection.selectedIds) },
-							{
-								id: "archive",
-								icon: "archive",
-								label: "Archive",
-								onSelect: () => void archiveSelected(selection.selectedIds),
-							},
-							{
-								id: "delete",
-								icon: "remove",
-								label: "Delete",
-								danger: true,
-								onSelect: () => setConfirmingDelete(selection.selectedIds),
-							},
-						]}
-					/>
-				</div>
-			) : null}
-
-			<div className="w-full flex-1 overflow-y-auto" onContextMenu={blankMenuFor("clients")}>
+			<div
+				{...list.containerProps}
+				className="w-full flex-1 overflow-y-auto pb-16"
+				onContextMenu={blankMenuFor("clients")}
+			>
 				{load.status === "loading" ? (
 					<RowsSkeleton rows={10} avatar label="Loading your clients" />
 				) : load.status === "error" ? (
@@ -648,11 +632,12 @@ export function ClientsScreen() {
 					<ClientTable
 						allRows={load.rows}
 						rows={shownRows}
-						held={selection.held}
-						onPick={selection.pick}
+						list={list}
+						onMailMany={mailSelected}
+						onArchiveMany={(ids) => void archiveSelected(ids)}
+						onDeleteMany={(ids) => void deleteSelected(ids)}
 						view={view}
 						onView={setView}
-						selectedId={selectedId}
 						onSelect={selectRow}
 						onEdit={(row) => void editRow(row)}
 						onAddNote={(row) => setNotePanel({ clientId: row.id, note: null })}
@@ -688,24 +673,23 @@ export function ClientsScreen() {
 				/>
 			) : null}
 
-			{confirmingDelete ? (
-				<Dialog
-					title={confirmingDelete.length === 1 ? "Delete 1 client?" : `Delete ${confirmingDelete.length} clients?`}
-					width="narrow"
-					onClose={() => setConfirmingDelete(null)}
-				>
-					<p className="mt-3 text-base">
-						{confirmingDelete.length === 1 ? "The client is" : `${confirmingDelete.length} clients are`} removed
-						from your list. You can undo this straight after.
-					</p>
-					<div className="mt-6 flex justify-end gap-2">
-						<Button onClick={() => setConfirmingDelete(null)}>Cancel</Button>
-						<Button variant="danger" onClick={() => void deleteSelected(confirmingDelete)}>
-							Delete
-						</Button>
-					</div>
-				</Dialog>
-			) : null}
+			<BulkBar
+				count={list.count >= 2 ? list.count : 0}
+				total={shownRows.length}
+				onClear={list.clear}
+				actions={[
+					{ id: "mail", icon: "mail", label: "Send mail", onSelect: () => mailSelected(list.selectedIds) },
+					{ id: "archive", icon: "archive", label: "Archive", onSelect: () => void archiveSelected(list.selectedIds) },
+					{
+						id: "delete",
+						icon: "remove",
+						label: "Delete",
+						keys: "Delete",
+						danger: true,
+						onSelect: () => void deleteSelected(list.selectedIds),
+					},
+				]}
+			/>
 
 			{notePanel ? (
 				// Reached only from a row's own menu, so the client it is for is
@@ -727,13 +711,13 @@ type ClientTableProps = {
 	allRows: ClientSummary[];
 	/** The rows after the view's filters and sort, as drawn. */
 	rows: ClientSummary[];
-	/** The rows ticked. Once any is, a click ticks rather than opens. */
-	held: ReadonlySet<string>;
-	/** `extend` (Shift) ticks the run from the last row ticked. */
-	onPick: (id: string, extend: boolean) => void;
+	/** What is selected, and what a click, a key and a right click do to it. */
+	list: ListSelectionApi;
+	onMailMany: (ids: string[]) => void;
+	onArchiveMany: (ids: string[]) => void;
+	onDeleteMany: (ids: string[]) => void;
 	view: ClientView;
 	onView: (view: ClientView) => void;
-	selectedId: string | null;
 	/** Opens the client, on its overview unless a tab is named. */
 	onSelect: (row: ClientSummary, tab?: TabId) => void;
 	onEdit: (row: ClientSummary) => void;
@@ -753,11 +737,12 @@ type ClientTableProps = {
 function ClientTable({
 	allRows,
 	rows,
-	held,
-	onPick,
+	list,
+	onMailMany,
+	onArchiveMany,
+	onDeleteMany,
 	view,
 	onView,
-	selectedId,
 	onSelect,
 	onEdit,
 	onAddNote,
@@ -768,7 +753,9 @@ function ClientTable({
 	onFailed,
 }: ClientTableProps) {
 	const visible = useGradualCount(rows.length);
-	const hasSelection = held.size > 0;
+	const { held } = list;
+	// The boxes stand in for every avatar once several rows are selected, so it reads as a set being built.
+	const selecting = held.size >= 2;
 	const statusOptions = useMemo(
 		() => [
 			...statusesOf(allRows).map((status) => ({ value: status.id, label: status.label })),
@@ -789,20 +776,31 @@ function ClientTable({
 		onSort: (direction: "asc" | "desc" | null) =>
 			onView({ ...view, sort: direction ? { column, direction } : null }),
 	});
-	const menuFor = (row: ClientSummary) =>
-		contextMenuFor(
-			{ kind: "client", id: row.id },
-			{
-				open: () => onSelect(row),
-				edit: () => onEdit(row),
-				"new-note": () => onAddNote(row),
-				"new-project": () => onNewProject(row),
-				"send-mail": () => onSendMail(row),
-				delete: () => onDelete(row),
-				done: onDone,
-				failed: onFailed,
-			},
-		);
+	// A right click on one of several selected rows acts on all of them, and on a row outside the selection on that row.
+	const menuFor = (row: ClientSummary, ids: string[]) =>
+		ids.length > 1
+			? contextMenuFor(
+					{ kind: "client", id: row.id, context: "several" },
+					{
+						"send-mail": () => onMailMany(ids),
+						archive: () => onArchiveMany(ids),
+						delete: () => onDeleteMany(ids),
+						failed: onFailed,
+					},
+				)
+			: contextMenuFor(
+					{ kind: "client", id: row.id },
+					{
+						open: () => onSelect(row),
+						edit: () => onEdit(row),
+						"new-note": () => onAddNote(row),
+						"new-project": () => onNewProject(row),
+						"send-mail": () => onSendMail(row),
+						delete: () => onDelete(row),
+						done: onDone,
+						failed: onFailed,
+					},
+				);
 
 	return (
 		<>
@@ -866,18 +864,16 @@ function ClientTable({
 						</tr>
 					) : null}
 					{rows.slice(0, visible).map((row) => {
-						const selected = row.id === selectedId;
 						const checked = held.has(row.id);
-						// Once anything is ticked, a click anywhere on a row ticks it
-						// instead of opening it, the way the mail list does.
-						const activate = (extend: boolean) => (hasSelection ? onPick(row.id, extend) : onSelect(row));
 						return (
 							<tr
 								key={row.id}
-								onClick={(event) => activate(event.shiftKey)}
-								onContextMenu={menuFor(row)}
-								className={`group transition-colors duration-[var(--duration-fast)] ease-[var(--ease)] ${
-									selected || checked ? "bg-[var(--accent-soft)]" : "hover:bg-[var(--hover)]"
+								{...list.rowProps(row.id)}
+								onContextMenu={(event) => menuFor(row, list.targets(row.id))(event)}
+								className={`group outline-none [&>td]:transition-colors [&>td]:duration-[var(--duration-fast)] [&>td]:ease-[var(--ease)] [&>td:first-child]:rounded-l-[var(--radius-md)] [&>td:last-child]:rounded-r-[var(--radius-md)] ${
+									checked
+										? "[&>td]:border-transparent [&>td]:bg-[var(--accent-soft)]"
+										: "hover:[&>td]:bg-[var(--hover)] focus-visible:[&>td]:bg-[var(--hover)] active:[&>td]:bg-[var(--line)]/50"
 								}`}
 							>
 								<td
@@ -886,41 +882,28 @@ function ClientTable({
 								>
 									<div className="flex min-w-0 items-center gap-3">
 										{/*
-											The tick takes the avatar's place: under the pointer, on
-											keyboard focus, and on every row once anything is ticked.
+											The box takes the avatar's place under the pointer, and on
+											every row once several are selected. It is the second way
+											in: Ctrl and Shift with a click do the same.
 										*/}
 										<span className="relative flex size-7 flex-none items-center justify-center">
-											<span className={hasSelection ? "invisible" : "group-hover:invisible group-focus-within:invisible"}>
+											<span className={selecting ? "invisible" : "group-hover:invisible"}>
 												<Avatar name={row.name} size={28} shape="square" />
 											</span>
 											<label
-												onClick={(event) => event.stopPropagation()}
 												className={[
-													"absolute inset-0 flex cursor-pointer items-center justify-center",
-													hasSelection ? "" : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100",
+													"absolute inset-0 flex items-center justify-center",
+													selecting ? "" : "opacity-0 group-hover:opacity-100 has-[:focus-visible]:opacity-100",
 												].join(" ")}
 											>
 												<Checkbox
 													checked={checked}
-													onChange={(event) => onPick(row.id, (event.nativeEvent as MouseEvent).shiftKey)}
+													onChange={(event) => list.toggle(row.id, (event.nativeEvent as MouseEvent).shiftKey)}
 													aria-label={`Select ${row.name}`}
 												/>
 											</label>
 										</span>
-										<button
-											type="button"
-											aria-current={selected && !hasSelection ? "true" : undefined}
-											aria-pressed={hasSelection ? checked : undefined}
-											onClick={(event) => {
-												// The row takes the same click; without this a tick would be
-												// made and undone by one press.
-												event.stopPropagation();
-												activate(event.shiftKey);
-											}}
-											className="flex min-w-0 flex-1 items-center text-left"
-										>
-											<span className="truncate">{row.name}</span>
-										</button>
+										<span className="min-w-0 flex-1 truncate">{row.name}</span>
 									</div>
 								</td>
 								<td className="border-b border-[var(--line)]/60 px-3 text-dense">
@@ -930,7 +913,7 @@ function ClientTable({
 									{row.city ?? ""}
 								</td>
 								<td className="tabular border-b border-[var(--line)]/60 px-3 text-right text-dense text-[var(--ink-muted)]">
-									{hasSelection || row.projectCount === 0 ? (
+									{selecting || row.projectCount === 0 ? (
 										`${row.openProjectCount} / ${row.projectCount}`
 									) : (
 										// The count is a way to the client's projects, as the tab that lists them.

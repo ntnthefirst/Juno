@@ -47,9 +47,10 @@ export const BLOCK_KINDS = ["intro", "outro"] as const;
  * - `reader`: a conversation's own "..." button, which acts on the message in view.
  * - `subscription`: an event-kind chip from a calendar subscription, which is read only.
  * - `untrusted`: an attachment whose sender is not trusted, which is previewed and kept but not opened in its app.
- * - `several`: a file that is one of several selected, so the menu acts on all of them.
+ * - `several`: a row that is one of several selected, so the menu acts on all of them.
+ * - `several-trash`: the same in the trash of a mailbox, where deleting is for good.
  */
-export const MENU_CONTEXTS = ["deadline", "trash", "detail", "unread", "reader", "subscription", "untrusted", "several"] as const;
+export const MENU_CONTEXTS = ["deadline", "trash", "detail", "unread", "reader", "subscription", "untrusted", "several", "several-trash"] as const;
 export type MenuContext = (typeof MENU_CONTEXTS)[number];
 
 export type MenuRequest = {

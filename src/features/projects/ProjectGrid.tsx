@@ -1,7 +1,9 @@
+import { useLayoutEffect, useRef } from "react";
 import type { ProjectSummary, ProjectsView } from "@shared/types";
 import { Checkbox } from "../../components/Checkbox";
 import { Icon } from "../../components/Icon";
 import { contextMenuFor } from "../../lib/native-menu";
+import type { ListSelectionApi } from "../../lib/use-list-selection";
 import { formatCents, formatDate, LINK_ICONS, LINK_LABELS } from "./format";
 import { ProjectCover } from "./ProjectCover";
 import { StatusBadge } from "../../components/StatusBadge";
@@ -10,12 +12,14 @@ type ProjectGridProps = {
 	rows: ProjectSummary[];
 	size: ProjectsView["size"];
 	previews: boolean;
-	/** The cards ticked. Once any is, a click ticks rather than opens. */
-	held: ReadonlySet<string>;
-	/** `extend` (Shift) ticks the run from the last card ticked. */
-	onPick: (id: string, extend: boolean) => void;
+	/** What is selected, and what a click, a key and a right click do to it. */
+	list: ListSelectionApi;
+	/** How many cards fit across, told whenever it changes, for the up and down arrows. */
+	onColumns: (columns: number) => void;
 	onOpen: (project: ProjectSummary) => void;
 	onRemove: (project: ProjectSummary) => void;
+	onArchiveMany: (ids: string[]) => void;
+	onDeleteMany: (ids: string[]) => void;
 	/** The main process could not do what the menu asked. */
 	onFailed: (message: string) => void;
 };
@@ -39,24 +43,51 @@ const COVER_HEIGHT: Record<ProjectsView["size"], string> = {
 };
 
 /**
- * A card has no avatar for the tick to stand in for, so the tick sits at its
- * top left: under the pointer, on keyboard focus, and on every card once
- * anything is ticked. It is outside the card's button, so ticking never opens.
+ * A click selects a card and a double click or Enter opens it. A card has no
+ * avatar for the box to stand in for, so the box sits at its top left: under
+ * the pointer, and on every card once several are selected.
  */
 export function ProjectGrid({
 	rows,
 	size,
 	previews,
-	held,
-	onPick,
+	list,
+	onColumns,
 	onOpen,
 	onRemove,
+	onArchiveMany,
+	onDeleteMany,
 	onFailed,
 }: ProjectGridProps) {
-	const hasSelection = held.size > 0;
+	const { held } = list;
+	const selecting = held.size >= 2;
+	const grid = useRef<HTMLUListElement>(null);
+	// The cards level with the first are the ones on the first row.
+	useLayoutEffect(() => {
+		const element = grid.current;
+		if (!element) return;
+		const measure = () => {
+			const cards = Array.from(element.children) as HTMLElement[];
+			const top = cards[0]?.offsetTop;
+			onColumns(Math.max(1, cards.filter((card) => card.offsetTop === top).length));
+		};
+		measure();
+		const observer = new ResizeObserver(measure);
+		observer.observe(element);
+		return () => observer.disconnect();
+	}, [onColumns, rows.length, size]);
+	// A right click on one of several selected rows acts on all of them, and on a row outside the selection on that row.
+	const menuFor = (row: ProjectSummary, ids: string[]) =>
+		ids.length > 1
+			? contextMenuFor(
+					{ kind: "project", id: row.id, context: "several" },
+					{ archive: () => onArchiveMany(ids), delete: () => onDeleteMany(ids), failed: onFailed },
+				)
+			: contextMenuFor({ kind: "project", id: row.id }, { open: () => onOpen(row), delete: () => onRemove(row), failed: onFailed });
 	return (
 		<>
 			<ul
+				ref={grid}
 				className="grid gap-4"
 				style={{ gridTemplateColumns: `repeat(auto-fill, minmax(${MINIMUM[size]}, 1fr))` }}
 			>
@@ -64,13 +95,11 @@ export function ProjectGrid({
 					const checked = held.has(row.id);
 					return (
 						<li key={row.id} className="group relative">
-							<button
-								type="button"
-								aria-pressed={hasSelection ? checked : undefined}
-								onClick={(event) => (hasSelection ? onPick(row.id, event.shiftKey) : onOpen(row))}
-								onContextMenu={contextMenuFor({ kind: "project", id: row.id }, { open: () => onOpen(row), delete: () => onRemove(row), failed: onFailed })}
+							<div
+								{...list.rowProps(row.id)}
+								onContextMenu={(event) => menuFor(row, list.targets(row.id))(event)}
 								className={[
-									"flex w-full flex-col overflow-hidden rounded-[var(--radius-lg)] border text-left transition-colors duration-[var(--duration-fast)] ease-[var(--ease)]",
+									"flex h-full w-full flex-col overflow-hidden rounded-[var(--radius-lg)] border text-left transition-[color,background-color,border-color,transform] duration-[var(--duration-fast)] ease-[var(--ease)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus)] active:scale-[0.99]",
 									checked
 										? "border-[var(--accent)] bg-[var(--accent-soft)]"
 										: "border-[var(--line)] bg-[var(--surface)] hover:border-[var(--line-strong)] hover:bg-[var(--hover)]",
@@ -117,18 +146,18 @@ export function ProjectGrid({
 										</span>
 									</div>
 								</div>
-							</button>
+							</div>
 							<label
 								className={[
-									"absolute top-2 left-2 flex size-8 cursor-pointer items-center justify-center",
-									hasSelection
+									"absolute top-2 left-2 flex size-8 items-center justify-center",
+									selecting
 										? ""
-										: "opacity-0 transition-opacity duration-[var(--duration-fast)] ease-[var(--ease)] group-hover:opacity-100 group-focus-within:opacity-100",
+										: "opacity-0 transition-opacity duration-[var(--duration-fast)] ease-[var(--ease)] group-hover:opacity-100 has-[:focus-visible]:opacity-100",
 								].join(" ")}
 							>
 								<Checkbox
 									checked={checked}
-									onChange={(event) => onPick(row.id, (event.nativeEvent as MouseEvent).shiftKey)}
+									onChange={(event) => list.toggle(row.id, (event.nativeEvent as MouseEvent).shiftKey)}
 									aria-label={`Select ${row.name}`}
 								/>
 							</label>

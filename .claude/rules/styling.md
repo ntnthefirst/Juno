@@ -377,7 +377,8 @@ The animations are utilities, not keyframes written at the call site:
 | `animate-rise` | A card, a tile, a row. Stagger a list with `stagger(index)` from `lib/motion.ts`: a 36ms step, and nothing past the tenth |
 | `animate-scale` | A dialog, a menu, the palette |
 | `animate-slide` | A side panel, from the edge it lives on |
-| `animate-lift` | A toast |
+| `animate-lift` | A toast, and the bar for a selection |
+| `animate-sink` | That bar leaving |
 | `animate-fade` | A scrim, or content replacing content in place |
 
 - **Transform and opacity only.** An animation that changes height, margin or
@@ -435,6 +436,35 @@ read the same strings, so they cannot disagree.
   the palette can do is a feature with one way in.
 - A new shortcut goes in `SHORTCUT_GROUPS` in the same commit, or the sheet is
   wrong.
+
+## 5h. Lists select one way
+
+Decision 89. A list of records uses `useListSelection` and nothing of its own:
+spread `containerProps` on the element that scrolls and `rowProps(id)` on each
+row, and take the row's menu target from `targets(id)`.
+
+- **A selected row is `--accent-soft`, rounded, and inset from the edge of the
+  list**, never a full-width band. The row showing in a pane beside the list
+  and not selected is `--hover`. A row never carries both.
+- **The box is a second way in.** It stands where the avatar is (Mail), or
+  before the name, under the pointer, and on every row once two are selected.
+- **A row's own actions float over its right edge** under the pointer, in a
+  bordered `--surface` pill. Nothing in the row moves to make room for them,
+  and they stay away while several rows are selected.
+- **`BulkBar` is the only bar for a selection.** It shows from two rows,
+  floats over the foot of the list (`placement="float"`, in a `relative`
+  parent) or sticks to the foot of a long page (`"sticky"`), arrives with
+  `animate-lift` and leaves with `animate-sink`. The scroller under it keeps
+  `pb-16` or more so the last row can be read above it.
+- **Mail is folders, list, conversation**, side by side. The list column is
+  340px, 380 from 1280 and 420 from 1500; under 860 the conversation takes
+  its place. A new mail screen state goes in the pane, not over the list.
+  The folders fold away while a conversation is read in a window under
+  1500px, with a button in the title bar's left slot to keep them.
+- **Unread mail is an 8px iris dot in the row's gutter** and a heavier name.
+  It does not move.
+- A list that drops rows after an action does not animate them out. The rows
+  below close up at once.
 
 ## 5g. Layout faults the design file learned, checked in every screen
 

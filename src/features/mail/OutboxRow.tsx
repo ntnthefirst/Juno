@@ -7,9 +7,8 @@ import { STATE_LABELS, STATE_TONES } from "./outbox-format";
 type OutboxRowProps = {
 	message: MailOutboxMessage;
 	active: boolean;
+	/** A click: the message shows beside the list. */
 	onSelect: (id: string) => void;
-	/** So the list around it can walk focus between rows with the arrow keys. */
-	buttonRef: (element: HTMLButtonElement | null) => void;
 	/** Sends a failed message again. */
 	onRetry?: (id: string) => void;
 	/** Opens the message in the editor, taking it back to a draft first when it is waiting or failed. */
@@ -34,7 +33,6 @@ export function OutboxRow({
 	message,
 	active,
 	onSelect,
-	buttonRef,
 	onRetry,
 	onEdit,
 	onDelete,
@@ -77,11 +75,20 @@ export function OutboxRow({
 			) : null}
 			<button
 				type="button"
-				ref={buttonRef}
 				data-row-id={message.id}
 				onClick={(event) => {
 					if (selecting && onToggleSelect) onToggleSelect(message.id, event.shiftKey);
 					else onSelect(message.id);
+				}}
+				// A double click opens it in the editor, as it opens a row anywhere else.
+				onDoubleClick={() => {
+					if (!selecting) onEdit?.(message.id);
+				}}
+				onKeyDown={(event) => {
+					if ((event.key === "Delete" || event.key === "Backspace") && message.state !== "sending" && message.state !== "sent") {
+						event.preventDefault();
+						onDelete?.(message.id);
+					}
 				}}
 				aria-current={active && !selecting ? "true" : undefined}
 				aria-pressed={selecting ? checked : undefined}

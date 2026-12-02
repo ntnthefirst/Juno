@@ -10,6 +10,7 @@ import type {
 	MailThreadIdsQuery,
 	MailThreadSummary,
 } from "@shared/types";
+import { BulkBar, type BulkAction } from "../../components/BulkBar";
 import { Button } from "../../components/Button";
 import { Dialog } from "../../components/Dialog";
 import { EmptyState } from "../../components/EmptyState";
@@ -19,7 +20,8 @@ import { TitleBarSlot } from "../../app/TitleBarSlot";
 import { usePublishBreadcrumb } from "../../app/breadcrumb-context";
 import { SPECIAL_LABELS } from "./folder-tree";
 import { messageOf } from "../../lib/errors";
-import { withAll } from "../../lib/select-all";
+import { matchesCombo } from "../../lib/shortcuts";
+import { useListSelection } from "../../lib/use-list-selection";
 import { useRecentTouch } from "../../lib/use-recent-touch";
 import { useLiveScreenAction, useScreenAction, type ScreenAction } from "../../lib/screen-actions";
 import { blankMenuFor } from "../../lib/blank-menu";
@@ -33,7 +35,7 @@ import { onDraftOffered, takeOfferedDraft } from "../../lib/open-draft";
 import { clearPending, onOpenRequest, peekPending, type OpenTarget } from "../../lib/open-entity";
 import { LinkClientDialog } from "./LinkClientDialog";
 import { NO_FILTERS, type MailFilters } from "./mail-filters";
-import { MoveToFolderDialog } from "./MoveToFolderDialog";
+import { MoveToPicker, type FileUnderTarget } from "./MoveToPicker";
 import { OutboxDetail } from "./OutboxDetail";
 import { ThreadList, type ThreadAction } from "./ThreadList";
 import { ThreadToolbar } from "./ThreadToolbar";
@@ -83,10 +85,18 @@ const EVERYTHING_DAYS = 3650;
 const PAGE = 100;
 const MAX_ROWS = 500;
 
+/** How long the arrow keys have to rest before the conversation they landed on opens. */
+const SHOW_AFTER_MS = 160;
+
+/** Move to, from the keyboard. */
+const MOVE_COMBO = "mod+shift+m";
+
 /**
- * Three panes: where (accounts and folders), what (threads, and inside Drafts
- * also whatever an account has not sent yet), and the thing itself. Search
- * replaces the folder with a ranked list across the account.
+ * Three panes side by side: where (accounts and folders), what (threads, and
+ * inside Drafts also whatever an account has not sent yet), and the thing
+ * itself. A click on a conversation selects it and shows it in the third, so
+ * the list is never left to read one. A window too narrow for all three drops
+ * the folders first, and then shows the conversation in place of the list.
  *
  * Writing a message and making a folder take the screen over rather than
  * floating above it, because both have fields in them (decision 30).
@@ -120,8 +130,6 @@ export function MailScreen() {
 		clearPending();
 		return clearPending;
 	}, []);
-	const [selectedThreadIds, setSelectedThreadIds] = useState<string[]>([]);
-	const [lastPicked, setLastPicked] = useState<string | null>(null);
 	// Juno's own messages held in Drafts or Outbox, to send or delete together.
 	const [selectedOutboxIds, setSelectedOutboxIds] = useState<string[]>([]);
 	const [lastPickedOutbox, setLastPickedOutbox] = useState<string | null>(null);
@@ -156,7 +164,8 @@ export function MailScreen() {
 	const [outboxVersion, setOutboxVersion] = useState(0);
 	const [deleteConfirm, setDeleteConfirm] = useState<string[] | null>(null);
 	const [deleteBusy, setDeleteBusy] = useState(false);
-	const [moveTarget, setMoveTarget] = useState<{ ids: string[]; accountId: string } | null>(null);
+	// The account is null when the conversations span several: they can be filed, not moved.
+	const [moveTarget, setMoveTarget] = useState<{ ids: string[]; accountId: string | null } | null>(null);
 	const [moveBusy, setMoveBusy] = useState(false);
 	const [linkTarget, setLinkTarget] = useState<LinkTarget | null>(null);
 	const [folderForm, setFolderForm] = useState<FolderFormTarget | null>(null);
@@ -169,6 +178,8 @@ export function MailScreen() {
 	// A right click on the list where there is no row: what the list as a whole can do.
 	// The styled mail column on the right. Remembered for the session, so coming
 	// back to Mail finds it the way it was left.
+	// The folders fold away while a conversation is read, unless they were asked to stay.
+	const [foldersKept, setFoldersKept] = useState(false);
 	const [stylesOpen, setStylesOpen] = useState(() => {
 		try {
 			return sessionStorage.getItem("juno.mail.styles") === "1";
@@ -437,10 +448,6 @@ export function MailScreen() {
 		openCount.current += 1;
 		setOpened(id ? { kind: "thread", id, messageId, opens: openCount.current } : null);
 		setReaderOpen(id !== null);
-		if (id) {
-			setSelectedThreadIds([]);
-			setLastPicked(null);
-		}
 	}
 
 	// What the list is asking for, without paging. The rows on screen are a page
@@ -473,6 +480,51 @@ export function MailScreen() {
 	// query and that sync, so once either changes it is ignored, not compared.
 	const [matched, setMatched] = useState<{ query: MailThreadIdsQuery; version: number; ids: string[] } | null>(null);
 	const matchingIds = matched && matched.query === matchQuery && matched.version === accountsVersion ? matched.ids : null;
+
+	const threadIds = useMemo(() => (threads ?? []).map((thread) => thread.id), [threads]);
+	const threadList = useListSelection({
+		ordered: threadIds,
+		// Select all takes every conversation the folder matches, drawn or not.
+		keep: true,
+		allIds: everyThreadId,
+		// A press of an arrow may be one of many, so the conversation opens once the keys rest.
+		showAfterKeys: SHOW_AFTER_MS,
+		onShow: (id) => {
+			if (id === null) {
+				setReaderOpen(false);
+				setOpened((current) => (current?.kind === "thread" ? null : current));
+			} else if (id !== selectedThreadId || !readerOpen) {
+				// The second click of a double click lands on what is already showing.
+				openThread(id);
+			}
+		},
+		onDelete: (ids) => handleThreadAction(inTrash ? "deleteForever" : "trash", ids),
+		onKey: (event, ids) => {
+			if (matchesCombo(event, MOVE_COMBO)) {
+				if (ids.length > 0) void requestMove(ids);
+				return ids.length > 0;
+			}
+			if (event.ctrlKey || event.metaKey || event.altKey) return false;
+			if (event.key === "j") return "next";
+			if (event.key === "k") return "previous";
+			const first = threadById(ids[0] ?? "");
+			if (!first) return false;
+			// The keys a mail client is expected to have, on what is selected.
+			const keys: Record<string, ThreadAction> = {
+				e: "archive",
+				a: "archive",
+				s: first.isFlagged ? "unflag" : "flag",
+				u: first.unreadCount > 0 ? "markRead" : "markUnread",
+				m: "move",
+				Backspace: inTrash ? "deleteForever" : "trash",
+			};
+			const action = keys[event.key];
+			if (!action) return false;
+			handleThreadAction(action, ids);
+			return true;
+		},
+	});
+	const selectedThreadIds = threadList.selectedIds;
 
 	useEffect(() => {
 		let cancelled = false;
@@ -616,43 +668,19 @@ export function MailScreen() {
 	}
 
 	/**
-	 * Shift extends from the row picked last, which is what a list does
-	 * everywhere else. A plain pick toggles the one row.
+	 * Every conversation the list matches, for select all. Ids only, from the
+	 * service, so a mailbox of thousands is selected without being drawn or
+	 * paged in.
 	 */
-	function toggleThreadSelection(id: string, extend: boolean) {
-		const rows = threads ?? [];
-		if (extend && lastPicked) {
-			const from = rows.findIndex((t) => t.id === lastPicked);
-			const to = rows.findIndex((t) => t.id === id);
-			if (from >= 0 && to >= 0) {
-				const span = rows.slice(Math.min(from, to), Math.max(from, to) + 1).map((t) => t.id);
-				setSelectedThreadIds((current) => [...new Set([...current, ...span])]);
-				setLastPicked(id);
-				return;
-			}
-		}
-		setSelectedThreadIds((current) =>
-			current.includes(id) ? current.filter((item) => item !== id) : [...current, id],
-		);
-		setLastPicked(id);
-	}
-
-	/**
-	 * The box takes the rows on screen without dropping what a previous search
-	 * put in the selection. Picking a few, searching again and adding a few more
-	 * is the whole point of leaving search working.
-	 */
-	async function selectEveryThread() {
-		if (!matchQuery) return;
+	async function everyThreadId(): Promise<readonly string[]> {
+		if (!matchQuery) return threadIds;
 		try {
-			// Ids only, from the service, so a mailbox of thousands is selected
-			// without being rendered or paged in.
 			const ids = await window.juno.mail.threads.listIds(matchQuery);
 			setMatched({ query: matchQuery, version: accountsVersion, ids });
-			setSelectedThreadIds((current) => withAll(current, ids));
-			setLastPicked(ids[ids.length - 1] ?? null);
+			return ids;
 		} catch (cause: unknown) {
 			setNotice(messageOf(cause));
+			return threadIds;
 		}
 	}
 
@@ -707,11 +735,6 @@ export function MailScreen() {
 		}
 	}
 
-	function clearThreadSelection() {
-		setSelectedThreadIds([]);
-		setLastPicked(null);
-	}
-
 	function threadById(id: string): MailThreadSummary | null {
 		return threads?.find((t) => t.id === id) ?? null;
 	}
@@ -719,10 +742,22 @@ export function MailScreen() {
 	// After a filing action, the affected threads are gone from this list:
 	// drop them from the selection and the open reader, and refresh the counts
 	// and the list itself.
+	//
+	// When the one being read is filed on its own, the row after it takes its
+	// place in the list and in the pane, so filing leads straight to the next.
 	function afterFile(ids: string[]) {
-		setSelectedThreadIds((current) => current.filter((id) => !ids.includes(id)));
-		if (selectedThreadId && ids.includes(selectedThreadId)) setReaderOpen(false);
-		setOpened((current) => (current?.kind === "thread" && ids.includes(current.id) ? null : current));
+		const rows = threads ?? [];
+		const wasOpen = selectedThreadId !== null && ids.includes(selectedThreadId);
+		const at = ids.length === 1 ? rows.findIndex((thread) => thread.id === ids[0]) : -1;
+		const next = wasOpen && at >= 0 ? (rows[at + 1] ?? rows[at - 1] ?? null) : null;
+		threadList.drop(ids);
+		if (next) {
+			threadList.select(next.id);
+			openThread(next.id);
+		} else if (wasOpen) {
+			setReaderOpen(false);
+			setOpened(null);
+		}
 		setAccountsVersion((v) => v + 1);
 	}
 
@@ -837,12 +872,7 @@ export function MailScreen() {
 		if (ids.length === 0) return;
 		try {
 			const accountIds = await accountsOf(ids);
-			const only = accountIds.size === 1 ? [...accountIds][0] : undefined;
-			if (!only) {
-				setNotice("Select threads from one account to move them together.");
-				return;
-			}
-			setMoveTarget({ ids, accountId: only });
+			setMoveTarget({ ids, accountId: accountIds.size === 1 ? ([...accountIds][0] ?? null) : null });
 		} catch (cause: unknown) {
 			setNotice(messageOf(cause));
 		}
@@ -859,6 +889,26 @@ export function MailScreen() {
 		setMoveBusy(true);
 		try {
 			await moveThreadsTo(moveTarget.ids, folderId);
+		} catch (cause: unknown) {
+			setNotice(messageOf(cause));
+		} finally {
+			setMoveBusy(false);
+			setMoveTarget(null);
+		}
+	}
+
+	/** Links the conversations to a client or a project, which is what filing one under a record is. */
+	async function fileUnder(target: FileUnderTarget) {
+		if (!moveTarget) return;
+		const { ids } = moveTarget;
+		setMoveBusy(true);
+		try {
+			for (const id of ids) {
+				if (target.kind === "client") await window.juno.mail.threads.linkClient(id, target.id);
+				else await window.juno.mail.threads.linkProject(id, target.id);
+			}
+			setAccountsVersion((v) => v + 1);
+			say(ids.length === 1 ? `Filed under ${target.name}.` : `${ids.length} conversations filed under ${target.name}.`);
 		} catch (cause: unknown) {
 			setNotice(messageOf(cause));
 		} finally {
@@ -886,7 +936,10 @@ export function MailScreen() {
 		if (ids.length === 0) return;
 		switch (action) {
 			case "open":
-				if (ids[0]) openThread(ids[0]);
+				if (ids[0]) {
+					threadList.select(ids[0]);
+					openThread(ids[0]);
+				}
 				break;
 			case "markRead":
 				void setThreadsReadState(ids, true);
@@ -1023,7 +1076,7 @@ export function MailScreen() {
 		try {
 			const count = await window.juno.mail.file.emptyFolder(folderEmpty.id);
 			openThread(null);
-			clearThreadSelection();
+			threadList.clear();
 			setAccountsVersion((v) => v + 1);
 			setNotice(`${count} ${count === 1 ? "message" : "messages"} deleted from ${folderEmpty.name}.`);
 		} catch (cause: unknown) {
@@ -1161,7 +1214,7 @@ export function MailScreen() {
 		{
 			"new-message": () => setCompose({ accountId: selection?.accountId ?? accounts?.[0]?.id }),
 			sync: () => void syncNow(selection?.accountId ?? undefined),
-			"select-all": () => void selectEveryThread(),
+			"select-all": () => threadList.selectAll(),
 			"mark-all-read": () => {
 				if (selectedFolder) handleFolderAction("markAllRead", selectedFolder);
 			},
@@ -1171,6 +1224,28 @@ export function MailScreen() {
 	);
 	const pending = Object.values(sync).reduce((total, status) => total + status.pending, 0);
 
+	// Something is showing in the pane, which in a narrow window takes the list's place.
+	const paneOpen = (selectedThreadId !== null && readerOpen) || (showingUnsent && selectedOutbox !== null);
+	const severalThreads = threadList.count >= 2;
+	const reading = paneOpen && !severalThreads;
+	// How many the folder holds, once select all has asked or when every one of them is drawn.
+	const threadTotal = matchingIds?.length ?? (threads !== null && threads.length < rowLimit ? threads.length : null);
+	const threadActions: BulkAction[] = [
+		{ id: "archive", icon: "archive", label: "Archive", keys: "E", onSelect: () => handleThreadAction("archive", selectedThreadIds) },
+		{ id: "move", icon: "move-right", label: "Move", description: "Move to a folder, a client or a project", keys: "Ctrl Shift M", onSelect: () => handleThreadAction("move", selectedThreadIds) },
+		{ id: "markRead", icon: "read", label: "Mark read", onSelect: () => handleThreadAction("markRead", selectedThreadIds) },
+		{ id: "flag", icon: "flag", label: "Flag", keys: "S", onSelect: () => handleThreadAction("flag", selectedThreadIds) },
+		inTrash
+			? { id: "deleteForever", icon: "remove", label: "Delete forever", danger: true, onSelect: () => handleThreadAction("deleteForever", selectedThreadIds) }
+			: { id: "trash", icon: "remove", label: "Trash", description: "Move to trash", keys: "Delete", danger: true, onSelect: () => handleThreadAction("trash", selectedThreadIds) },
+	];
+	const unsentActions: BulkAction[] = [
+		...(showingDrafts
+			? [{ id: "send", icon: "sent" as const, label: "Send", onSelect: () => setBulk({ kind: "send", ids: heldOutboxIds }) }]
+			: []),
+		{ id: "delete", icon: "remove", label: "Delete", danger: true, onSelect: () => setBulk({ kind: "delete", ids: heldOutboxIds }) },
+	];
+
 	return (
 		<div className="flex h-full min-h-0">
 			{/*
@@ -1179,6 +1254,22 @@ export function MailScreen() {
 				Writing a message is in the New menu there.
 			*/}
 			<TitleBarSlot>
+				{reading ? (
+					<button
+						type="button"
+						onClick={() => setFoldersKept((kept) => !kept)}
+						aria-pressed={foldersKept}
+						aria-label={foldersKept ? "Hide the folders" : "Show the folders"}
+						title={foldersKept ? "Hide the folders" : "Show the folders"}
+						data-folders-toggle
+						className={[
+							"animate-fade inline-flex h-7 w-7 items-center justify-center rounded-[var(--radius-md)] transition-[color,background-color,transform] duration-[var(--duration-fast)] ease-[var(--ease)] active:scale-[0.9] min-[1500px]:hidden",
+							foldersKept ? "bg-[var(--accent-soft)] text-[var(--accent)]" : "text-[var(--ink-muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)]",
+						].join(" ")}
+					>
+						<Icon name="sidebar" size={15} />
+					</button>
+				) : null}
 				<button
 					type="button"
 					onClick={() => setStylesOpen((open) => !open)}
@@ -1196,7 +1287,10 @@ export function MailScreen() {
 			<div
 				className={[
 					"w-[288px] shrink-0 flex-col border-r border-[var(--line)]",
-					readerOpen ? "hidden min-[1100px]:flex" : "flex",
+					// A conversation being read takes the folders' room, in all but a
+					// wide window. They are a click away in the title bar, and back
+					// by themselves when the reading stops.
+					reading ? (foldersKept ? "animate-fade hidden min-[860px]:flex" : "hidden min-[1500px]:flex") : "animate-fade flex",
 				].join(" ")}
 			>
 				<div className="min-h-0 flex-1 overflow-y-auto px-3 pt-3 pb-4">
@@ -1220,7 +1314,7 @@ export function MailScreen() {
 							}
 							setSelection(next);
 							openThread(null);
-							clearThreadSelection();
+							threadList.clear();
 							setRowLimit(PAGE);
 						}}
 						onSyncAccount={(id) => void syncNow(id)}
@@ -1242,189 +1336,161 @@ export function MailScreen() {
 						setOutboxRows(null);
 						setSelection({ accountId: selection?.accountId ?? null, folderId: null, view: "outbox" });
 						openThread(null);
-						clearThreadSelection();
+						threadList.clear();
 					}}
 				/>
 			</div>
 
 			<div
-				className="min-w-0 flex-1 overflow-y-auto border-l border-[var(--line)]"
+				className="relative flex min-w-0 flex-1 border-l border-[var(--line)]"
 				onFocus={compose ? () => setFront("compose") : undefined}
 			>
 				{compose ? (
-					<ComposePage
-						seed={compose}
-						closeRequest={composeClose}
-						escapeCloses={!bothOpen || front === "compose"}
-						onManage={(draft, target) => {
-							setBlocksPage({ target, returnTo: draft ? { draft } : compose });
-							setCompose(null);
-						}}
-						onClose={() => setCompose(null)}
-						onDeleted={composeDeleted}
-						onDone={composeDone}
-					/>
-				) : selectedThreadId && readerOpen ? (
-					<ThreadView
-						key={`${selectedThreadId}:${opened?.kind === "thread" ? opened.opens : 0}`}
-						threadId={selectedThreadId}
-						messageId={opened?.kind === "thread" ? opened.messageId : null}
-						onBack={() => setReaderOpen(false)}
-						onChanged={() => setAccountsVersion((v) => v + 1)}
-						onNotice={say}
-						onReply={(messageId, mode) => void reply(messageId, mode)}
-						onEditDraft={(id) => void editOutgoing(id)}
-						onReplyOutgoing={(id, mode) => void replyOutgoing(id, mode)}
-					/>
-				) : showingUnsent && selectedOutbox ? (
-					<OutboxDetail
-						key={`${selectedOutbox.id}:${selectedOutbox.updatedAt}`}
-						message={selectedOutbox}
-						onEdit={(message) => void editOutbox(message)}
-						onDelete={setOutboxDelete}
-						onChanged={() => setOutboxVersion((v) => v + 1)}
-						onNotice={setNotice}
-					/>
-				) : (
-					<div className="flex h-full min-h-0 flex-col">
-						{/* Only the threads take part in selecting; the unsent messages open on a click. */}
-						<ThreadToolbar
-							search={search}
-							onSearch={(value) => {
-								setSearch(value);
-								setRowLimit(PAGE);
+					<div className="min-w-0 flex-1 overflow-y-auto">
+						<ComposePage
+							seed={compose}
+							closeRequest={composeClose}
+							escapeCloses={!bothOpen || front === "compose"}
+							onManage={(draft, target) => {
+								setBlocksPage({ target, returnTo: draft ? { draft } : compose });
+								setCompose(null);
 							}}
-							filters={filters}
-							onFilters={(next) => {
-								setFilters(next);
-								setRowLimit(PAGE);
-							}}
-							inTrash={inTrash}
-							visibleIds={(threads ?? []).map((thread) => thread.id)}
-							matchingIds={matchingIds}
-							selectedIds={selectedThreadIds}
-							onSelectAll={() => void selectEveryThread()}
-							onClearSelection={clearThreadSelection}
-							onAction={handleThreadAction}
-							heading={showingDrafts ? "Drafts" : showingOutbox ? "Outbox" : undefined}
-							{...(showingUnsent
-								? {
-										unsent: {
-											visibleIds: (outboxRows ?? []).map((m) => m.id),
-											selectedIds: heldOutboxIds,
-											onSelectAll: () => {
-												setSelectedOutboxIds((outboxRows ?? []).map((m) => m.id));
-												setLastPickedOutbox(null);
-											},
-											onClear: clearOutboxSelection,
-											actions: [
-												...(showingDrafts
-													? [
-															{
-																id: "send",
-																icon: "sent" as const,
-																label: "Send",
-																onSelect: () => setBulk({ kind: "send", ids: heldOutboxIds }),
-															},
-														]
-													: []),
-												{
-													id: "delete",
-													icon: "remove" as const,
-													label: "Delete",
-													danger: true,
-													onSelect: () => setBulk({ kind: "delete", ids: heldOutboxIds }),
-												},
-											],
-										},
-									}
-								: {})}
+							onClose={() => setCompose(null)}
+							onDeleted={composeDeleted}
+							onDone={composeDone}
 						/>
-
-						{selectedFolder && !selectedFolder.syncEnabled ? (
-							<div className="mx-4 mb-3 flex items-center justify-between gap-3 rounded-[var(--radius-md)] border border-[var(--line)] bg-[var(--sunken)] px-3 py-2">
-								<p className="text-sm text-[var(--ink-muted)]">
-									This folder is not synced, so nothing here reflects the server yet.
-								</p>
-								<Button
-									size="dense"
-									onClick={() => void enableFolderSync(selectedFolder)}
-								>
-									Sync this folder
-								</Button>
-							</div>
-						) : null}
-
-						<div className="min-h-0 flex-1 overflow-y-auto" onContextMenu={listMenu}>
-							<ThreadList
-								threads={threads}
-								{...(showingUnsent
-									? {
-											outbox: {
-												messages: outboxRows,
-												selectedId: selectedOutboxId,
-												onSelect: (id: string) => {
-													// A draft has nothing to read before it is edited, so it opens
-													// in the editor. The rest still show their state.
-													const row = outboxRows?.find((m) => m.id === id);
-													if (row?.state === "draft" || row?.state === "pending") setCompose({ draft: row });
-													else setOpened({ kind: "outbox", id });
-												},
-												onRetry: (id: string) => void retryOutbox(id),
-												onEdit: (id: string) => {
-													const row = outboxRows?.find((m) => m.id === id);
-													if (row) void editOutbox(row);
-												},
-												onDelete: (id: string) => {
-													const row = outboxRows?.find((m) => m.id === id);
-													if (row) setOutboxDelete(row);
-												},
-												selectedIds: heldOutboxIds,
-												onToggleSelect: toggleOutboxSelection,
-												...(showingOutbox
-													? {
-															empty: {
-																title: "Nothing waiting to go out",
-																description: "A message you send waits here until it has gone.",
-															},
-														}
-													: {}),
-											},
-										}
-									: {})}
-								error={showingUnsent ? (listError ?? outboxError) : listError}
-								searching={term.length > 0}
-								inTrash={inTrash}
-								selectedId={selectedThreadId}
-								selectedIds={selectedThreadIds}
-								onSelect={openThread}
-								onToggleSelect={toggleThreadSelection}
-								onAction={handleThreadAction}
+					</div>
+				) : (
+					<>
+						<div
+							className={[
+								"min-w-0 flex-1 flex-col border-r border-[var(--line)] min-[860px]:w-[340px] min-[860px]:flex-none min-[1280px]:w-[380px] min-[1500px]:w-[420px]",
+								paneOpen ? "hidden min-[860px]:flex" : "flex",
+							].join(" ")}
+						>
+							<ThreadToolbar
+								search={search}
+								onSearch={(value) => {
+									setSearch(value);
+									setRowLimit(PAGE);
+								}}
+								filters={filters}
+								onFilters={(next) => {
+									setFilters(next);
+									setRowLimit(PAGE);
+								}}
+								heading={showingDrafts ? "Drafts" : showingOutbox ? "Outbox" : undefined}
 							/>
-							{threads !== null && threads.length >= rowLimit && rowLimit < MAX_ROWS ? (
-								<div className="flex justify-center px-4 py-3">
-									<Button
-										size="dense"
-										onClick={() => setRowLimit((current) => Math.min(current + PAGE, MAX_ROWS))}
-									>
-										Show more
+
+							{selectedFolder && !selectedFolder.syncEnabled ? (
+								<div className="mx-3 mt-3 flex items-center justify-between gap-3 rounded-[var(--radius-md)] border border-[var(--line)] bg-[var(--sunken)] px-3 py-2">
+									<p className="text-sm text-[var(--ink-muted)]">
+										This folder is not synced, so nothing here reflects the server yet.
+									</p>
+									<Button size="dense" onClick={() => void enableFolderSync(selectedFolder)}>
+										Sync this folder
 									</Button>
 								</div>
 							) : null}
 
-							{!showingUnsent && term.length === 0 ? (
-								<HorizonNote
-									accounts={
-										selection?.accountId
-											? accounts.filter((account) => account.id === selection.accountId)
-											: accounts
-									}
-									pending={pending}
-									onPullEverything={(ids) => void pullEverything(ids)}
+							<div {...threadList.containerProps} className="min-h-0 flex-1 overflow-y-auto pt-3 pb-20" onContextMenu={listMenu}>
+								<ThreadList
+									threads={threads}
+									{...(showingUnsent
+										? {
+												outbox: {
+													messages: outboxRows,
+													selectedId: selectedOutboxId,
+													// It shows beside the list like a conversation does. A double click opens it in the editor.
+													onSelect: (id: string) => setOpened({ kind: "outbox", id }),
+													onRetry: (id: string) => void retryOutbox(id),
+													onEdit: (id: string) => {
+														const row = outboxRows?.find((m) => m.id === id);
+														if (row) void editOutbox(row);
+													},
+													onDelete: (id: string) => {
+														const row = outboxRows?.find((m) => m.id === id);
+														if (row) setOutboxDelete(row);
+													},
+													selectedIds: heldOutboxIds,
+													onToggleSelect: toggleOutboxSelection,
+													...(showingOutbox
+														? {
+																empty: {
+																	title: "Nothing waiting to go out",
+																	description: "A message you send waits here until it has gone.",
+																},
+															}
+														: {}),
+												},
+											}
+										: {})}
+									error={showingUnsent ? (listError ?? outboxError) : listError}
+									searching={term.length > 0}
+									inTrash={inTrash}
+									openId={readerOpen ? selectedThreadId : null}
+									list={threadList}
+									onAction={handleThreadAction}
 								/>
-							) : null}
+								{threads !== null && threads.length >= rowLimit && rowLimit < MAX_ROWS ? (
+									<div className="flex justify-center px-4 py-3">
+										<Button size="dense" onClick={() => setRowLimit((current) => Math.min(current + PAGE, MAX_ROWS))}>
+											Show more
+										</Button>
+									</div>
+								) : null}
+
+								{!showingUnsent && term.length === 0 ? (
+									<HorizonNote
+										accounts={selection?.accountId ? accounts.filter((account) => account.id === selection.accountId) : accounts}
+										pending={pending}
+										onPullEverything={(ids) => void pullEverything(ids)}
+									/>
+								) : null}
+							</div>
 						</div>
-					</div>
+
+						<div className={`min-w-0 flex-1 overflow-y-auto ${paneOpen ? "block" : "hidden min-[860px]:block"}`}>
+							{severalThreads ? (
+								<PaneNote
+									title={`${threadList.count} conversations selected`}
+									description="Press Esc to clear, or pick an action below."
+								/>
+							) : selectedThreadId && readerOpen ? (
+								<ThreadView
+									key={`${selectedThreadId}:${opened?.kind === "thread" ? opened.opens : 0}`}
+									threadId={selectedThreadId}
+									messageId={opened?.kind === "thread" ? opened.messageId : null}
+									onBack={() => setReaderOpen(false)}
+									onEmptied={() => afterFile([selectedThreadId])}
+									onChanged={() => setAccountsVersion((v) => v + 1)}
+									onNotice={say}
+									onReply={(messageId, mode) => void reply(messageId, mode)}
+									onEditDraft={(id) => void editOutgoing(id)}
+									onReplyOutgoing={(id, mode) => void replyOutgoing(id, mode)}
+								/>
+							) : showingUnsent && selectedOutbox ? (
+								<OutboxDetail
+									key={`${selectedOutbox.id}:${selectedOutbox.updatedAt}`}
+									message={selectedOutbox}
+									onEdit={(message) => void editOutbox(message)}
+									onDelete={setOutboxDelete}
+									onChanged={() => setOutboxVersion((v) => v + 1)}
+									onNotice={setNotice}
+								/>
+							) : (
+								<PaneNote title={showingUnsent ? "No message selected" : "No conversation selected"} />
+							)}
+						</div>
+
+						{/* One bar over the list and the pane: the unsent messages that are ticked, or the conversations selected. */}
+						<BulkBar
+							count={heldOutboxIds.length > 0 ? heldOutboxIds.length : severalThreads ? threadList.count : 0}
+							total={heldOutboxIds.length > 0 ? (outboxRows?.length ?? null) : threadTotal}
+							onClear={heldOutboxIds.length > 0 ? clearOutboxSelection : threadList.clear}
+							actions={heldOutboxIds.length > 0 ? unsentActions : threadActions}
+						/>
+					</>
 				)}
 			</div>
 
@@ -1581,12 +1647,13 @@ export function MailScreen() {
 			) : null}
 
 			{moveTarget ? (
-				<MoveToFolderDialog
+				<MoveToPicker
 					folders={moveAccountId ? (folders[moveAccountId] ?? []) : []}
 					count={moveTarget.ids.length}
 					busy={moveBusy}
-					onClose={() => (!moveBusy ? setMoveTarget(null) : undefined)}
+					onClose={() => setMoveTarget(null)}
 					onMove={(folderId) => void confirmMove(folderId)}
+					onFile={(target) => void fileUnder(target)}
 				/>
 			) : null}
 
@@ -1620,6 +1687,21 @@ export function MailScreen() {
 					onDismiss={() => setToast(null)}
 				/>
 			) : null}
+		</div>
+	);
+}
+
+type PaneNoteProps = {
+	title: string;
+	description?: string;
+};
+
+/** What the reading pane says when it has nothing of its own to show. */
+function PaneNote({ title, description }: PaneNoteProps) {
+	return (
+		<div className="animate-fade flex h-full flex-col items-center justify-center gap-1.5 px-8 pb-16 text-center">
+			<p className="text-h3 text-[var(--ink-muted)]">{title}</p>
+			{description ? <p className="text-base text-[var(--ink-muted)]">{description}</p> : null}
 		</div>
 	);
 }

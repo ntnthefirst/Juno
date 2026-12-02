@@ -3261,3 +3261,67 @@ mailbox and nowhere else.
 
 **What would reverse this:** the owner wanting the original message itself,
 headers and all, for which an `.eml` kept beside the PDF is the answer.
+
+## 89. Every list selects the same way, and a delete is undone, not asked about
+
+Five lists had five habits. A click opened a client and a project, selected a
+file, showed a note, and replaced the whole mail list with the conversation.
+Ctrl A worked in two of them, Shift in three, and each drew its own bar for
+what was selected. Nothing learned in one place carried to the next.
+
+- **A click selects, a double click or Enter opens.** In Clients, Projects
+  and Files, as in a file manager. Mail and Notes have a pane beside the list,
+  so there the selected row is what the pane shows and there is nothing for a
+  double click to add. One hook does all of it, `lib/use-list-selection.ts`,
+  over the pure rules in `lib/list-selection.ts` and `lib/list-keys.ts`.
+- **A press selects, before the button comes up.** A row that is not selected
+  takes the selection on mouse down, which is what makes a list feel direct. A
+  press on a row already selected waits for the click, because it may be the
+  start of dragging the whole selection.
+- **The same keys everywhere.** Ctrl and Shift with a click, Shift with the
+  arrows, Ctrl A, Escape, Home and End, typing the first letters of a name,
+  Delete. They are heard on the window, so they work as soon as the screen is
+  up, and are left alone under a dialog, a menu or a preview. The box that
+  appears on a row under the pointer stays as a second way of building a
+  selection, since not everybody holds Ctrl.
+- **A right click acts on the selection.** On a row outside it, that row
+  becomes the selection first. Several rows get a short menu of what applies
+  to all of them (the `several` contexts in `services/menu-registry.ts`).
+- **One bar for several rows** (`components/BulkBar.tsx`): it floats over the
+  foot of the list from two rows up, says how many of how many, and holds the
+  same few actions the menu does. One row needs no bar: its actions are on the
+  row, in the menu and on the keys.
+- **Delete does not ask, it offers Undo.** Clients, projects, notes and
+  documents are soft deleted, so the message that follows carries Undo and
+  Ctrl Z takes it. A question before every delete is answered without being
+  read. What cannot be brought back still asks: Delete forever in mail's
+  trash, emptying a folder, an unsent message.
+- **Mail reads beside its list.** Folders, list and conversation stand side
+  by side, so filing one leads straight to the next and the list is never
+  left. Under 860px of window the conversation takes the list's place, with
+  its way back, as before. Arrow keys open a conversation once they rest
+  (160ms), so walking the list does not read every message on the way.
+- **The folders fold away while a conversation is read.** In a window under
+  1500px the message needs the room more than the folders do. They come back
+  when the reading stops, and a button in the title bar keeps them on show
+  meanwhile. The conversation's own list of messages needs 760px of pane and
+  is left out below that.
+- **Unread is a still dot.** A small iris dot in the gutter before the avatar
+  and the heavier name. The oval that pulsed behind the avatar is gone: a
+  mark that moves in the corner of the eye asks to be dealt with.
+- **Move to is one searchable list** (`features/mail/MoveToPicker.tsx`, Ctrl
+  Shift M): a folder on the server, or a client or project to file the
+  conversations under. Filing under a record is the link that already existed
+  (`mail.threads.linkClient`, `linkProject`), so an agent could do it before
+  and nothing new is exposed.
+
+Nothing here is a new capability. Selection is view state, and every action
+the bar or a key starts is a service call that already had its tool.
+
+**Not built:** dragging a rubber band over empty space to select, and
+dropping a document or a conversation on a client or project in another
+list, which has no visible target on these screens. Both are in TODO.md.
+
+**What would reverse this:** the owner finding the double click to open a
+client slower than it is worth, for which a setting ("Open with one click")
+on the hook's `onShow` is the answer, not a second selection model.

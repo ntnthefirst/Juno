@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useRef } from "react";
+import { Fragment, useMemo } from "react";
 import type { MailOutboxMessage, MailThreadSummary } from "@shared/types";
 import { Avatar } from "../../components/Avatar";
 import { Checkbox } from "../../components/Checkbox";
@@ -7,8 +7,8 @@ import { Icon } from "../../components/Icon";
 import { IconAction } from "../../components/IconAction";
 import { GroupHeader } from "../../components/GroupHeader";
 import { groupByDay } from "../../lib/day-groups";
-import { stagger } from "../../lib/motion";
 import { contextMenuFor } from "../../lib/native-menu";
+import type { ListSelectionApi } from "../../lib/use-list-selection";
 import { startThreadDrag } from "./drag";
 import { formatWhen, leadParticipant, participantsLine } from "./format";
 import { OutboxRow } from "./OutboxRow";
@@ -58,10 +58,10 @@ type ThreadListProps = {
 	searching: boolean;
 	/** The trash offers "delete forever" where every other folder offers "trash". */
 	inTrash: boolean;
-	selectedId: string | null;
-	selectedIds: string[];
-	onSelect: (id: string) => void;
-	onToggleSelect: (id: string, extend: boolean) => void;
+	/** The conversation showing in the reading pane. */
+	openId: string | null;
+	/** What is selected, and what a click, a key and a right click do to it. */
+	list: ListSelectionApi;
 	/** One row, or the whole selection when `ids` is given. */
 	onAction: (action: ThreadAction, ids: string[]) => void;
 };
@@ -86,25 +86,24 @@ function mergeEntries(threads: MailThreadSummary[], messages: MailOutboxMessage[
 
 /**
  * Two and a bit lines per thread: who and when, the subject, the snippet.
- * Unread is a weight change and a dot, not a colour, so it still reads in both
- * themes. The dot doubles as the row's selector: hovering it, focusing it with
- * the keyboard, or selecting anything else in the list turns it into a
- * checkbox, so the list stays free of checkboxes until somebody wants them.
+ * Unread is a weight change and a small iris dot before the avatar, so it
+ * still reads in both themes.
+ *
+ * The list behaves as the others do: a click selects a conversation, and it
+ * shows in the pane beside the list; Ctrl and Shift build a selection; the
+ * arrows walk it. The avatar turns into a box under the pointer, and on every
+ * row once several are selected, as a second way of building one.
  *
  * Everything a row can do is reachable three ways, because people reach for
- * different ones: the icons that appear on hover, the right-click menu, and the
- * toolbar above the list once something is selected. A row is also draggable
- * onto a folder in the sidebar, which is the fastest way to file one.
- *
- * Once anything is selected the rows stop opening and start ticking. Clicking
- * one anywhere adds or removes it, and the hover icons go away, because a list
- * where the same click sometimes files a row and sometimes opens it is a list
- * that loses somebody's selection.
+ * different ones: the icons that float over its right edge under the pointer,
+ * the right-click menu, and the bar at the foot once several are selected. A
+ * row is also draggable onto a folder in the sidebar, which is the fastest way
+ * to file one, and a drag that starts inside the selection carries all of it.
  *
  * In Drafts the same list also holds Juno's own unsent messages (`outbox`),
- * merged by date. Those rows open on a click and take none of the thread
- * actions: they are not on the server, so there is nothing to file, and the
- * selection, the menu and the keyboard shortcuts all skip them.
+ * merged by date. Those rows take none of the thread actions: they are not on
+ * the server, so there is nothing to file, and the selection, the menu and the
+ * keys all skip them.
  */
 export function ThreadList({
 	threads,
@@ -112,15 +111,10 @@ export function ThreadList({
 	error,
 	searching,
 	inTrash,
-	selectedId,
-	selectedIds,
-	onSelect,
-	onToggleSelect,
+	openId,
+	list,
 	onAction,
 }: ThreadListProps) {
-	// The row buttons, so the arrow keys can move focus between them. A list you
-	// cannot walk with the keyboard is a list you have to aim at.
-	const rows = useRef(new Map<string, HTMLButtonElement>());
 	const merged = useMemo(
 		() => (threads === null ? [] : mergeEntries(threads, outbox ? outbox.messages : null)),
 		[threads, outbox],
@@ -134,26 +128,6 @@ export function ThreadList({
 				: groupByDay(merged, (entry) => entry.at).map((group) => ({ ...group, label: group.label as string | null })),
 		[merged, searching],
 	);
-
-	// The row that last had the focus. When it leaves the list with the focus still on it,
-	// as a draft does once its delete is confirmed, the row now in its place takes the focus,
-	// so the keyboard carries on from where it was instead of from the top of the window.
-	const lastFocus = useRef<{ id: string; index: number } | null>(null);
-	useEffect(() => {
-		const was = lastFocus.current;
-		if (!was || merged.some((entry) => entry.id === was.id)) return;
-		lastFocus.current = null;
-		const active = document.activeElement;
-		if (active !== null && active !== document.body) return;
-		const next = merged[Math.min(was.index, merged.length - 1)];
-		if (next) rows.current.get(next.id)?.focus({ preventScroll: true });
-	}, [merged]);
-	function rememberFocus(event: React.FocusEvent<HTMLUListElement>) {
-		const target: EventTarget = event.target;
-		const index = merged.findIndex((entry) => rows.current.get(entry.id) === target);
-		const entry = merged[index];
-		if (entry) lastFocus.current = { id: entry.id, index };
-	}
 
 	if (error) {
 		return (
@@ -192,13 +166,30 @@ export function ThreadList({
 		);
 	}
 
-	const hasSelection = selectedIds.length > 0;
+	const { held, selectedIds } = list;
+	// The boxes stand in for every avatar once several rows are selected, so it reads as a set being built.
+	const selecting = held.size >= 2;
 	const removeAction: ThreadAction = inTrash ? "deleteForever" : "trash";
 
 	// The items are chosen in the main process from the conversation (decision
-	// 59). This says which row action each one is.
-	function menuFor(thread: MailThreadSummary) {
-		const ids = [thread.id];
+	// 59). This says which row action each one is. A right click on one of
+	// several selected rows acts on all of them.
+	function menuFor(thread: MailThreadSummary, ids: string[]) {
+		if (ids.length > 1) {
+			return contextMenuFor(
+				{ kind: "mail", id: thread.id, context: inTrash ? "several-trash" : "several" },
+				{
+					"mark-read": () => onAction("markRead", ids),
+					"mark-unread": () => onAction("markUnread", ids),
+					flag: () => onAction("flag", ids),
+					archive: () => onAction("archive", ids),
+					move: () => onAction("move", ids),
+					junk: () => onAction("junk", ids),
+					delete: () => onAction("trash", ids),
+					"delete-forever": () => onAction("deleteForever", ids),
+				},
+			);
+		}
 		return contextMenuFor(
 			{ kind: "mail", id: thread.id, ...(inTrash ? { context: "trash" as const } : {}) },
 			{
@@ -219,70 +210,9 @@ export function ThreadList({
 		);
 	}
 
-	/**
-	 * The shortcuts a mail client is expected to have. They act on the row that
-	 * has focus, so they never fire while somebody is typing in search: that input
-	 * is in a different subtree and keeps its own keystrokes.
-	 */
-	function onListKeyDown(event: React.KeyboardEvent<HTMLUListElement>) {
-		if (event.metaKey || event.ctrlKey || event.altKey) return;
-		const focusedEntry = entries.find((entry) => rows.current.get(entry.id) === document.activeElement);
-		const step = (delta: number) => {
-			const from = focusedEntry ? entries.indexOf(focusedEntry) : -1;
-			const next = entries[Math.min(Math.max(from + delta, 0), entries.length - 1)];
-			if (next) rows.current.get(next.id)?.focus();
-		};
-
-		if (event.key === "ArrowDown" || event.key === "j") {
-			event.preventDefault();
-			step(1);
-			return;
-		}
-		if (event.key === "ArrowUp" || event.key === "k") {
-			event.preventDefault();
-			step(-1);
-			return;
-		}
-		// A message that has not gone out is deleted with the same keys, which ask first (decision 78).
-		if (focusedEntry?.kind === "outbox") {
-			const { state } = focusedEntry.message;
-			if ((event.key === "Delete" || event.key === "Backspace") && state !== "sending" && state !== "sent" && outbox?.onDelete) {
-				event.preventDefault();
-				outbox.onDelete(focusedEntry.id);
-			}
-			return;
-		}
-		// The rest are thread actions.
-		if (focusedEntry?.kind !== "thread") return;
-		const focused = focusedEntry.thread;
-		const shortcuts: Record<string, ThreadAction> = {
-			e: "archive",
-			a: "archive",
-			s: focused.isFlagged ? "unflag" : "flag",
-			u: focused.unreadCount > 0 ? "markRead" : "markUnread",
-			m: "move",
-			Delete: removeAction,
-			Backspace: removeAction,
-		};
-		const action = shortcuts[event.key];
-		if (!action) return;
-		event.preventDefault();
-		// A filing action takes the row away, so the next one gets the focus.
-		const index = entries.indexOf(focusedEntry);
-		onAction(action, [focused.id]);
-		if (action !== "flag" && action !== "unflag" && action !== "markRead" && action !== "markUnread") {
-			const next = entries[index + 1] ?? entries[index - 1];
-			if (next) requestAnimationFrame(() => rows.current.get(next.id)?.focus());
-		}
-	}
-
 	return (
 		<div className="flex flex-col">
-			{/*
-				One handler for the list rather than one per row: the keys act on
-				whichever row has focus, and a row is a button that already takes it.
-			*/}
-			<ul className="flex flex-col px-2" onKeyDown={onListKeyDown} onFocus={rememberFocus}>
+			<ul className="animate-fade flex flex-col gap-px px-2">
 				{sections.map((section) => (
 					<Fragment key={section.key}>
 						{section.label ? (
@@ -304,16 +234,13 @@ export function ThreadList({
 										checked={outbox?.selectedIds?.includes(entry.id) ?? false}
 										selecting={(outbox?.selectedIds?.length ?? 0) > 0}
 										{...(outbox?.onToggleSelect ? { onToggleSelect: outbox.onToggleSelect } : {})}
-										buttonRef={(element) => {
-											if (element) rows.current.set(entry.id, element);
-											else rows.current.delete(entry.id);
-										}}
 									/>
 								);
 							}
 							const thread = entry.thread;
-							const active = thread.id === selectedId;
-							const checked = selectedIds.includes(thread.id);
+							const checked = held.has(thread.id);
+							// The one showing beside the list, when it is not also the selection.
+							const showing = thread.id === openId && !checked;
 							const unread = thread.unreadCount > 0;
 							const lead = leadParticipant(thread.participants);
 							// A drag that starts on a row inside the selection carries the
@@ -323,79 +250,62 @@ export function ThreadList({
 							return (
 								<li
 									key={thread.id}
+									{...list.rowProps(thread.id)}
 									data-draft-kind={outbox ? "thread" : undefined}
+									data-row-id={thread.id}
+									aria-current={thread.id === openId ? "true" : undefined}
 									draggable
 									onDragStart={(event) => startThreadDrag(event, dragIds, thread.subject || "1 thread")}
-									className="animate-rise group relative"
-									style={stagger(entries.indexOf(entry))}
-									onContextMenu={menuFor(thread)}
+									className="group relative rounded-[var(--radius-md)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--focus)]"
+									onContextMenu={(event) => menuFor(thread, list.targets(thread.id))(event)}
 								>
 									<div
 										className={[
-											"relative flex min-h-16 items-center gap-3 overflow-hidden rounded-[var(--radius-md)] py-2 pr-4 pl-2 transition-colors duration-[var(--duration-fast)] ease-[var(--ease)]",
-											active || checked ? "bg-[var(--accent-soft)]" : "hover:bg-[var(--hover)]",
+											"relative flex min-h-16 items-center gap-3 overflow-hidden rounded-[var(--radius-md)] py-2 pr-4 pl-[22px] transition-colors duration-[var(--duration-fast)] ease-[var(--ease)]",
+											checked
+												? "bg-[var(--accent-soft)]"
+												: showing
+													? "bg-[var(--hover)]"
+													: "group-hover:bg-[var(--hover)] group-active:bg-[var(--line)]/50",
 										].join(" ")}
 									>
 										{/*
-											Unread is an iris oval behind the avatar, 80 by 50, its centre 20px
-											left of the avatar's so the row's own edge cuts it, with a faint
-											ring that breathes out sideways to 100px (Thread Row, Unread, in
-											the design). Every avatar stays in the same place, read or not.
+											Unread is a small iris dot in the gutter before the avatar,
+											and the heavier name. It keeps still: a mark that moves in
+											the corner of the eye is one more thing asking to be dealt
+											with. The gutter is there on every row, so nothing shifts
+											when a message is read.
 										*/}
 										{unread ? (
-											<span aria-hidden className="pointer-events-none absolute top-1/2 left-[5px] h-0 w-0">
-												<span className="animate-unread-pulse absolute -top-[25px] -left-[48px] h-[51px] w-[100px] rounded-[50%] bg-[var(--accent)]/20" />
-												<span className="absolute -top-[25px] -left-10 h-[50px] w-20 rounded-[50%] bg-[var(--accent)]" />
-											</span>
+											<span
+												aria-hidden
+												className="pointer-events-none absolute top-1/2 left-[7px] h-2 w-2 -translate-y-1/2 rounded-[var(--radius-full)] bg-[var(--accent)]"
+											/>
 										) : null}
 										{/*
-											The avatar doubles as the row's selector: hovering it, focusing
-											it with the keyboard, or selecting anything else in the list turns
-											it into a checkbox, so the list stays free of checkboxes until
-											somebody wants them.
+											The avatar doubles as the row's box: under the pointer, and on
+											every row once several are selected, so the list stays free of
+											boxes until somebody wants them.
 										*/}
 										<span className="relative z-[1] flex h-[34px] w-[34px] flex-none items-center justify-center">
-											<span
-												className={
-													hasSelection ? "invisible" : "group-hover:invisible group-focus-within:invisible"
-												}
-											>
+											<span className={selecting ? "invisible" : "group-hover:invisible"}>
 												<Avatar name={lead} size={34} />
 											</span>
-											{/* The whole avatar is the hit area, so the tick is where the face was. */}
+											{/* The whole avatar is the hit area, so the box is where the face was. */}
 											<label
-												onClick={(event) => event.stopPropagation()}
 												className={[
-													"absolute inset-0 flex cursor-pointer items-center justify-center rounded-[var(--radius-full)]",
-													hasSelection
-														? "opacity-100"
-														: "opacity-0 has-[:focus-visible]:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100",
+													"absolute inset-0 flex items-center justify-center rounded-[var(--radius-full)]",
+													selecting ? "opacity-100" : "opacity-0 has-[:focus-visible]:opacity-100 group-hover:opacity-100",
 												].join(" ")}
 											>
 												<Checkbox
 													checked={checked}
-													onChange={(event) =>
-														onToggleSelect(thread.id, (event.nativeEvent as MouseEvent).shiftKey)
-													}
+													onChange={(event) => list.toggle(thread.id, (event.nativeEvent as MouseEvent).shiftKey)}
 													aria-label={`Select ${participantsLine(thread.participants, "Me")}`}
 												/>
 											</label>
 										</span>
-										<button
-											type="button"
-											data-row-id={thread.id}
-											ref={(element) => {
-												if (element) rows.current.set(thread.id, element);
-												else rows.current.delete(thread.id);
-											}}
-											onClick={(event) => {
-												if (hasSelection) onToggleSelect(thread.id, event.shiftKey);
-												else onSelect(thread.id);
-											}}
-											aria-current={active && !hasSelection ? "true" : undefined}
-											aria-pressed={hasSelection ? checked : undefined}
-											className={`relative z-[1] min-w-0 flex-1 text-left ${hasSelection ? "" : "group-focus-within:pr-[140px] group-hover:pr-[140px]"}`}
-										>
+										<div className="relative z-[1] min-w-0 flex-1 text-left">
 											<div className="flex items-baseline gap-2">
 												<span
 													className={`min-w-0 flex-1 truncate text-base ${
@@ -404,16 +314,7 @@ export function ThreadList({
 												>
 													{participantsLine(thread.participants, "Me")}
 												</span>
-												{/*
-													The count, the marks and the date give way to the row's
-													actions on hover, all of them, so the icons stand alone
-													rather than over half a date.
-												*/}
-												<span
-													className={`flex shrink-0 items-baseline gap-2 ${
-														hasSelection ? "" : "group-focus-within:hidden group-hover:hidden"
-													}`}
-												>
+												<span className="flex shrink-0 items-baseline gap-2">
 													{thread.messageCount > 1 ? (
 														<span className="tabular text-micro text-[var(--ink-muted)]">
 															{thread.messageCount}
@@ -441,30 +342,28 @@ export function ThreadList({
 												</span>
 												{/* Beside Juno's own unsent messages, the server's are told apart. */}
 												{outbox ? (
-													<span className={`shrink-0 text-micro text-[var(--ink-muted)] ${hasSelection ? "" : "group-focus-within:hidden group-hover:hidden"}`}>
+													<span className="shrink-0 text-micro text-[var(--ink-muted)]">
 														On the server
 													</span>
 												) : null}
 												{thread.clientName ? (
-													<span className={`shrink-0 rounded-[var(--radius-sm)] bg-[var(--sunken)] px-1.5 text-micro text-[var(--ink-muted)] ${hasSelection ? "" : "group-focus-within:hidden group-hover:hidden"}`}>
+													<span className="shrink-0 rounded-[var(--radius-sm)] bg-[var(--sunken)] px-1.5 text-micro text-[var(--ink-muted)]">
 														{thread.clientName}
 													</span>
 												) : null}
 											</div>
-										</button>
+										</div>
 									</div>
 
 									{/*
-										Hover actions, at the row's right edge where the date was.
-										Hidden until the row is hovered or something in it has focus, so
-										the list is a list rather than a grid of buttons, and reachable
-										from the keyboard because focus counts as hover here. They stay
-										away entirely while something is selected: a row is then a thing
-										to tick, and an archive button that files one row out of six is
-										not what anybody was aiming at.
+										The row's own actions, floating over its right edge under the
+										pointer. They float so that nothing in the row moves to make
+										room, and they stay away while several rows are selected: an
+										archive button that files one row out of six is not what
+										anybody was aiming at.
 									*/}
-									{hasSelection ? null : (
-										<div className="pointer-events-none absolute top-1/2 right-3 flex -translate-y-1/2 gap-0.5 opacity-0 transition-opacity duration-[var(--duration-fast)] group-focus-within:pointer-events-auto group-focus-within:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100">
+									{selecting ? null : (
+										<div className="pointer-events-none absolute top-1/2 right-2 z-[2] flex -translate-y-1/2 gap-0.5 rounded-[var(--radius-md)] border border-[var(--line)] bg-[var(--surface)] p-0.5 opacity-0 shadow-[var(--shadow-popover)] transition-opacity duration-[var(--duration-fast)] ease-[var(--ease)] group-hover:pointer-events-auto group-hover:opacity-100 has-[:focus-visible]:pointer-events-auto has-[:focus-visible]:opacity-100">
 											<IconAction
 												icon={unread ? "read" : "unread"}
 												label={unread ? "Mark read" : "Mark unread"}

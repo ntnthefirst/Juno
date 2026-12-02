@@ -37,7 +37,8 @@ export function Notice({ tone = "warn", children, actions, icon, layout = "band"
 	return (
 		<div role={role} className={`flex shrink-0 items-center gap-3 text-base ${metrics} ${TONES[tone].box}`}>
 			<Icon name={icon ?? TONES[tone].icon} size={16} className="flex-none" />
-			<div className="min-w-0 flex-1">{children}</div>
+			{/* In a band the sentence keeps a readable width, and the buttons go under it when both will not fit. */}
+			<div className={layout === "band" ? "min-w-[min(100%,26ch)] flex-1" : "min-w-0 flex-1"}>{children}</div>
 			{actions ? <div className="flex flex-none items-center gap-2">{actions}</div> : null}
 		</div>
 	);

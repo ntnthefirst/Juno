@@ -90,7 +90,7 @@ electron/
 src/
   app/                  Shell, the icon rail, title bar
   features/             One folder per screen or family (14 of them, including `files/`, `new-record/` and `onboarding/`)
-  components/           Dialog, FormPage, SidePanel, Button, Field, Toast, Checkbox, Tabs, Segmented, Notice, CountBadge
+  components/           Dialog, FormPage, SidePanel, Button, Field, Toast, Checkbox, Tabs, Segmented, Notice, CountBadge, BulkBar
   lib/                  Renderer-only helpers and the typed bridge client. A list that means "all of them" reads page by page with `list-all-clients.ts`, `list-all-notes.ts` or `list-all-threads.ts`, because a service list stops at its default page without saying so
   styles/tokens.css     Copied from brand/tokens.css
 scripts/                dev, build, smoke, the MCP bridge, icon generation

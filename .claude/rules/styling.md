@@ -465,6 +465,20 @@ row, and take the row's menu target from `targets(id)`.
   It does not move.
 - A list that drops rows after an action does not animate them out. The rows
   below close up at once.
+- **Empty space draws a rectangle** (decision 90, `lib/band-select.ts`). A
+  1px `--accent` border on `--accent` at 12%, `--radius-sm`, kept inside the
+  list it was drawn in. The hook does it; a list only has to leave space
+  beside or under its rows that is not a row.
+- **Unsent messages are rows like conversations**: the avatar of the first
+  recipient doubles as the box, and the selected and showing states are the
+  same.
+- **The rail takes a drop** (decision 90, frame "14 Mail / Dragging onto a
+  client"). While something that can be filed is dragged, Clients and
+  Projects carry a `--line-strong` ring, the one whose list is open an
+  `--accent` ring and an iris icon. The list is 280px of `--surface` with
+  `--shadow-popover` beside the rail, an overline heading, 36px rows with a
+  20px square avatar, and the row under the pointer `--accent-soft` with an
+  `--accent` border and "Drop to file here".
 
 ## 5g. Layout faults the design file learned, checked in every screen
 

@@ -4577,6 +4577,37 @@ if (!app.requestSingleInstanceLock()) {
 									);
 									if (letGo !== "ok") throw new Error(`Smoke: mail selection: ${letGo}`);
 
+									// Dragging from the empty space beside the rows draws a
+									// rectangle, and the rows it crosses are selected while the
+									// button is still down.
+									const banded = await window.webContents.executeJavaScript(
+										`(async () => {
+											const holder = document.querySelector("main [data-list]");
+											const rows = [...document.querySelectorAll("main ul li[data-list-row]")];
+											if (!holder || rows.length < 2) return "fewer than two rows to drag over: " + rows.length + (holder ? "" : ", and no list");
+											const first = rows[0].getBoundingClientRect();
+											const second = rows[1].getBoundingClientRect();
+											const at = (type, x, y) => new MouseEvent(type, { bubbles: true, button: 0, clientX: x, clientY: y });
+											holder.dispatchEvent(at("mousedown", first.right + 4, first.top + 6));
+											window.dispatchEvent(at("mousemove", first.right - 30, first.top + 20));
+											window.dispatchEvent(at("mousemove", second.left + 60, second.bottom - 6));
+											await new Promise((r) => setTimeout(r, 400));
+											const held = rows.filter((row) => row.getAttribute("aria-selected") === "true").length;
+											const band = document.querySelector("[data-band]");
+											const size = band ? band.getBoundingClientRect() : null;
+											window.dispatchEvent(at("mouseup", second.left + 60, second.bottom - 6));
+											await new Promise((r) => setTimeout(r, 300));
+											if (!size || size.width < 20 || size.height < 20) return "no rectangle was drawn";
+											if (held !== 2) return "the rectangle selected " + held + " rows, not the two it crossed";
+											if (document.querySelector("[data-band]")) return "the rectangle stayed after the button came up";
+											if (rows.filter((row) => row.getAttribute("aria-selected") === "true").length !== 2) return "the selection did not stay";
+											document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+											await new Promise((r) => setTimeout(r, 400));
+											return "ok";
+										})()`,
+									);
+									if (banded !== "ok") throw new Error(`Smoke: mail rectangle select: ${banded}`);
+
 									// The same list serves a folder the user made and the trash,
 									// so selection has to work in both. The trash is the one that
 									// offers "delete forever" where the others offer the bin.

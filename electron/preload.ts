@@ -472,6 +472,7 @@ const api: JunoApi = {
 		saveThreadAttachments: (input) => call("documents.saveThreadAttachments", input),
 		listUnfiled: () => call("documents.listUnfiled"),
 		move: (id, input) => call("documents.move", id, input),
+		moveMany: (ids, input) => call("documents.moveMany", ids, input),
 		rename: (id, title) => call("documents.rename", id, title),
 		duplicate: (id) => call("documents.duplicate", id),
 		clipboard: {

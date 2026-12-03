@@ -22,6 +22,7 @@ import { SPECIAL_LABELS } from "./folder-tree";
 import { messageOf } from "../../lib/errors";
 import { matchesCombo } from "../../lib/shortcuts";
 import { useListSelection } from "../../lib/use-list-selection";
+import { useRecordsChanged } from "../../lib/new-record";
 import { useRecentTouch } from "../../lib/use-recent-touch";
 import { useLiveScreenAction, useScreenAction, type ScreenAction } from "../../lib/screen-actions";
 import { blankMenuFor } from "../../lib/blank-menu";
@@ -160,6 +161,8 @@ export function MailScreen() {
 	const [blocksPage, setBlocksPage] = useState<{ target: ManageTarget; returnTo: ComposeSeed | null } | null>(null);
 	const [accountsVersion, setAccountsVersion] = useState(0);
 	const [outboxVersion, setOutboxVersion] = useState(0);
+	// A conversation dropped on a client or a project from the rail is filed from outside this screen.
+	useRecordsChanged(() => setAccountsVersion((v) => v + 1));
 	const [deleteConfirm, setDeleteConfirm] = useState<string[] | null>(null);
 	const [deleteBusy, setDeleteBusy] = useState(false);
 	// The account is null when the conversations span several: they can be filed, not moved.

@@ -845,6 +845,8 @@ export interface JunoApi {
 		listUnfiled(): Promise<DocumentRecord[]>;
 		/** Under another client or project. A project with a client brings its client. */
 		move(id: string, input: DocumentMoveInput): Promise<DocumentRecord>;
+		/** Several at once, all or none. Returns the ones it moved, without their bodies. */
+		moveMany(ids: string[], input: DocumentMoveInput): Promise<Omit<DocumentRecord, "bodyHtml">[]>;
 		/** Changes the title only. */
 		rename(id: string, title: string): Promise<DocumentRecord>;
 		/** A new document from the newest version, in the same place, named "<title> (copy)". A page is copied with its pictures. */

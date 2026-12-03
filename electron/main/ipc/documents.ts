@@ -40,6 +40,7 @@ export function registerDocumentsIpc(): void {
 	);
 	ipcMain.handle("documents.listUnfiled", () => documents.listUnfiled(undefined, { withBody: true }));
 	ipcMain.handle("documents.move", (_event, id: string, input: DocumentMoveInput) => organise.move(id, input));
+	ipcMain.handle("documents.moveMany", (_event, ids: string[], input: DocumentMoveInput) => organise.moveMany(ids, input));
 	ipcMain.handle("documents.rename", (_event, id: string, title: string) => organise.rename(id, title));
 	ipcMain.handle("documents.duplicate", (_event, id: string) => organise.duplicate(id));
 	ipcMain.handle("documents.clipboard.copy", (_event, ids: string[], mode: "copy" | "cut") => clipboard.copy(ids, mode));

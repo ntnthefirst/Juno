@@ -4592,10 +4592,20 @@ if (!app.requestSingleInstanceLock()) {
 											window.dispatchEvent(at("mousemove", first.right - 30, first.top + 20));
 											window.dispatchEvent(at("mousemove", second.left + 60, second.bottom - 6));
 											await new Promise((r) => setTimeout(r, 400));
+											window.__smokeBand = { rows, at, x: second.left + 60, y: second.bottom - 6 };
+											return document.querySelector("[data-band]") ? "ok" : "no rectangle was drawn";
+										})()`,
+									);
+									if (banded !== "ok") throw new Error(`Smoke: mail rectangle select: ${banded}`);
+									// Held down while both themes are photographed, so the rectangle is in the pictures.
+									await shoot("mail-rectangle");
+									const bandDone = await window.webContents.executeJavaScript(
+										`(async () => {
+											const { rows, at, x, y } = window.__smokeBand;
 											const held = rows.filter((row) => row.getAttribute("aria-selected") === "true").length;
 											const band = document.querySelector("[data-band]");
 											const size = band ? band.getBoundingClientRect() : null;
-											window.dispatchEvent(at("mouseup", second.left + 60, second.bottom - 6));
+											window.dispatchEvent(at("mouseup", x, y));
 											await new Promise((r) => setTimeout(r, 300));
 											if (!size || size.width < 20 || size.height < 20) return "no rectangle was drawn";
 											if (held !== 2) return "the rectangle selected " + held + " rows, not the two it crossed";
@@ -4606,7 +4616,54 @@ if (!app.requestSingleInstanceLock()) {
 											return "ok";
 										})()`,
 									);
-									if (banded !== "ok") throw new Error(`Smoke: mail rectangle select: ${banded}`);
+									if (bandDone !== "ok") throw new Error(`Smoke: mail rectangle select: ${bandDone}`);
+
+									// A conversation dragged onto Clients in the rail opens the
+									// list of clients beside it, and letting go on a row files it
+									// there. The drag is repeated, as a real one is, so the rail
+									// does not take the silence for the end of it.
+									const dropOpen = await window.webContents.executeJavaScript(
+										`(async () => {
+											const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+											const row = document.querySelector("main ul li[data-list-row]");
+											if (!row) return "no conversation to drag";
+											const dt = new DataTransfer();
+											dt.setData("application/x-juno-mail-threads", JSON.stringify([row.getAttribute("data-list-row")]));
+											window.__smokeDrag = dt;
+											const nav = document.querySelector('[data-nav="clients"]');
+											const fire = (el, type) => {
+												const r = el.getBoundingClientRect();
+												el.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: dt, clientX: r.left + 20, clientY: r.top + r.height / 2 }));
+											};
+											fire(row, "dragover");
+											await sleep(100);
+											window.__smokeDragTimer = setInterval(() => fire(document.querySelector("[data-drop-target]") ?? nav, "dragover"), 80);
+											for (let i = 0; i < 60 && !document.querySelector("[data-drop-target]"); i += 1) await sleep(100);
+											if (!document.querySelector('[data-drop-place="client"]')) return "Clients was not offered as a place to drop";
+											if (!document.querySelector('[data-drop-place="project"]')) return "Projects was not offered as a place to drop";
+											if (!document.querySelector('[data-drop-list="client"] [data-drop-target]')) return "no list of clients opened";
+											await sleep(300);
+											return document.querySelector("[data-drop-target]").textContent.includes("Drop to file here") ? "ok" : "the row under the pointer did not light";
+										})()`,
+									);
+									if (dropOpen !== "ok") {
+										await window.webContents.executeJavaScript("clearInterval(window.__smokeDragTimer)");
+										throw new Error(`Smoke: mail drop on a client: ${dropOpen}`);
+									}
+									await shoot("mail-drop-on-client");
+									const filed = await window.webContents.executeJavaScript(
+										`(async () => {
+											clearInterval(window.__smokeDragTimer);
+											const target = document.querySelector("[data-drop-target]");
+											const name = target.querySelector(".truncate").textContent.trim();
+											target.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: window.__smokeDrag }));
+											await new Promise((r) => setTimeout(r, 1200));
+											if (document.querySelector("[data-drop-list]")) return "the list stayed after the drop";
+											if (document.querySelector("[data-drop-place]")) return "the rail stayed outlined after the drop";
+											return document.body.textContent.includes("Filed under " + name + ".") ? "ok" : "no note that it was filed under " + name;
+										})()`,
+									);
+									if (filed !== "ok") throw new Error(`Smoke: mail drop on a client: ${filed}`);
 
 									// The same list serves a folder the user made and the trash,
 									// so selection has to work in both. The trash is the one that

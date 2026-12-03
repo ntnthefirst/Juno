@@ -2536,7 +2536,7 @@ if (!app.requestSingleInstanceLock()) {
 											const plain = [...document.querySelectorAll("li[data-draft-kind=outbox]")].find((el) => el.textContent.includes("Met logo"));
 											if (plain && plain.querySelector("[data-styled-badge]")) return "a plain draft carries the Styled badge";
 											// A click shows a draft beside the list, and a double click opens it to edit.
-											row.querySelector("button[data-row-id]").dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+											row.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
 											const fields = await until(() => document.querySelector("[data-styled-fields]"));
 											if (!fields) return "the draft did not reopen in the styled editor";
 											if (document.querySelector("[contenteditable][aria-label=Message]")) return "the draft opened in the plain composer";
@@ -4249,7 +4249,7 @@ if (!app.requestSingleInstanceLock()) {
 											const row = [...document.querySelectorAll("main ul li[data-draft-kind]")].find((el) => el.textContent.includes("Met logo"));
 											if (!row) return "no draft with a picture";
 											// A click shows a draft beside the list, and a double click opens it to edit.
-											const own = row.querySelector("button[data-row-id]"); if (own) { own.click(); own.dispatchEvent(new MouseEvent("dblclick", { bubbles: true })); } else row.click();
+											row.click(); if (row.getAttribute("data-draft-kind") === "outbox") row.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
 											await new Promise((r) => setTimeout(r, 600));
 											await new Promise((r) => setTimeout(r, 900));
 											const host = document.querySelector("[contenteditable][aria-label=Message]");
@@ -4337,7 +4337,7 @@ if (!app.requestSingleInstanceLock()) {
 											await new Promise((r) => setTimeout(r, 600));
 											const row = document.querySelector("main ul li[data-draft-kind]");
 											if (!row) return "no rows";
-											const own = row.querySelector("button[data-row-id]"); if (own) { own.click(); own.dispatchEvent(new MouseEvent("dblclick", { bubbles: true })); } else row.click();
+											row.click(); if (row.getAttribute("data-draft-kind") === "outbox") row.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
 											await new Promise((r) => setTimeout(r, 600));
 											return "ok";
 										})()`,
@@ -4374,7 +4374,7 @@ if (!app.requestSingleInstanceLock()) {
 											boxes[0].click();
 											boxes[1].click();
 											await new Promise((r) => setTimeout(r, 300));
-											document.querySelector("li[data-draft-kind=outbox] button[data-row-id]")?.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+											document.querySelector("li[data-draft-kind=outbox]")?.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
 											await new Promise((r) => setTimeout(r, 1200));
 											if (!document.querySelector("[contenteditable][aria-label=Message]")) return "the draft did not open";
 											nav("Inbox")?.click();

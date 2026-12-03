@@ -37,6 +37,7 @@ import { LinkClientDialog } from "./LinkClientDialog";
 import { NO_FILTERS, type MailFilters } from "./mail-filters";
 import { MoveToPicker, type FileUnderTarget } from "./MoveToPicker";
 import { OutboxDetail } from "./OutboxDetail";
+import { mergeEntries } from "./thread-entries";
 import { ThreadList, type ThreadAction } from "./ThreadList";
 import { ThreadToolbar } from "./ThreadToolbar";
 import { MailStatusBar } from "./MailStatusBar";
@@ -130,9 +131,6 @@ export function MailScreen() {
 		clearPending();
 		return clearPending;
 	}, []);
-	// Juno's own messages held in Drafts or Outbox, to send or delete together.
-	const [selectedOutboxIds, setSelectedOutboxIds] = useState<string[]>([]);
-	const [lastPickedOutbox, setLastPickedOutbox] = useState<string | null>(null);
 	const [bulk, setBulk] = useState<{ kind: "send" | "delete"; ids: string[] } | null>(null);
 	const [bulkBusy, setBulkBusy] = useState(false);
 	// Raised to have an open message save and close, when somebody goes to a folder.
@@ -482,24 +480,43 @@ export function MailScreen() {
 	const matchingIds = matched && matched.query === matchQuery && matched.version === accountsVersion ? matched.ids : null;
 
 	const threadIds = useMemo(() => (threads ?? []).map((thread) => thread.id), [threads]);
+	// Drafts and Outbox list Juno's own unsent messages among the conversations,
+	// in one order, so one selection walks both kinds of row.
+	const unsentIds = useMemo(
+		() => new Set(showingUnsent ? (outboxRows ?? []).map((message) => message.id) : []),
+		[showingUnsent, outboxRows],
+	);
+	const listIds = useMemo(
+		() => (showingUnsent ? mergeEntries(threads ?? [], outboxRows ?? []).map((entry) => entry.id) : threadIds),
+		[showingUnsent, threads, outboxRows, threadIds],
+	);
 	const threadList = useListSelection({
-		ordered: threadIds,
+		ordered: listIds,
 		// Select all takes every conversation the folder matches, drawn or not.
 		keep: true,
-		allIds: everyThreadId,
+		allIds: () => (showingUnsent ? Promise.resolve(listIds) : everyThreadId()),
 		// A press of an arrow may be one of many, so the conversation opens once the keys rest.
 		showAfterKeys: SHOW_AFTER_MS,
 		onShow: (id) => {
 			if (id === null) {
 				setReaderOpen(false);
-				setOpened((current) => (current?.kind === "thread" ? null : current));
+				setOpened(null);
+			} else if (unsentIds.has(id)) {
+				setOpened({ kind: "outbox", id });
 			} else if (id !== selectedThreadId || !readerOpen) {
 				// The second click of a double click lands on what is already showing.
 				openThread(id);
 			}
 		},
-		onDelete: (ids) => handleThreadAction(inTrash ? "deleteForever" : "trash", ids),
-		onKey: (event, ids) => {
+		// A double click or Enter opens an unsent message in the editor. A conversation is already showing.
+		onOpen: (id) => {
+			const row = unsentIds.has(id) ? outboxRows?.find((message) => message.id === id) : undefined;
+			if (row) void editOutbox(row);
+		},
+		onDelete: deleteSelected,
+		onKey: (event, all) => {
+			// The keys below file mail on the server, which an unsent message is not on.
+			const ids = all.filter((id) => !unsentIds.has(id));
 			if (matchesCombo(event, MOVE_COMBO)) {
 				if (ids.length > 0) void requestMove(ids);
 				return ids.length > 0;
@@ -524,7 +541,10 @@ export function MailScreen() {
 			return true;
 		},
 	});
-	const selectedThreadIds = threadList.selectedIds;
+	const selectedThreadIds = useMemo(
+		() => threadList.selectedIds.filter((id) => !unsentIds.has(id)),
+		[threadList.selectedIds, unsentIds],
+	);
 
 	useEffect(() => {
 		let cancelled = false;
@@ -576,8 +596,8 @@ export function MailScreen() {
 	// the list (sent, deleted, moved to Outbox) drops out of the count and of
 	// what Send and Delete act on.
 	const heldOutboxIds = useMemo(
-		() => selectedOutboxIds.filter((id) => outboxRows?.some((m) => m.id === id) ?? false),
-		[selectedOutboxIds, outboxRows],
+		() => threadList.selectedIds.filter((id) => unsentIds.has(id)),
+		[threadList.selectedIds, unsentIds],
 	);
 
 	/**
@@ -684,25 +704,28 @@ export function MailScreen() {
 		}
 	}
 
-	function toggleOutboxSelection(id: string, extend: boolean) {
-		const rows = outboxRows ?? [];
-		if (extend && lastPickedOutbox) {
-			const from = rows.findIndex((m) => m.id === lastPickedOutbox);
-			const to = rows.findIndex((m) => m.id === id);
-			if (from >= 0 && to >= 0) {
-				const span = rows.slice(Math.min(from, to), Math.max(from, to) + 1).map((m) => m.id);
-				setSelectedOutboxIds((current) => [...new Set([...current, ...span])]);
-				setLastPickedOutbox(id);
-				return;
-			}
+	/**
+	 * Delete, on whatever is selected. Conversations go to the trash, which is
+	 * undone from there. An unsent message cannot be brought back, so those ask
+	 * first.
+	 */
+	function deleteSelected(ids: string[]) {
+		const own = ids.filter((id) => unsentIds.has(id));
+		const filed = ids.filter((id) => !unsentIds.has(id));
+		if (filed.length > 0) handleThreadAction(inTrash ? "deleteForever" : "trash", filed);
+		if (own.length === 1) {
+			const row = outboxRows?.find((message) => message.id === own[0]);
+			if (row && row.state !== "sending" && row.state !== "sent") setOutboxDelete(row);
+		} else if (own.length > 1) {
+			setBulk({ kind: "delete", ids: own });
 		}
-		setSelectedOutboxIds((current) => (current.includes(id) ? current.filter((item) => item !== id) : [...current, id]));
-		setLastPickedOutbox(id);
 	}
 
-	function clearOutboxSelection() {
-		setSelectedOutboxIds([]);
-		setLastPickedOutbox(null);
+	/** A row action from the list or its menu, on what it was asked for. */
+	function listAction(action: ThreadAction, ids: string[]) {
+		if (action === "trash" || action === "deleteForever") return deleteSelected(ids);
+		const filed = ids.filter((id) => !unsentIds.has(id));
+		if (filed.length > 0) handleThreadAction(action, filed);
 	}
 
 	/** Sends or deletes the held messages, once the dialog has been answered. */
@@ -722,7 +745,7 @@ export function MailScreen() {
 					? `${done} ${result.refused.length} could not be: "${first.subject}". ${first.reason}`
 					: done,
 			);
-			setSelectedOutboxIds(result.refused.map((r) => r.id));
+			threadList.drop(result.done.map((message) => message.id));
 			setOpened((current) =>
 				current?.kind === "outbox" && result.done.some((m) => m.id === current.id) ? null : current,
 			);
@@ -1059,6 +1082,7 @@ export function MailScreen() {
 			await window.juno.mail.outbox.remove(outboxDelete.id);
 			// Deleting from the list's menu leaves a conversation open beside it alone.
 			const removed = outboxDelete.id;
+			threadList.drop([removed]);
 			setOpened((current) => (current?.kind === "outbox" && current.id === removed ? null : current));
 			setOutboxVersion((v) => v + 1);
 			say("Message deleted.");
@@ -1153,6 +1177,7 @@ export function MailScreen() {
 				: { accountId: message.accountId, folderId: null, view: "outbox" },
 		);
 		setOpened({ kind: "outbox", id: message.id });
+		threadList.select(message.id);
 	};
 
 	// A styled mail is written on a canvas with a panel on each side, so it
@@ -1227,6 +1252,7 @@ export function MailScreen() {
 	// Something is showing in the pane, which in a narrow window takes the list's place.
 	const paneOpen = (selectedThreadId !== null && readerOpen) || (showingUnsent && selectedOutbox !== null);
 	const severalThreads = threadList.count >= 2;
+	const allUnsent = heldOutboxIds.length === threadList.count;
 	const reading = paneOpen && !severalThreads;
 	// How many the folder holds, once select all has asked or when every one of them is drawn.
 	const threadTotal = matchingIds?.length ?? (threads !== null && threads.length < rowLimit ? threads.length : null);
@@ -1244,6 +1270,10 @@ export function MailScreen() {
 			? [{ id: "send", icon: "sent" as const, label: "Send", onSelect: () => setBulk({ kind: "send", ids: heldOutboxIds }) }]
 			: []),
 		{ id: "delete", icon: "remove", label: "Delete", danger: true, onSelect: () => setBulk({ kind: "delete", ids: heldOutboxIds }) },
+	];
+	// Unsent messages and conversations selected together have one thing in common.
+	const mixedActions: BulkAction[] = [
+		{ id: "delete", icon: "remove", label: "Delete", keys: "Delete", danger: true, onSelect: () => deleteSelected(threadList.selectedIds) },
 	];
 
 	return (
@@ -1305,7 +1335,6 @@ export function MailScreen() {
 							// A message being written saves and closes, so the folder
 							// asked for is what shows rather than staying behind it.
 							if (compose) setComposeClose((n) => n + 1);
-							clearOutboxSelection();
 							// The list is about to be a different one, and threads left over
 							// from the last folder would show for a beat among the drafts.
 							if (next.view !== selection?.view && (next.view === "drafts" || next.view === "outbox" || showingUnsent)) {
@@ -1401,19 +1430,12 @@ export function MailScreen() {
 												outbox: {
 													messages: outboxRows,
 													selectedId: selectedOutboxId,
-													// It shows beside the list like a conversation does. A double click opens it in the editor.
-													onSelect: (id: string) => setOpened({ kind: "outbox", id }),
 													onRetry: (id: string) => void retryOutbox(id),
 													onEdit: (id: string) => {
 														const row = outboxRows?.find((m) => m.id === id);
 														if (row) void editOutbox(row);
 													},
-													onDelete: (id: string) => {
-														const row = outboxRows?.find((m) => m.id === id);
-														if (row) setOutboxDelete(row);
-													},
-													selectedIds: heldOutboxIds,
-													onToggleSelect: toggleOutboxSelection,
+													onDelete: deleteSelected,
 													...(showingOutbox
 														? {
 																empty: {
@@ -1430,7 +1452,7 @@ export function MailScreen() {
 									inTrash={inTrash}
 									openId={readerOpen ? selectedThreadId : null}
 									list={threadList}
-									onAction={handleThreadAction}
+									onAction={listAction}
 								/>
 								{threads !== null && threads.length >= rowLimit && rowLimit < MAX_ROWS ? (
 									<div className="flex justify-center px-4 py-3">
@@ -1453,7 +1475,7 @@ export function MailScreen() {
 						<div className={`min-w-0 flex-1 overflow-y-auto ${paneOpen ? "block" : "hidden min-[860px]:block"}`}>
 							{severalThreads ? (
 								<PaneNote
-									title={`${threadList.count} conversations selected`}
+									title={`${threadList.count} ${heldOutboxIds.length > 0 ? "messages" : "conversations"} selected`}
 									description="Press Esc to clear, or pick an action below."
 								/>
 							) : selectedThreadId && readerOpen ? (
@@ -1483,12 +1505,12 @@ export function MailScreen() {
 							)}
 						</div>
 
-						{/* One bar over the list and the pane: the unsent messages that are ticked, or the conversations selected. */}
+						{/* One bar over the list and the pane, with what applies to every row selected. */}
 						<BulkBar
-							count={heldOutboxIds.length > 0 ? heldOutboxIds.length : severalThreads ? threadList.count : 0}
-							total={heldOutboxIds.length > 0 ? (outboxRows?.length ?? null) : threadTotal}
-							onClear={heldOutboxIds.length > 0 ? clearOutboxSelection : threadList.clear}
-							actions={heldOutboxIds.length > 0 ? unsentActions : threadActions}
+							count={severalThreads ? threadList.count : 0}
+							total={showingUnsent ? listIds.length : threadTotal}
+							onClear={threadList.clear}
+							actions={heldOutboxIds.length === 0 ? threadActions : allUnsent ? unsentActions : mixedActions}
 						/>
 					</>
 				)}

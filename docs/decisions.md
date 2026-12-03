@@ -3318,10 +3318,47 @@ what was selected. Nothing learned in one place carried to the next.
 Nothing here is a new capability. Selection is view state, and every action
 the bar or a key starts is a service call that already had its tool.
 
-**Not built:** dragging a rubber band over empty space to select, and
-dropping a document or a conversation on a client or project in another
-list, which has no visible target on these screens. Both are in TODO.md.
+**Not built then:** dragging a rubber band over empty space to select, and
+dropping a document or a conversation on a client or project. Both came in
+1.4.7, decision 90.
 
 **What would reverse this:** the owner finding the double click to open a
 client slower than it is worth, for which a setting ("Open with one click")
 on the hook's `onShow` is the answer, not a second selection model.
+
+## 90. A rectangle selects, and the rail takes a drop
+
+Three gaps were left by decision 89, and 1.4.7 closes them the way a file
+manager does.
+
+- **Dragging over empty space draws a rectangle** (`lib/band-select.ts`). A
+  press on the part of a list that holds no row and a drag of more than 4px
+  draws it, and every row it touches is selected while the button is down.
+  Ctrl or Shift adds to what was held; without them it starts afresh. The
+  list scrolls when the pointer rests at its edge, and the rectangle keeps
+  hold of where it began while it does. It works in every list that uses
+  `useListSelection` and in the Documents tabs and Files. The rectangle is
+  made by the code, not a component, because it belongs to no list.
+- **Juno's own unsent messages select like conversations.** Drafts and
+  Outbox rows are in the same selection as the conversations beside them: a
+  click shows one, a double click or Enter opens it in the editor, and the
+  keys, Shift and Ctrl work across both. With both kinds selected the bar
+  offers Delete only, since nothing else applies to both. Deleting unsent
+  messages still asks, because they cannot be brought back.
+- **The rail takes a drop** (`app/Sidebar.tsx`, `app/DropFlyout.tsx`, frame
+  "14 Mail / Dragging onto a client"). While a conversation or a document is
+  dragged, Clients and Projects in the rail are outlined. Resting on one
+  opens a list of clients or projects beside the rail, the ones touched last
+  first, and letting go on a row files the conversation under it or moves the
+  document there. The screen does not change. A list beside the rail was
+  chosen over opening the Clients screen during the drag, because that would
+  throw away the list the drag started from.
+
+Nothing here is a new capability for an agent. Filing a conversation is
+`mail.threads.linkClient` and `linkProject`, and moving documents is
+`documents.move` and `documents.move_many`, which already had tools; the
+window gains a channel for the second one so several move in one go.
+
+**What would reverse this:** a drop that files in the wrong place more often
+than Move to does, for which the answer is a confirmation in the toast with
+Undo, not taking the drop away.

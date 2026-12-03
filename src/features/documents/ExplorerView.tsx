@@ -10,6 +10,7 @@ import {
 	type ListSelection,
 } from "../../lib/list-selection";
 import { stagger } from "../../lib/motion";
+import { bandSelection, startBand } from "../../lib/band-select";
 import { DRAG_TYPE, encodeDrag, type DragPayload } from "./drop-routing";
 import type { ExplorerItem, ExplorerSort, SortColumn, WhereColumn } from "./explorer-items";
 import { ExplorerRow } from "./ExplorerRow";
@@ -335,8 +336,22 @@ export function ExplorerView({
 				// A press on the empty space between rows lets the selection go, and
 				// keeps the keys with the list, so a paste lands here.
 				if (event.button === 0 && !(event.target as Element).closest("[data-explorer-item], button")) {
-					onSelection({ ...selection, selected: [] });
+					// With Ctrl or Shift held the rectangle adds to what is selected.
+					const adding = event.ctrlKey || event.metaKey || event.shiftKey;
+					const base = adding ? [...selection.selected] : [];
+					if (!adding) onSelection({ ...selection, selected: [] });
 					event.currentTarget.focus({ preventScroll: true });
+					// Dragging on from here draws a rectangle that selects what it touches.
+					startBand(event, {
+						holder: event.currentTarget,
+						rowSelector: "[data-explorer-item]",
+						idOf: (row) => row.getAttribute("data-explorer-item"),
+						onChange: (hits) => {
+							gate.cancel();
+							onSelection(bandSelection(base, hits, keys));
+						},
+						onEnd: () => undefined,
+					});
 				}
 			}}
 			onContextMenu={(event) => {

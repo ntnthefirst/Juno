@@ -12,6 +12,7 @@ import type { ListSelectionApi } from "../../lib/use-list-selection";
 import { startThreadDrag } from "./drag";
 import { formatWhen, leadParticipant, participantsLine } from "./format";
 import { OutboxRow } from "./OutboxRow";
+import { mergeEntries } from "./thread-entries";
 import { RowsSkeleton } from "../../components/RowsSkeleton";
 
 export type ThreadAction =
@@ -37,18 +38,15 @@ export type ThreadAction =
 export type ThreadListOutbox = {
 	/** `null` while the outbox is still loading. */
 	messages: MailOutboxMessage[] | null;
+	/** The one showing beside the list. */
 	selectedId: string | null;
-	onSelect: (id: string) => void;
 	onRetry?: (id: string) => void;
 	/** Opens a message in the editor, taking it back to a draft first when it is waiting or failed. */
 	onEdit?: (id: string) => void;
-	/** Asks to delete a message that has not gone out. */
-	onDelete?: (id: string) => void;
+	/** Asks to delete messages that have not gone out. */
+	onDelete?: (ids: string[]) => void;
 	/** What an empty list says, when it is not the folder's usual line. */
 	empty?: { title: string; description: string };
-	/** The rows held for sending or deleting together. */
-	selectedIds?: string[];
-	onToggleSelect?: (id: string, extend: boolean) => void;
 };
 
 type ThreadListProps = {
@@ -65,24 +63,6 @@ type ThreadListProps = {
 	/** One row, or the whole selection when `ids` is given. */
 	onAction: (action: ThreadAction, ids: string[]) => void;
 };
-
-type Entry =
-	| { kind: "thread"; id: string; at: string; thread: MailThreadSummary }
-	| { kind: "outbox"; id: string; at: string; message: MailOutboxMessage };
-
-/**
- * Newest first, and by id when two share an instant. A thread sorts by its
- * last message and an outbox row by when it was last saved, which is what the
- * outbox list itself is ordered by.
- */
-function mergeEntries(threads: MailThreadSummary[], messages: MailOutboxMessage[] | null): Entry[] {
-	const entries: Entry[] = threads.map((thread): Entry => ({ kind: "thread", id: thread.id, at: thread.lastMessageAt, thread }));
-	// Without the outbox the threads keep the order they came in, which in a
-	// search is by relevance and not by date.
-	if (messages === null) return entries;
-	entries.push(...messages.map((message): Entry => ({ kind: "outbox", id: message.id, at: message.updatedAt, message })));
-	return entries.sort((x, y) => (x.at === y.at ? y.id.localeCompare(x.id) : y.at.localeCompare(x.at)));
-}
 
 /**
  * Two and a bit lines per thread: who and when, the subject, the snippet.
@@ -101,9 +81,9 @@ function mergeEntries(threads: MailThreadSummary[], messages: MailOutboxMessage[
  * to file one, and a drag that starts inside the selection carries all of it.
  *
  * In Drafts the same list also holds Juno's own unsent messages (`outbox`),
- * merged by date. Those rows take none of the thread actions: they are not on
- * the server, so there is nothing to file, and the selection, the menu and the
- * keys all skip them.
+ * merged by date. They are in the same selection and answer the same clicks
+ * and keys, but take none of the thread actions: they are not on the server,
+ * so there is nothing to file, and a drag carries the conversations only.
  */
 export function ThreadList({
 	threads,
@@ -167,6 +147,7 @@ export function ThreadList({
 	}
 
 	const { held, selectedIds } = list;
+	const unsent = new Set(outbox?.messages?.map((message) => message.id) ?? []);
 	// The boxes stand in for every avatar once several rows are selected, so it reads as a set being built.
 	const selecting = held.size >= 2;
 	const removeAction: ThreadAction = inTrash ? "deleteForever" : "trash";
@@ -226,14 +207,15 @@ export function ThreadList({
 									<OutboxRow
 										key={entry.id}
 										message={entry.message}
-										active={entry.id === outbox?.selectedId}
-										onSelect={(id) => outbox?.onSelect(id)}
-										onRetry={outbox?.onRetry}
-										onEdit={outbox?.onEdit}
-										onDelete={outbox?.onDelete}
-										checked={outbox?.selectedIds?.includes(entry.id) ?? false}
-										selecting={(outbox?.selectedIds?.length ?? 0) > 0}
-										{...(outbox?.onToggleSelect ? { onToggleSelect: outbox.onToggleSelect } : {})}
+										row={list.rowProps(entry.id)}
+										checked={held.has(entry.id)}
+										open={entry.id === outbox?.selectedId}
+										selecting={selecting}
+										onToggle={list.toggle}
+										targets={list.targets}
+										{...(outbox?.onRetry ? { onRetry: outbox.onRetry } : {})}
+										{...(outbox?.onEdit ? { onEdit: outbox.onEdit } : {})}
+										{...(outbox?.onDelete ? { onDelete: outbox.onDelete } : {})}
 									/>
 								);
 							}
@@ -246,7 +228,9 @@ export function ThreadList({
 							// A drag that starts on a row inside the selection carries the
 							// selection. Starting one outside it carries that row alone, which
 							// is what every file manager does.
-							const dragIds = checked ? selectedIds : [thread.id];
+							// An unsent message in the selection stays behind: it is not on
+							// the server, so there is no folder to drop it on.
+							const dragIds = checked ? selectedIds.filter((id) => !unsent.has(id)) : [thread.id];
 							return (
 								<li
 									key={thread.id}

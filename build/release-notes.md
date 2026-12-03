@@ -2,6 +2,18 @@
 
 Newest first. The rules for writing an entry are in `.claude/rules/release-notes.md`.
 
+## 1.4.7
+Released: 2026-12-03
+
+Drag over a list to select, and drop mail or documents on a client or project in the sidebar.
+
+### New
+- Dragging a conversation or a document onto Clients or Projects in the sidebar opens a list to drop it on, and files it there.
+- Dragging over the empty part of any list draws a rectangle that selects the rows it touches.
+
+### Improvements
+- Drafts and Outbox messages select like conversations, with a click, Ctrl, Shift, the arrow keys and Delete.
+
 ## 1.4.6
 Released: 2026-12-02
 

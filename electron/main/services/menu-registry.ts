@@ -387,6 +387,8 @@ export async function entriesFor(request: MenuRequest, db: Db = getDb()): Promis
 		case "outbox": {
 			const message = await outbox.get(id, db);
 			if (!message) return [];
+			// Several unsent messages have one thing in common: they can be deleted.
+			if (context === "several") return [{ ...REMOVE, accelerator: "Delete" }];
 			// Anything that has not gone out is edited or deleted (decision 78).
 			const open = message.state === "sending" || message.state === "sent";
 			return [

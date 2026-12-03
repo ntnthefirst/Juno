@@ -15,6 +15,7 @@ import { configureClipboard, memoryClipboard } from "./clipboard";
 import { importFile } from "./document-import";
 import { configureDocumentStorage } from "./documents";
 import * as accounts from "./mail-accounts";
+import * as outbox from "./mail-outbox";
 import { configureCredentialStore, MemoryCredentialStore } from "./mail-credentials";
 import { configureMailThreads } from "./mail-threads";
 import * as notes from "./notes";
@@ -109,6 +110,15 @@ describe("event and client menus", () => {
 });
 
 describe("menus for several selected rows", () => {
+	it("offers Delete alone for several unsent messages, and the whole menu for one", async () => {
+		configureSettings(mkdtempSync(join(tmpdir(), "juno-menu-")));
+		configureCredentialStore(new MemoryCredentialStore());
+		const accountId = (await accounts.create({ email: "hallo@juno.test", imapHost: "imap.juno.test", password: "x" }, db)).id;
+		const draft = await outbox.createDraft({ accountId, to: [{ name: "", address: "an@obet.test" }], subject: "Offerte", bodyText: "Dag An" }, db);
+		expect(ids(await ask("outbox", draft.id, "several"))).toEqual(["delete"]);
+		expect(ids(await ask("outbox", draft.id))).toEqual(["edit", "delete"]);
+	});
+
 	it("keeps a client's menu to what applies to every one of them", async () => {
 		const client = await clients.create({ name: "Obet" }, db);
 		const entries = await ask("client", client.id, "several");

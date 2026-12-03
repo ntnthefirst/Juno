@@ -215,19 +215,15 @@ Nothing here needs a decision, only time.
   pasted into another styled mail; starting that mail as a copy is the way.
   Selecting several top-level elements would need the selection to become a
   list in the canvas, the layers and the design panel.
-- **A selection cannot be dragged out over empty space.** Every list selects
-  with a click, Ctrl, Shift and the keys (decision 89). Pressing on the empty
-  part of a list and dragging a rectangle over rows is not built.
-- **A conversation cannot be dropped on a client or a project.** Move to
-  (Ctrl Shift M) files it under either. A drop needs a target on show, and
-  Mail shows neither list.
-- **Outbox and Drafts rows still select with their boxes only.** Juno's own
-  unsent messages sit in the same list as conversations and take none of the
-  list keys except Delete.
-- **Dragging a document onto another record moves nothing.** With no tree
-  (decision 81) Move to is the way; a drop of Juno's own drag on a client's or
-  a project's Documents tab is let go of. Taking it as a move there would need
-  the tab to tell its own drag from one started on another tab.
+- **Dragging a document onto another record's Documents tab moves nothing.**
+  Drop it on Clients or Projects in the rail instead (decision 90), or use
+  Move to. A drop of Juno's own drag on a Documents tab is let go of; taking
+  it as a move there would need the tab to tell its own drag from one started
+  on another tab.
+- **The list beside the rail cannot be searched while dragging.** Nothing can
+  be typed during a drag, so it shows every client or project, the ones
+  touched last first, and scrolls when the pointer rests at its edge. With
+  hundreds of them, Move to (Ctrl Shift M) is quicker.
 
 ---
 

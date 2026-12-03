@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
+import { bandSelection, startBand } from "./band-select";
 import { listCommandFor, stepFor, type ListCommand } from "./list-keys";
 import {
 	clickSelection,
@@ -72,8 +73,9 @@ export type ListSelectionApi = {
 	count: number;
 	/**
 	 * Goes on the element that holds the rows. It names the list, which is how
-	 * the keys know a press was inside it, and a press on its empty space lets
-	 * the selection go.
+	 * the keys know a press was inside it. A press on its empty space lets the
+	 * selection go, and dragging from there draws a rectangle that selects the
+	 * rows it touches.
 	 */
 	containerProps: { "data-list": string; onMouseDown: (event: ReactMouseEvent<HTMLElement>) => void };
 	rowProps: (id: string) => ListRowProps;
@@ -342,8 +344,28 @@ export function useListSelection(options: ListSelectionOptions): ListSelectionAp
 	const onBlankMouseDown = useCallback((event: ReactMouseEvent<HTMLElement>) => {
 		if (event.button !== 0) return;
 		if ((event.target as Element).closest("[data-list-row], button, a, input, label, select, th")) return;
-		setRaw((before) => (before.selected.length === 0 ? before : { ...before, selected: [] }));
-		show(null, "click");
+		// With Ctrl or Shift held the rectangle adds to what is selected, as a click with them does.
+		const adding = event.ctrlKey || event.metaKey || event.shiftKey;
+		const base = adding ? [...latest.current.state.selected] : [];
+		if (!adding) {
+			setRaw((before) => (before.selected.length === 0 ? before : { ...before, selected: [] }));
+			show(null, "click");
+		}
+		let reached: readonly string[] = base;
+		startBand(event, {
+			holder: event.currentTarget,
+			rowSelector: "[data-list-row]",
+			idOf: (row) => row.getAttribute("data-list-row"),
+			onChange: (hits) => {
+				const next = bandSelection(base, hits, latest.current.options.ordered);
+				reached = next.selected;
+				setRaw(next);
+			},
+			// One row under the rectangle is one row to show, as after a click.
+			onEnd: (dragged) => {
+				if (dragged && reached.length === 1) show(reached[0]!, "click");
+			},
+		});
 	}, [show]);
 
 	const containerProps = useMemo(() => ({ "data-list": listId, onMouseDown: onBlankMouseDown }), [listId, onBlankMouseDown]);

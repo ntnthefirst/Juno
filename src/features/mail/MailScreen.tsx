@@ -15,6 +15,7 @@ import { Button } from "../../components/Button";
 import { Dialog } from "../../components/Dialog";
 import { EmptyState } from "../../components/EmptyState";
 import { Icon } from "../../components/Icon";
+import { Tooltip } from "../../components/Tooltip";
 import { Toast } from "../../components/Toast";
 import { TitleBarSlot } from "../../app/TitleBarSlot";
 import { usePublishBreadcrumb } from "../../app/breadcrumb-context";
@@ -1256,7 +1257,6 @@ export function MailScreen() {
 	const paneOpen = (selectedThreadId !== null && readerOpen) || (showingUnsent && selectedOutbox !== null);
 	const severalThreads = threadList.count >= 2;
 	const allUnsent = heldOutboxIds.length === threadList.count;
-	const reading = paneOpen && !severalThreads;
 	// How many the folder holds, once select all has asked or when every one of them is drawn.
 	const threadTotal = matchingIds?.length ?? (threads !== null && threads.length < rowLimit ? threads.length : null);
 	const threadActions: BulkAction[] = [
@@ -1282,51 +1282,36 @@ export function MailScreen() {
 	return (
 		<div className="flex h-full min-h-0">
 			{/*
-				The styled mail column is about the whole screen rather than one pane,
-				so its button sits in the title bar while Mail is open and leaves with it.
-				Writing a message is in the New menu there.
+				Under 1280px the folders fold away, and this brings them back.
+				Styled mail and a new message are in the New menu.
 			*/}
 			<TitleBarSlot>
-				{reading ? (
+				<Tooltip label={foldersKept ? "Hide the folders" : "Show the folders"} side="bottom" className="min-[1280px]:hidden">
 					<button
 						type="button"
 						onClick={() => setFoldersKept((kept) => !kept)}
 						aria-pressed={foldersKept}
 						aria-label={foldersKept ? "Hide the folders" : "Show the folders"}
-						title={foldersKept ? "Hide the folders" : "Show the folders"}
 						data-folders-toggle
 						className={[
-							"animate-fade inline-flex h-7 w-7 items-center justify-center rounded-[var(--radius-md)] transition-[color,background-color,transform] duration-[var(--duration-fast)] ease-[var(--ease)] active:scale-[0.9] min-[1500px]:hidden",
+							"animate-fade inline-flex h-7 w-7 items-center justify-center rounded-[var(--radius-md)] transition-[color,background-color,transform] duration-[var(--duration-fast)] ease-[var(--ease)] active:scale-[0.9]",
 							foldersKept ? "bg-[var(--accent-soft)] text-[var(--accent)]" : "text-[var(--ink-muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)]",
 						].join(" ")}
 					>
-						<Icon name="sidebar" size={15} />
+						<Icon name="sidebar" size={16} />
 					</button>
-				) : null}
-				<button
-					type="button"
-					onClick={() => setStylesOpen((open) => !open)}
-					aria-pressed={stylesOpen}
-					data-styled-mail
-					className={[
-						"inline-flex h-7 items-center gap-1.5 rounded-[var(--radius-md)] px-2 text-dense font-[var(--weight-medium)] transition-[color,background-color,transform] duration-[var(--duration-fast)] ease-[var(--ease)] active:scale-[0.97]",
-						stylesOpen ? "bg-[var(--accent-soft)] text-[var(--accent)]" : "text-[var(--ink-muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)]",
-					].join(" ")}
-				>
-					<Icon name="templates" size={14} />
-					Styled mail
-				</button>
+				</Tooltip>
 			</TitleBarSlot>
 			<div
+				data-mail-folders
 				className={[
-					"w-[288px] shrink-0 flex-col border-r border-[var(--line)]",
-					// A conversation being read takes the folders' room, in all but a
-					// wide window. They are a click away in the title bar, and back
-					// by themselves when the reading stops.
-					reading ? (foldersKept ? "animate-fade hidden min-[860px]:flex" : "hidden min-[1500px]:flex") : "animate-fade flex",
+					"w-[256px] shrink-0 flex-col bg-[var(--paper)]",
+					// The folders are a sidebar of their own on the page colour from
+					// 1280px. Below that they fold behind the button in the title bar.
+					foldersKept ? "animate-fade flex" : "hidden min-[1280px]:flex",
 				].join(" ")}
 			>
-				<div className="min-h-0 flex-1 overflow-y-auto px-3 pt-3 pb-4">
+				<div className="min-h-0 flex-1 overflow-y-auto px-2 pt-1 pb-4">
 					<FolderNav
 						accounts={accounts}
 						folders={folders}
@@ -1373,8 +1358,9 @@ export function MailScreen() {
 				/>
 			</div>
 
+			<div className="flex min-w-0 flex-1 overflow-hidden rounded-[var(--radius-lg)] border border-[var(--line)] bg-[var(--surface)]">
 			<div
-				className="relative flex min-w-0 flex-1 border-l border-[var(--line)]"
+				className="relative flex min-w-0 flex-1"
 				onFocus={compose ? () => setFront("compose") : undefined}
 			>
 				{compose ? (
@@ -1396,8 +1382,8 @@ export function MailScreen() {
 					<>
 						<div
 							className={[
-								"min-w-0 flex-1 flex-col border-r border-[var(--line)] min-[860px]:w-[340px] min-[860px]:flex-none min-[1280px]:w-[380px] min-[1500px]:w-[420px]",
-								paneOpen ? "hidden min-[860px]:flex" : "flex",
+								"min-w-0 flex-1 flex-col border-r border-[var(--line)] min-[900px]:w-[340px] min-[900px]:flex-none min-[1280px]:w-[380px] min-[1500px]:w-[420px]",
+								paneOpen ? "hidden min-[900px]:flex" : "flex",
 							].join(" ")}
 						>
 							<ThreadToolbar
@@ -1475,7 +1461,7 @@ export function MailScreen() {
 							</div>
 						</div>
 
-						<div className={`min-w-0 flex-1 overflow-y-auto ${paneOpen ? "block" : "hidden min-[860px]:block"}`}>
+						<div className={`min-w-0 flex-1 overflow-y-auto ${paneOpen ? "block" : "hidden min-[900px]:block"}`}>
 							{severalThreads ? (
 								<PaneNote
 									title={`${threadList.count} ${heldOutboxIds.length > 0 ? "messages" : "conversations"} selected`}
@@ -1540,6 +1526,7 @@ export function MailScreen() {
 					/>
 				</div>
 			) : null}
+			</div>
 
 			{bulk ? (
 				<Dialog

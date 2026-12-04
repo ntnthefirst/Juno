@@ -131,7 +131,7 @@ export function Segmented<Id extends string>({ options, value, onChange, label, 
 			<span aria-hidden className="pointer-events-none absolute inset-0" style={{ filter: "drop-shadow(var(--shadow-pill))" }}>
 				<span
 					ref={pill}
-					className="absolute inset-0 bg-[var(--surface)] opacity-0 transition-[clip-path] duration-[var(--duration-quick)] ease-[var(--ease-smooth)]"
+					className="absolute inset-0 bg-[var(--surface)] opacity-0 transition-[clip-path] duration-[var(--duration-bouncy)] ease-[var(--ease-spring)]"
 				/>
 			</span>
 			{options.map((option) => {

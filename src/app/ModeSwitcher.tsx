@@ -184,6 +184,10 @@ export function ModeSwitcher({ current, onPage, onSelect }: ModeSwitcherProps) {
 	// shares one curve and one length, so the row, its clip, the fade and the
 	// pill stay in step.
 	const motion = `${open ? "duration-[var(--duration-quick)]" : "duration-[calc(var(--duration-quick)*0.6)]"} ease-[var(--ease-smooth)]`;
+	// The pill is the one thing that bounces, and only while the row is open:
+	// folded, the row moves under it by the same distance, and two curves
+	// would show as the pill drifting in its window.
+	const pillMotion = open ? "duration-[var(--duration-bouncy)] ease-[var(--ease-spring)]" : motion;
 
 	return (
 		<>
@@ -243,7 +247,7 @@ export function ModeSwitcher({ current, onPage, onSelect }: ModeSwitcherProps) {
 						aria-hidden
 						className={[
 							"pointer-events-none absolute top-0.5 left-0 h-7 rounded-[7px] bg-[var(--surface)] shadow-[var(--shadow-pill)] ring-1 ring-[var(--line)] transition-transform",
-							motion,
+							pillMotion,
 						].join(" ")}
 					/>
 					{MODES.map((mode) => {

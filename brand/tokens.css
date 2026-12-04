@@ -167,14 +167,26 @@
 	/* Things that arrive: a screen, a card, a panel. Long enough to be seen, short
 	 * enough not to be waited for. */
 	--duration-slow: 360ms;
-	/* A strong decelerate: fast off the mark, long settle. The curve Apple's own
-	 * sheets and popovers use, and the reason a surface feels placed, not slid. */
-	--ease-smooth: cubic-bezier(0.22, 1, 0.36, 1);
-	/* A hair of overshoot, for something small that should feel like it landed. */
-	--ease-spring: cubic-bezier(0.34, 1.35, 0.64, 1);
-	/* The three springs of the redesign (decision 92). Quick for a menu or a
-	 * dialog, smooth for a panel or a record, bouncy for a toast. What arrives
-	 * also leaves, in 60% of its time. */
+	/* The three curves below are springs, not beziers: the step response of a
+	 * damped spring written as `linear()` stops, the way Apple's interface
+	 * moves. scripts/make-springs.mjs writes them, so change a bounce there and
+	 * paste the result here, never a stop by hand.
+	 *
+	 * Smooth does not pass its target. It is the curve for anything that
+	 * arrives or slides where an overshoot would show as a fault: a clip, a
+	 * collapse, a page of the calendar. */
+	--ease-smooth: linear(0, 0.0046 1.2%, 0.0195 2.5%, 0.0459 4%, 0.0842 5.7%, 0.1196 7%, 0.1628 8.5%, 0.3627 15%, 0.455 18.2%, 0.5475 21.7%, 0.6284 25.2%, 0.6946 28.5%, 0.7532 32%, 0.804 35.7%, 0.8469 39.5%, 0.8875 44.2%, 0.9198 49.2%, 0.9451 54.7%, 0.9644 60.8%, 0.9779 67.5%, 0.9876 75.5%, 0.9943 86%, 0.998 99.8%, 1);
+	/* Snappy passes its target by under one percent: a record or a panel that
+	 * should feel like it stopped, not like it was eased to a halt. */
+	--ease-snappy: linear(0, 0.0054 1.3%, 0.023 2.8%, 0.0537 4.5%, 0.0977 6.3%, 0.1396 7.8%, 0.1903 9.5%, 0.4126 16.3%, 0.5104 19.5%, 0.604 22.8%, 0.6861 26.2%, 0.7529 29.3%, 0.8119 32.7%, 0.8623 36.2%, 0.9021 39.7%, 0.9379 43.8%, 0.965 48.3%, 0.9841 53.2%, 0.9971 58.8%, 1.0037 64.8%, 1.0062 72.3%, 1.002 99.8%, 1);
+	/* Bouncy passes it by about five percent and comes back. The pill of a
+	 * rail, a menu or a dialog landing, a toast: small things, where the
+	 * bounce is seen and nothing is read while it happens. */
+	--ease-spring: linear(0, 0.0019 0.7%, 0.0073 1.3%, 0.0277 2.7%, 0.0631 4.2%, 0.109 5.7%, 0.1563 7%, 0.2216 8.7%, 0.4756 14.7%, 0.5893 17.5%, 0.6451 19%, 0.6917 20.3%, 0.7404 21.8%, 0.7803 23.2%, 0.817 24.5%, 0.8504 25.8%, 0.8806 27.2%, 0.9108 28.7%, 0.9372 30.2%, 0.96 31.7%, 0.9795 33.2%, 0.9958 34.7%, 1.018 37.3%, 1.0335 40.2%, 1.0428 43.3%, 1.046 46.8%, 1.0417 52.2%, 1.0152 66.7%, 1.0041 75.7%, 0.9983 87.8%, 0.9981 99.8%, 1);
+	/* How long each takes (decision 92). Quick for a menu or a dialog, smooth
+	 * for a panel or a record, bouncy for a toast and the pill of a rail. A
+	 * spring spends the last third of its time settling, so these read as
+	 * shorter than they are. What arrives also leaves, in 60% of its time. */
 	--duration-quick: 250ms;
 	--duration-smooth: 400ms;
 	--duration-bouncy: 450ms;
@@ -588,9 +600,9 @@
 	--animate-pop: juno-pop var(--duration-fast) var(--ease);
 	--animate-rise: juno-rise var(--duration-slow) var(--ease-smooth) backwards;
 	--animate-screen: juno-fade var(--duration-mode) var(--ease) backwards;
-	--animate-push: juno-push var(--duration-smooth) var(--ease-smooth) backwards;
-	--animate-scale: juno-scale var(--duration-quick) var(--ease-smooth) backwards;
-	--animate-slide: juno-slide var(--duration-smooth) var(--ease-smooth) backwards;
+	--animate-push: juno-push var(--duration-smooth) var(--ease-snappy) backwards;
+	--animate-scale: juno-scale var(--duration-smooth) var(--ease-spring) backwards;
+	--animate-slide: juno-slide var(--duration-smooth) var(--ease-snappy) backwards;
 	--animate-lift: juno-lift var(--duration-bouncy) var(--ease-spring) backwards;
 	--animate-sink: juno-sink 270ms var(--ease) forwards;
 	--animate-fade: juno-fade var(--duration-base) var(--ease);
@@ -603,6 +615,7 @@
 	--duration-bouncy: var(--duration-bouncy);
 	--duration-mode: var(--duration-mode);
 	--ease-smooth: var(--ease-smooth);
+	--ease-snappy: var(--ease-snappy);
 	--ease-spring: var(--ease-spring);
 }
 

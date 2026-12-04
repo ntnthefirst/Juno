@@ -86,7 +86,7 @@ export function Tabs<Id extends string>({ tabs, value, onChange, label }: TabsPr
 			<span
 				ref={pill}
 				aria-hidden
-				className="pointer-events-none absolute inset-0 bg-[var(--sunken)] opacity-0 transition-[clip-path] duration-[var(--duration-quick)] ease-[var(--ease-smooth)]"
+				className="pointer-events-none absolute inset-0 bg-[var(--sunken)] opacity-0 transition-[clip-path] duration-[var(--duration-bouncy)] ease-[var(--ease-spring)]"
 			/>
 			{tabs.map((entry) => {
 				const active = entry.id === value;

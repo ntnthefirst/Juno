@@ -123,6 +123,17 @@
 			animation-iteration-count: 1 !important;
 			transition-duration: 0.01ms !important;
 		}
+		/* Every arrival becomes a 120ms fade and every leaving a 120ms fade out
+		 * (decision 92): nothing moves, but nothing pops either. A spinner and a
+		 * skeleton keep the rule above, which stops them at rest. */
+		[class*="animate-"]:not(.animate-spin, .animate-skeleton) {
+			animation-name: juno-fade !important;
+			animation-duration: 120ms !important;
+			animation-timing-function: linear !important;
+		}
+		.animate-sink {
+			animation-name: juno-fade-out !important;
+		}
 	}
 }
 

@@ -3523,6 +3523,15 @@ a narrow window.
 Nothing here adds or removes a capability for an agent. Every service, IPC
 channel and tool is unchanged.
 
+**Amended the same day, on the owner's word.** The icons that floated over a
+conversation under the pointer (decision 89) are gone from Mail: with the
+swipe they said the same thing twice and covered the date. A double click on
+a conversation opens it onto Archive, Flag and Trash as a short swipe does,
+which is the way in for a mouse with no sideways wheel, and a second double
+click closes it. Mark read and Mark unread stay on the U key, the right-click
+menu and the bar for a selection. The other lists keep their floating
+actions.
+
 **What would reverse this:** a swipe that fires when it was a scroll that was
 meant, often enough to be noticed, for which the answer is a longer travel
 before a step and not a setting; or a row swiped to the trash by accident,

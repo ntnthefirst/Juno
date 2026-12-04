@@ -1,10 +1,11 @@
 import { Component, createRef, type ReactNode } from "react";
+import { cssTimeMs } from "../../lib/css-time";
 import { prefersReducedMotion } from "../../lib/motion";
 
 type PageSlideProps = {
 	/** Which page is showing: a new value slides the old page out and this one in. */
 	pageKey: string;
-	/** Months go up and down, weeks go sideways. */
+	/** Months go up and down, weeks and a change of view go sideways. */
 	axis: "x" | "y";
 	/** 1 brings the next page in from the right or the bottom, -1 from the left or the top. */
 	direction: -1 | 1;
@@ -14,7 +15,10 @@ type PageSlideProps = {
 	children: ReactNode;
 };
 
-type Snapshot = { ghost: HTMLElement; width: number; height: number } | null;
+/** Where one part of the old page was scrolled to: its place among the page's elements, then top and left. */
+type Scrolled = [index: number, top: number, left: number];
+
+type Snapshot = { ghost: HTMLElement; width: number; height: number; scrolled: Scrolled[] } | null;
 
 /** Read once: the motion tokens are fixed for the life of the window. */
 function motionToken(name: string, fallback: string): string {
@@ -28,7 +32,8 @@ function motionToken(name: string, fallback: string): string {
  * distance, with no fade. Both are on screen for the whole move, so the eye
  * follows the dates instead of watching one set vanish and another appear.
  *
- * The page going out is a copy of its last frame, taken in
+ * The page going out is a copy of its last frame, scrolled to where the
+ * original was, since a copy starts at the top. It is taken in
  * `getSnapshotBeforeUpdate`, the one moment React offers when the old page is
  * still in the document and the new one is about to replace it. That is why
  * this is a class: no hook runs at that point. The copy is inert and gone the
@@ -46,7 +51,11 @@ export class PageSlide extends Component<PageSlideProps> {
 		const page = this.frame.current?.firstElementChild;
 		if (!(page instanceof HTMLElement)) return null;
 		const ghost = page.cloneNode(true) as HTMLElement;
-		return { ghost, width: page.offsetWidth, height: page.offsetHeight };
+		const scrolled: Scrolled[] = [];
+		page.querySelectorAll<HTMLElement>("*").forEach((part, index) => {
+			if (part.scrollTop !== 0 || part.scrollLeft !== 0) scrolled.push([index, part.scrollTop, part.scrollLeft]);
+		});
+		return { ghost, width: page.offsetWidth, height: page.offsetHeight, scrolled };
 	}
 
 	componentDidUpdate(_previous: PageSlideProps, _state: unknown, snapshot: Snapshot) {
@@ -54,7 +63,7 @@ export class PageSlide extends Component<PageSlideProps> {
 		const page = frame?.firstElementChild;
 		if (!snapshot || !frame || !(page instanceof HTMLElement)) return;
 
-		const { ghost, width, height } = snapshot;
+		const { ghost, width, height, scrolled } = snapshot;
 		ghost.setAttribute("aria-hidden", "true");
 		ghost.inert = true;
 		Object.assign(ghost.style, {
@@ -67,12 +76,16 @@ export class PageSlide extends Component<PageSlideProps> {
 			animation: "none",
 		});
 		frame.appendChild(ghost);
+		// Only once it is in the document: an element that is not laid out has nowhere to scroll to.
+		const parts = ghost.querySelectorAll<HTMLElement>("*");
+		for (const [index, top, left] of scrolled) parts[index]?.scrollTo(left, top);
 
 		const sign = this.props.direction;
 		const move = (percent: number) =>
 			this.props.axis === "x" ? `translateX(${percent}%)` : `translateY(${percent}%)`;
 		const timing: KeyframeAnimationOptions = {
-			duration: Number.parseFloat(motionToken("--duration-slow", "360ms")) || 360,
+			// Read as a time and not as a number: the built stylesheet says ".36s".
+			duration: cssTimeMs(motionToken("--duration-slow", "360ms"), 360),
 			easing: motionToken("--ease-smooth", "cubic-bezier(0.22, 1, 0.36, 1)"),
 		};
 		const animations = [

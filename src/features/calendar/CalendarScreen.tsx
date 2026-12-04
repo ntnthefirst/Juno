@@ -46,6 +46,7 @@ import { EventDetail } from "./EventDetail";
 import { EventForm } from "./EventForm";
 import { placeItems } from "./format";
 import { MonthView } from "./MonthView";
+import { PageSlide } from "./PageSlide";
 import { ScopeDialog } from "./ScopeDialog";
 import { WeekView } from "./WeekView";
 
@@ -122,6 +123,14 @@ export function CalendarScreen() {
 	// Which way the range last moved, for the agenda's entrance. Held here
 	// because nothing below can tell a step forward from a jump to today.
 	const [direction, setDirection] = useState<-1 | 1>(1);
+	// Which way the view last changed, so the views slide the way the pill
+	// in the switch moves: Week comes in from the right of Month.
+	const [viewDirection, setViewDirection] = useState<-1 | 1>(1);
+	function showView(next: ViewKind) {
+		const order = (kind: ViewKind) => VIEW_OPTIONS.findIndex((option) => option.kind === kind);
+		if (next !== view) setViewDirection(order(next) > order(view) ? 1 : -1);
+		setView(next);
+	}
 	// Import a calendar file, from the New menu: where the calendar is, or once it
 	// has mounted when it was asked for from elsewhere. The other items in that
 	// menu need nothing from this screen (lib/screen-actions.ts).
@@ -625,7 +634,7 @@ export function CalendarScreen() {
 					size="compact"
 					label="View"
 					value={view}
-					onChange={setView}
+					onChange={showView}
 					options={VIEW_OPTIONS.map((option) => ({ id: option.kind, label: option.label, name: option.label }))}
 				/>
 			</TitleBarSlot>
@@ -642,7 +651,11 @@ export function CalendarScreen() {
 							{load.message}
 						</p>
 					</div>
-				) : load.status !== "ready" || !today ? null : load.view === "month" ? (
+				) : load.status !== "ready" || !today ? null : (
+				// A change of view slides too, sideways, as a week does.
+				<PageSlide pageKey={load.view} axis="x" direction={viewDirection} className="h-full">
+				<div key={load.view} className="h-full">
+				{load.view === "month" ? (
 					<MonthView
 						dates={load.dates}
 						month={load.anchor.slice(0, 7)}
@@ -653,7 +666,7 @@ export function CalendarScreen() {
 						onCreateReminderAt={createReminderAt}
 						onOpenDay={(date) => {
 							setAnchor(date);
-							setView("week");
+							showView("week");
 						}}
 						onMove={(item, dayDelta) => move(item, dayDelta, 0)}
 						onEdit={(item) => void edit(item)}
@@ -696,6 +709,9 @@ export function CalendarScreen() {
 						onChanged={refresh}
 						onStep={step}
 					/>
+				)}
+				</div>
+				</PageSlide>
 				)}
 				</div>
 

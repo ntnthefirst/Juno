@@ -8,7 +8,7 @@
  * 5. IPC registered, guard first.
  * 6. Window last, so it never paints against a half-built backend.
  */
-import { app, BrowserWindow, dialog, globalShortcut, Menu, nativeImage, nativeTheme, powerSaveBlocker, shell } from "electron";
+import { app, dialog, globalShortcut, Menu, nativeImage, nativeTheme, powerSaveBlocker, shell } from "electron";
 import { join } from "node:path";
 import { closeDb, getConnection, openDb } from "./main/db";
 import { runMigrations } from "./main/db/migrate";
@@ -4445,76 +4445,35 @@ if (!app.requestSingleInstanceLock()) {
 									};
 									await shoot("mail-list");
 
-									// A row under the pointer shows its actions and nothing else:
-									// the date, the count and the marks step aside. Hover needs a
-									// real pointer, so the move is sent as an input event.
-									const rowBox = (await window.webContents.executeJavaScript(
-										`(() => {
-											const row = document.querySelector("main ul li.group");
-											if (!row) return null;
-											const r = row.getBoundingClientRect();
-											return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
-										})()`,
-									)) as { x: number; y: number } | null;
-									if (!rowBox) throw new Error("Smoke: no mail row to hover");
-									// The pointer comes in from outside the row each time, since a move
-									// to where it already is changes nothing, and the real mouse can take
-									// the hover away while the window is in front.
-									let hoverState = "";
-									for (let attempt = 0; attempt < 3 && hoverState !== "ok"; attempt++) {
-										// A window that lost focus to another program draws neither hover
-										// nor focus, so it is given focus back before the pointer moves.
-										window.focus();
-										window.webContents.focus();
-										window.webContents.sendInputEvent({ type: "mouseMove", x: 4, y: 400 });
-										await new Promise((r) => setTimeout(r, 120));
-										window.webContents.sendInputEvent({ type: "mouseMove", x: rowBox.x, y: rowBox.y });
-										await new Promise((r) => setTimeout(r, 400));
-										hoverState = (await window.webContents.executeJavaScript(
-										`(() => {
-											const row = document.querySelector("main ul li.group");
-											const actions = row && [...row.querySelectorAll("button[aria-label]")].filter((b) => getComputedStyle(b.parentElement).opacity === "1");
-											if (actions && actions.length >= 3) return "ok";
-											// Says what is under the pointer, which is the first thing to know when this fails.
-											const under = document.elementFromPoint(${rowBox.x}, ${rowBox.y});
-											const buttons = row ? [...row.querySelectorAll("button[aria-label]")] : [];
-											return "the hover actions did not show (under the pointer: " + (under ? under.tagName + "." + String(under.className).slice(0, 60) : "nothing") +
-												"; row hovered: " + Boolean(row && row.matches(":hover")) + "; buttons: " + buttons.map((b) => b.getAttribute("aria-label") + "=" + getComputedStyle(b.parentElement).opacity).join(", ") + ")";
+									// Nothing floats over a row under the pointer. A double click
+									// opens it onto Archive, Flag and Trash, as a short swipe does,
+									// and Escape closes it again.
+									const doubled = (await window.webContents.executeJavaScript(
+										`(async () => {
+											const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+											const row = document.querySelector("main ul li[data-swipe-row]");
+											if (!row) return "no mail row to double click";
+											if (row.querySelector("button[aria-label='Archive'], button[aria-label='Mark read'], button[aria-label='Mark unread']")) return "a mail row still carries the icons that floated over it";
+											row.querySelector("[data-swipe-content]").dispatchEvent(new MouseEvent("dblclick", { bubbles: true, cancelable: true }));
+											await wait(500);
+											const strip = row.querySelector("[data-swipe-reveal]");
+											const rest = row.querySelector("[data-swipe-content]").style.transform;
+											if (rest !== "translateX(-" + strip.offsetWidth + "px)") return "a double click left the row at " + (rest || "rest");
+											const actions = [...strip.querySelectorAll("[data-swipe-action]")];
+											if (actions.length !== 3 || actions.some((action) => getComputedStyle(action).opacity !== "1")) return "a double click did not show the row's three actions";
+											return "ok";
 										})()`,
 									)) as string;
-									}
-									// With the window held in front, a real cursor resting on it wins over
-									// the simulated one, and the row never counts as hovered. Focus shows
-									// the same actions (focus counts as hover on these rows), so the
-									// picture is taken that way and the run says so.
-									if (hoverState !== "ok" && hoverState.includes("row hovered: false")) {
-										const focused = (await window.webContents.executeJavaScript(
-											`(async () => {
-												const row = document.querySelector("main ul li.group");
-												row?.querySelector("button")?.focus();
-												await new Promise((r) => setTimeout(r, 300));
-												const actions = row && [...row.querySelectorAll("button[aria-label]")].filter((b) => getComputedStyle(b.parentElement).opacity === "1");
-												return actions && actions.length >= 3 ? "ok" : "the actions did not show on focus either";
-											})()`,
-										)) as string;
-										if (focused === "ok") console.log("SMOKE_DEMO mail hover shown by focus: the real cursor held the hover elsewhere");
-										hoverState = focused;
-									}
-									// Windows will not hand focus to a program in the background while
-									// someone works in another one, and a window without focus draws
-									// neither hover nor focus. That is the machine, not the app, so the
-									// step says so and moves on rather than failing the whole walk.
-									const pageFocused = (await window.webContents.executeJavaScript("document.hasFocus()")) as boolean;
-									if (hoverState !== "ok" && !pageFocused) {
-										console.log("SMOKE_DEMO mail hover not checked: the window could not take focus from another program");
-									} else if (hoverState !== "ok") {
-										const others = BrowserWindow.getAllWindows().map((w) => w.webContents.getURL().split("#")[1] ?? "main").join(", ");
-										throw new Error(`Smoke: mail hover ${hoverState} (windows: ${others})`);
-									} else {
-										await shoot("mail-hover");
-									}
-									window.webContents.sendInputEvent({ type: "mouseMove", x: 4, y: 400 });
-									await new Promise((r) => setTimeout(r, 300));
+									if (doubled !== "ok") throw new Error(`Smoke: mail double click: ${doubled}`);
+									await shoot("mail-row-open");
+									const shut = (await window.webContents.executeJavaScript(
+										`(async () => {
+											window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+											await new Promise((r) => setTimeout(r, 500));
+											return document.querySelector("main ul li[data-swipe-row]").dataset.swiping === "true" ? "Escape did not close the row a double click opened" : "ok";
+										})()`,
+									)) as string;
+									if (shut !== "ok") throw new Error(`Smoke: mail double click: ${shut}`);
 
 									// A click on a row selects it and shows it beside the list,
 									// which is the screen's resting layout, so it gets a picture.
@@ -4657,8 +4616,8 @@ if (!app.requestSingleInstanceLock()) {
 									// so selection has to work in both. The trash is the one that
 									// offers "delete forever" where the others offer the bin.
 									for (const [folder, removeLabel] of [
-										["Offertes", "Move to trash"],
-										["Trash", "Delete forever"],
+										["Offertes", "Trash"],
+										["Trash", "Delete"],
 									] as const) {
 										const held = await window.webContents.executeJavaScript(
 											`(async () => {
@@ -4671,8 +4630,9 @@ if (!app.requestSingleInstanceLock()) {
 												box.click();
 												await new Promise((r) => setTimeout(r, 400));
 												if (box.closest("[data-list-row]").getAttribute("aria-selected") !== "true") return "the box did not select its row";
-												// One row keeps its actions on the row; the bar is for two and more.
-												if (!document.querySelector("button[aria-label=" + JSON.stringify(${JSON.stringify(removeLabel)}) + "]")) return "no " + ${JSON.stringify(removeLabel)};
+												// One row keeps its actions on the row, behind a swipe; the bar is for two and more.
+												const last = [...box.closest("[data-list-row]").querySelectorAll("[data-swipe-action]")].pop();
+												if (last?.textContent.trim() !== ${JSON.stringify(removeLabel)}) return "the row's last action is " + (last?.textContent.trim() ?? "missing") + ", not " + ${JSON.stringify(removeLabel)};
 												box.click();
 												await new Promise((r) => setTimeout(r, 300));
 												return "ok";
@@ -5677,6 +5637,24 @@ if (!app.requestSingleInstanceLock()) {
 										turn(100);
 										await wait(900);
 										if (!lit("calendar")) return "a wheel over the modes did not step to Calendar";
+										// A step in the calendar slides the old page out and the next one in.
+										// The copy of the old page is there for the length of the move, which
+										// a duration read wrongly from the built stylesheet cut to nothing.
+										if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+											const copy = () => document.querySelector("main [inert][aria-hidden=true]");
+											for (const label of ["Next", "Previous"]) {
+												const button = document.querySelector("button[aria-label='" + label + "']");
+												if (!button) return "the calendar has no " + label + " button";
+												button.click();
+												for (let tries = 0; tries < 40 && !copy(); tries += 1) await wait(25);
+												const moving = copy();
+												if (!moving) return "the calendar did not slide on " + label;
+												const length = Number(moving.getAnimations()[0]?.effect?.getTiming().duration);
+												if (!(length >= 200)) return "the calendar's slide on " + label + " lasts " + length + "ms";
+												for (let tries = 0; tries < 40 && copy(); tries += 1) await wait(50);
+												if (copy()) return "the calendar's old page stayed after the slide on " + label;
+											}
+										}
 										turn(-100);
 										await wait(900);
 										if (!lit("mail")) return "a wheel back over the modes did not return to Mail";

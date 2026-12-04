@@ -73,7 +73,7 @@ export function DocumentTimeline({ entries, onView }: DocumentTimelineProps) {
 								type="button"
 								onClick={open.run}
 								title={open.label}
-								className="min-w-0 flex-1 rounded-[var(--radius-sm)] text-left hover:text-[var(--accent)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus)]"
+								className="min-w-0 flex-1 rounded-[var(--radius-sm)] text-left transition-colors duration-[var(--duration-fast)] ease-[var(--ease)] hover:text-[var(--accent)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus)]"
 							>
 								{body}
 							</button>

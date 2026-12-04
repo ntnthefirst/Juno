@@ -45,7 +45,7 @@ export function TextDiffView({ parts, addedLabel, removedLabel, truncated }: Tex
 								<button
 									type="button"
 									onClick={() => setOpen((current) => new Set(current).add(segment.index))}
-									className="mx-0.5 rounded-[var(--radius-sm)] bg-[var(--sunken)] px-1.5 align-baseline text-sm text-[var(--ink-muted)] hover:text-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus)]"
+									className="mx-0.5 rounded-[var(--radius-sm)] bg-[var(--sunken)] px-1.5 align-baseline text-sm text-[var(--ink-muted)] transition-colors duration-[var(--duration-fast)] ease-[var(--ease)] hover:text-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus)]"
 								>
 									{segment.words} words the same
 								</button>

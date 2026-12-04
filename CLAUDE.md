@@ -200,7 +200,8 @@ edge, non-modal, so the list behind it stays usable. Decision 30, and
 The settings window stays modal for the reason in decision 26, and that is not
 the same thing. **One exception to "a form is a page" (decision 60):** a new
 event, client, project or reminder is a small window, as the design draws it.
-Editing one that exists is still a page.
+Editing one that exists is still a page. **And one name is not a form (decision 93):** a
+mail folder is named and renamed in the folder list, where the folder is.
 
 ## Development data
 

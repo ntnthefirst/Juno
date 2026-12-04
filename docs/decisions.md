@@ -2759,6 +2759,10 @@ place more often than the picker costs.
 
 ## 80. File types are shown with a bundled third-party icon set
 
+Amended by decision 93: the icons are now drawn for Juno. What stays from
+here is that a type has its own colour, that the icons are images and never
+themed, and the one component and the mapping under it.
+
 The documents explorer, a mail's attachments, a project's files and the
 preview header used to draw a file by a glyph of its family, tinted from the
 status colours. The owner wanted the icons people already recognise: a Word
@@ -3469,3 +3473,57 @@ channel and tool is unchanged.
 **What would reverse this:** the modes being missed under the pointer often
 enough that a person reaches for the keys to find them, for which the answer
 is the labels shown at every width before a rail comes back.
+
+## 93. Rails answer a swipe, Mail answers the fingers, and file icons are Juno's own
+
+Amends decisions 30, 80 and 92. The owner works on a touchpad and wanted the
+interface to answer it the way a phone does, and found three things in the
+way: a folder was named on a page of its own, the file icons were another
+project's and looked it, and the button for Mail's folders was only there in
+a narrow window.
+
+- **A rail steps on a swipe and takes a dragged pill.** The modes, a
+  segmented control and a row of tabs share one hook (`lib/use-rail.ts`) over
+  arithmetic that is tested (`lib/rail.ts`). Two fingers moved sideways step
+  once per swipe, in the direction the fingers went, however long the
+  touchpad glides; a second swipe begun before the first has died out counts
+  as a second. Over the modes a plain wheel steps too. A press that is
+  dragged carries the pill, and the option under the pointer is picked when
+  it is let go. Tabs gained the sliding pill the other two had.
+- **Mail's folders have a button before the modes, at every width,** and a
+  swipe to the left over them closes them. They still show from 1280px and
+  fold below it until asked, and the choice is kept for the window.
+- **A conversation is swiped open, as a phone's mail is.** Fingers moving
+  left push the row left and uncover Archive, Flag and Trash at its right,
+  as pills with their names under them. Let go and it rests open on the
+  three; pushed well past them, or flicked far enough to glide there, the
+  trash stretches over the others and the conversation is moved to the
+  trash, which the list undoes as it does any other (decision 89). In Trash
+  the same swipe asks before it deletes for good. The first version pushed
+  the row right onto a trash at its left edge, and the owner asked for the
+  phone's shape instead. A touchpad gives no sign of the fingers lifting, so
+  the swipe ends when its events stop.
+- **A folder is named where it is.** New folder, New folder in and Rename
+  turn the row into a field: Enter keeps it, Escape or leaving the field
+  gives it up, and a refusal from the server leaves it open with what was
+  typed. Decision 30 says anything with fields is a page; one name typed over
+  the thing it names is not a form, and the page it had was one field in an
+  empty window.
+- **A double click on an account's heading syncs it,** on All accounts every
+  account, and in the status bar's list of accounts too. The heading's own
+  click waits a fifth of a second for the second one, so a double click does
+  not close the list on the way.
+- **The file icons are drawn for Juno** (`scripts/make-file-icons.mjs`). One
+  page in the interface's outline on a soft tint of its own colour, with one
+  mark for its family. Decision 80 chose a third-party set to avoid drawing
+  our own and named this as what would reverse it. The colours people know a
+  type by are kept, the labels in type are gone, since they could not be read
+  at 18px, and the licence notice went with the files.
+
+Nothing here adds or removes a capability for an agent. Every service, IPC
+channel and tool is unchanged.
+
+**What would reverse this:** a swipe that fires when it was a scroll that was
+meant, often enough to be noticed, for which the answer is a longer travel
+before a step and not a setting; or a row swiped to the trash by accident,
+for which the answer is resting open only.

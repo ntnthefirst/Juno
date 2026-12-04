@@ -5,7 +5,6 @@ export type ScreenId =
 	| "overview"
 	| "calendar"
 	| "mail"
-	| "notes"
 	| "files"
 	| "clients"
 	| "projects"
@@ -29,7 +28,6 @@ export const SIDEBAR_TOP: ScreenItem[] = [
 	{ id: "clients", label: "Clients", icon: "clients" },
 	{ id: "projects", label: "Projects", icon: "projects" },
 	{ id: "mail", label: "Mail", icon: "mail" },
-	{ id: "notes", label: "Notes", icon: "note" },
 	{ id: "files", label: "Files", icon: "documents" },
 ];
 
@@ -37,7 +35,6 @@ export const SCREEN_LABELS: Record<ScreenId, string> = {
 	overview: "Overview",
 	calendar: "Calendar",
 	mail: "Mail",
-	notes: "Notes",
 	files: "Files",
 	clients: "Clients",
 	projects: "Projects",
@@ -50,7 +47,6 @@ export const SIDEBAR_ENTRY: Record<ScreenId, ScreenId> = {
 	overview: "overview",
 	calendar: "calendar",
 	mail: "mail",
-	notes: "notes",
 	files: "files",
 	clients: "clients",
 	projects: "projects",
@@ -70,7 +66,6 @@ export const NEW_ON: Partial<Record<ScreenId, { screen: ScreenId; label: string 
 	clients: { screen: "clients", label: "New client" },
 	projects: { screen: "projects", label: "New project" },
 	mail: { screen: "mail", label: "New message" },
-	notes: { screen: "notes", label: "New note" },
 	files: { screen: "files", label: "New page" },
 };
 
@@ -90,7 +85,7 @@ export type NewMenuEntry = {
 };
 
 export const NEW_MENU: NewMenuEntry[] = [
-	{ screen: "notes", label: "New note", icon: "note" },
+	{ screen: "files", label: "New page", icon: "documents" },
 	{ screen: "calendar", label: "New event", icon: "calendar" },
 	{ screen: "clients", label: "New client", icon: "clients" },
 	{ screen: "projects", label: "New project", icon: "projects" },
@@ -134,4 +129,4 @@ export const NEW_OWN_ICON: Record<string, IconName> = {
  * whole New menu. With a document open the plus at the left takes its place, as
  * the page frame draws it.
  */
-export const NEW_AT_RIGHT: ScreenId[] = ["notes", "files", "clients", "projects", "reminders"];
+export const NEW_AT_RIGHT: ScreenId[] = ["files", "clients", "projects", "reminders"];

@@ -88,8 +88,8 @@ export function ProjectsScreen() {
 	const [scheduleForm, setScheduleForm] = useState<ScheduleForm | null>(null);
 	// A time entry is a form too: null is closed, an entry of null is a new one.
 	const [timeForm, setTimeForm] = useState<{ entry: TimeEntry | null } | null>(null);
-	// A request from elsewhere may name the Documents tab and a document to preview there.
-	const [tab, setTab] = useState<ProjectTab>(() => (peekPending("project")?.tab === "documents" ? "documents" : "notes"));
+	// A project opens on its Documents tab; a request from elsewhere may name a document to preview there.
+	const [tab, setTab] = useState<ProjectTab>("documents");
 	const [openDocumentId, setOpenDocumentId] = useState<string | null>(() => peekPending("project")?.documentId ?? null);
 	// Signing, sending or writing a page takes the screen, the same as on a client.
 	const [documentPage, setDocumentPage] = useState<DocumentTakeoverRequest | null>(null);
@@ -137,7 +137,7 @@ export function ProjectsScreen() {
 	const clearSelection = useCallback(() => {
 		setSelectedId(null);
 		setSelectedName(null);
-		setTab("notes");
+		setTab("documents");
 	}, []);
 
 	// The view is written through so it survives a restart, and applied
@@ -151,7 +151,7 @@ export function ProjectsScreen() {
 	}
 
 	function open(project: ProjectSummary) {
-		setTab("notes");
+		setTab("documents");
 		setSelectedId(project.id);
 		setSelectedName(project.name);
 		// Coming back to the list finds the row it left from selected.

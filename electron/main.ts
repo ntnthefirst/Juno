@@ -479,7 +479,6 @@ if (!app.requestSingleInstanceLock()) {
 									{ name: "clients", nav: "clients", text: ["No clients yet", "Add client"] },
 									{ name: "projects", nav: "projects", text: ["No projects yet"] },
 									{ name: "reminders", nav: null, text: [] },
-									{ name: "notes", nav: "notes", text: ["No notes yet"] },
 									{ name: "files", nav: "files", text: ["No files yet", "Add files"] },
 									{ name: "mail", nav: "mail", text: ["No mail accounts yet"] },
 								];
@@ -595,10 +594,6 @@ if (!app.requestSingleInstanceLock()) {
 								const running = ps.items.find((i) => i.key === "active") ?? ps.items[0];
 								await b.projects.create({ clientId: made[0].id, name: "Ontwikkelovereenkomst site", statusId: running.id, dueOn: "2026-11-14", agreedValueCents: 210000 });
 								await b.projects.create({ clientId: made[1].id, name: "Project scope", statusId: running.id, dueOn: "2026-10-03", agreedValueCents: 125000 });
-								await b.notes.create({ title: "Delivery planning", body: "Oak for the Peeters table arrives on Friday morning." });
-								await b.notes.create({ title: "Prices for the autumn", body: "Hourly rate, materials and the new delivery costs." });
-								await b.notes.create({ title: "Ideas for the stand at the fair", body: "A small stool in ash, a tray, the cutting boards." });
-								await b.notes.create({ title: "Workshop checklist", body: ["- [x] Sharpen the chisels", "- [x] Check the dust extractor", "- [ ] Order screws and glue", "- [ ] Call De Smet about the delivery", "- [ ] Clean the bench", "Remember: the oak for the Peeters table arrives on Friday. Leave space in the workshop for the planks to settle."].join("\\n") });
 								const quotePage = await b.pages.create({ title: "Oak dining table, quote", clientId: made[0].id, blocks: [
 									{ type: "heading", text: "The job" },
 									{ type: "text", text: "A solid oak dining table for six, 200 by 90 cm, with a hardwax oil finish. Delivery and fitting in the dining room are included. See the <a href='https://www.example.com/oak'>oak supplier</a>." },
@@ -1369,7 +1364,6 @@ if (!app.requestSingleInstanceLock()) {
 										"Event form",
 										"Mail",
 										"Drafts",
-										"Notes",
 										"Client documents",
 										"Project documents",
 										"Files",
@@ -1539,24 +1533,6 @@ if (!app.requestSingleInstanceLock()) {
 									if (pane !== "ok") throw new Error(`Smoke: styled mail column ${pane}`);
 									writeFileSync(joinPath(shotDir, `mail-styled-pane.png`), (await capture(window.webContents)).toPNG());
 								}
-								if (screen === "Notes") {
-									// The first note opens beside the list, and ticking a line saves it.
-									const shown = (await window.webContents.executeJavaScript(
-										`(async () => {
-											await new Promise((r) => setTimeout(r, 500));
-											const main = document.querySelector("main");
-											if (!main.textContent.includes("Workshop checklist")) return "the note is not listed";
-											if (!main.querySelector("input[aria-label=Title]")) return "no note is open";
-											const boxes = main.querySelectorAll("section[aria-label=Note] input[type=checkbox]");
-											if (boxes.length < 5) return "the checklist has " + boxes.length + " boxes";
-											// The search is in the title bar, where Ctrl F finds it.
-											const search = document.querySelector("header input[aria-label='Search notes']");
-											if (!search) return "no search field in the title bar";
-											return "ok";
-										})()`,
-									)) as string;
-									if (shown !== "ok") throw new Error(`Smoke: notes ${shown}`);
-								}
 								if (screen === "Page") {
 									// A page opens from its client's Documents tab, with its table, and a
 									// slash on the empty last line draws the block menu.
@@ -1711,10 +1687,15 @@ if (!app.requestSingleInstanceLock()) {
 											own.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
 											await wait(800);
 											const main = document.querySelector("main");
+											// A project opens on its Documents tab; the details, links and commands are on Overview.
+											const overview = [...main.querySelectorAll("[role=tab]")].find((el) => el.textContent.trim() === "Overview");
+											if (!overview) return "no Overview tab";
+											overview.click();
+											await wait(500);
 											if (!main.textContent.includes("Repository")) return "the links are not shown";
 											if (!main.textContent.includes("npm run dev")) return "the commands are not shown";
 											const tab = (name) => [...main.querySelectorAll("[role=tab]")].find((el) => el.textContent.trim().replace(/\\d+$/, "") === name);
-											for (const name of ["Notes", "Documents", "Mail", "Timeline", "Time", "Calendar"]) {
+											for (const name of ["Overview", "Documents", "Mail", "Timeline", "Time", "Calendar"]) {
 												if (!tab(name)) return "no " + name + " tab";
 											}
 											if (!main.querySelector("button[aria-label='Add to this project']")) return "no Add menu";
@@ -1722,7 +1703,7 @@ if (!app.requestSingleInstanceLock()) {
 											if (!notes) return "no notes editor on the project";
 											if (!notes.textContent.includes("Release notes")) return "the notes editor does not show the stored notes";
 											if (!main.textContent.includes("Details")) return "no details column";
-											if (main.querySelector("section[aria-label='Project files']")) return "the project files are still on the Notes tab";
+											if (main.querySelector("section[aria-label='Project files']")) return "the project files are still on the Overview tab";
 											if (!main.textContent.includes("Repository")) return "the links are not shown";
 											if (!main.textContent.includes("npm run dev")) return "the commands are not shown";
 											if (main.textContent.includes("Dates and reminders")) return "the old dates section is still on the first tab";
@@ -1816,7 +1797,7 @@ if (!app.requestSingleInstanceLock()) {
 										};
 										const clickTab = (label: string) =>
 											`const t = [...document.querySelectorAll("main [role=tab]")].find((el) => el.textContent.trim().replace(/\\d+$/, "") === ${JSON.stringify(label)}); t.click(); await new Promise((r) => setTimeout(r, 500));`;
-										await shoot("notes", clickTab("Notes"));
+										await shoot("overview", clickTab("Overview"));
 										await shoot("documents", clickTab("Documents"));
 										await shoot("mail", clickTab("Mail"));
 										await shoot("timeline", clickTab("Timeline"));

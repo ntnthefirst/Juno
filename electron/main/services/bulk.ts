@@ -2,7 +2,7 @@
  * What every action on a list of rows shares: how its ids are checked and how
  * it is put in front of a person before an agent's call runs.
  *
- * The rules, the same for clients, projects and notes:
+ * The rules, the same for clients, projects and documents:
  *
  * - An id nobody has, or one that belongs to another owner, refuses the whole
  *   call and nothing is written. A list that names a record the caller cannot

@@ -68,16 +68,9 @@ const STOPS: WalkthroughStop[] = [
 		target: "[data-styled-mail]",
 	},
 	{
-		id: "notes",
-		title: "Notes",
-		body: "Short notes and longer pages, kept on your own machine. Pin one, or tie it to a client or a project.",
-		screen: "notes",
-		target: '[data-nav="notes"]',
-	},
-	{
 		id: "files",
 		title: "Files",
-		body: "Your own files, kept under no client and no project. Every client and project has a Documents tab that works the same way.",
+		body: "Your own files and pages, kept under no client and no project. Every client and project has a Documents tab that works the same way.",
 		screen: "files",
 		target: '[data-nav="files"]',
 	},

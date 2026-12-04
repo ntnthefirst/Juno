@@ -24,7 +24,6 @@ export function blankMenuFor(
 			"new-reminder": () => requestScreenAction("reminders", "new"),
 			"new-client": () => requestScreenAction("clients", "new"),
 			"new-project": () => requestScreenAction("projects", "new"),
-			"new-note": () => requestScreenAction("notes", "new"),
 			"new-message": () => requestScreenAction("mail", "new"),
 			...own,
 		},

@@ -16,7 +16,7 @@ export const desktopTools: ToolDescriptor[] = [
 		title: "Notification and tray settings",
 		description:
 			"Whether Windows notifications, the tray icon and the taskbar badge are on, whether the " +
-			"shortcut for a new note is on and whether Juno could take it, and whether closing the window " +
+			"shortcut for a new page is on and whether Juno could take it, and whether closing the window " +
 			"keeps Juno running. supported is false off Windows.",
 		readOnly: true,
 		requiresConfirmation: false,

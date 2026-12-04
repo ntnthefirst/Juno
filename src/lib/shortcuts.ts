@@ -84,9 +84,8 @@ export const SCREEN_COMBOS: Partial<Record<ScreenId, string>> = {
 	clients: "mod+3",
 	projects: "mod+4",
 	mail: "mod+5",
-	notes: "mod+6",
-	files: "mod+7",
-	agent: "mod+8",
+	files: "mod+6",
+	agent: "mod+7",
 };
 
 export const COMBOS = {
@@ -156,9 +155,8 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
 			{ combos: ["mod+3"], label: "Clients" },
 			{ combos: ["mod+4"], label: "Projects" },
 			{ combos: ["mod+5"], label: "Mail" },
-			{ combos: ["mod+6"], label: "Notes" },
-			{ combos: ["mod+7"], label: "Files" },
-			{ combos: ["mod+8"], label: "Agent" },
+			{ combos: ["mod+6"], label: "Files" },
+			{ combos: ["mod+7"], label: "Agent" },
 		],
 	},
 	{

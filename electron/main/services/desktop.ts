@@ -1,12 +1,12 @@
 /**
  * Juno at the edge of the Windows desktop: the tray icon, the taskbar badge
  * and the one global shortcut. The settings page and the agent both go through
- * here, and so do the tray menu and the shortcut when they ask for a new note.
+ * here, and so do the tray menu and the shortcut when they ask for a new page.
  *
  * Nothing in this file imports Electron. What it needs from the machine comes in
  * through `configure`, so the rules are tested with a fake desktop:
- * - **A new note asks the lock first.** Locked, the window comes up on the lock
- *   screen and no note is made, whichever door the request came through.
+ * - **A new page asks the lock first.** Locked, the window comes up on the lock
+ *   screen and no page is made, whichever door the request came through.
  * - **A shortcut that cannot be taken says so.** The page reads the reason from
  *   `getView`, so a combination another program already owns is never silent.
  * - **Off means off.** Turning the shortcut off, or quitting, releases it.
@@ -46,17 +46,17 @@ function need(): DesktopPorts {
 }
 
 /**
- * A new note was asked for by the tray menu or the shortcut. Locked, it only
- * brings the lock screen up: a note made behind a lock is a record written by
+ * A new page was asked for by the tray menu or the shortcut. Locked, it only
+ * brings the lock screen up: a page made behind a lock is a record written by
  * someone who has not unlocked.
  */
-export function newNote(): "requested" | "locked" {
+export function newPage(): "requested" | "locked" {
 	const desktop = need();
 	if (desktop.isLocked()) {
 		desktop.focusWindow();
 		return "locked";
 	}
-	desktop.requestShell({ kind: "new-note" });
+	desktop.requestShell({ kind: "new-page" });
 	return "requested";
 }
 
@@ -78,7 +78,7 @@ export async function applyShortcut(): Promise<ShortcutStatus> {
 		problem = "That is not a shortcut Juno can use. It needs Ctrl, Alt, Shift or Win and one key.";
 		return status();
 	}
-	const taken = desktop.registerShortcut(accelerator, () => void newNote());
+	const taken = desktop.registerShortcut(accelerator, () => void newPage());
 	if (taken) held = accelerator;
 	else problem = `${accelerator} is already used by another program. Pick a different combination.`;
 	return status();

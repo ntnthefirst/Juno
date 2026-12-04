@@ -9,7 +9,6 @@ import { CalendarScreen } from "../features/calendar/CalendarScreen";
 import { ClientsScreen } from "../features/clients/ClientsScreen";
 import { DocumentCover } from "../features/documents/DocumentCover";
 import { MailScreen } from "../features/mail/MailScreen";
-import { NotesScreen } from "../features/notes/NotesScreen";
 import { Walkthrough } from "../features/onboarding/Walkthrough";
 import { ProjectsScreen } from "../features/projects/ProjectsScreen";
 import { RemindersScreen } from "../features/reminders/RemindersScreen";
@@ -335,7 +334,7 @@ function MainShell({ lock, walkthroughOpen, onWalkthroughClosed }: MainShellProp
 				.then((request) => {
 					if (cancelled || !request) return;
 					if (request.kind === "agent") requestOpen({ kind: "screen", screen: "agent" });
-					else requestScreenAction("notes", "new");
+					else requestScreenAction("files", "new");
 				})
 				.catch(() => undefined);
 		};
@@ -404,8 +403,6 @@ function MainShell({ lock, walkthroughOpen, onWalkthroughClosed }: MainShellProp
 							<RemindersScreen />
 						) : screen === "mail" ? (
 							<MailScreen />
-						) : screen === "notes" ? (
-							<NotesScreen />
 						) : screen === "calendar" ? (
 							<CalendarScreen />
 						) : screen === "files" ? (

@@ -2,6 +2,23 @@
 
 Newest first. The rules for writing an entry are in `.claude/rules/release-notes.md`.
 
+## 1.4.10
+Released: 2026-12-04
+
+Juno answers two fingers on a touchpad: swipe a conversation, step through the modes, close Mail's folders.
+
+### New
+- Swipe a conversation in Mail to the left for Archive, Flag and Trash, or all the way to move it to the trash.
+- Two fingers moved sideways over the modes, a filter or a row of tabs step to the option beside the one picked.
+- Press the pill in the modes, a filter or a row of tabs and drag it to another option.
+- Double click an account's name in Mail's folders to sync it, or All accounts to sync every account.
+
+### Improvements
+- A mail folder is named in the folder list itself: Enter keeps the name, Escape or a click elsewhere cancels.
+- The button for Mail's folders is at the left of the title bar at every window size, with a clearer icon.
+- Two fingers moved left over Mail's folders close them, and Juno remembers whether you had them open.
+- File type icons are redrawn in Juno's own outline, one colour and one mark per kind of file.
+
 ## 1.4.9
 Released: 2026-12-04
 

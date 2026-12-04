@@ -4,10 +4,12 @@ import { useTitleBarHideNew, useTitleBarSlot } from "./titlebar-slot-context";
 
 type TitleBarSlotProps = {
 	/**
-	 * Left sits beside the way back. Right sits before New, where a screen's own
-	 * actions go. Overflow is the "..." after New, where a record keeps its menu.
+	 * Lead is before the modes, where the button for a screen's side column
+	 * goes. Left sits beside the way back. Right sits before New, where a
+	 * screen's own actions go. Overflow is the "..." after New, where a record
+	 * keeps its menu.
 	 */
-	side?: "left" | "right" | "overflow";
+	side?: "lead" | "left" | "right" | "overflow";
 	/**
 	 * What is drawn here takes the place of New: the bar leaves New out for as
 	 * long as this slot is mounted. For a record whose own actions are the ways

@@ -500,9 +500,13 @@ const ICONS: Record<IconName, Glyph> = {
 	agent: SparklesIcon,
 	templates: DocumentDuplicateIcon,
 	settings: Cog6ToothIcon,
-	// A panel with its left column filled. Heroicons has no sidebar glyph, and
-	// this reads as "the thing on the left" better than a plain hamburger.
-	sidebar: Bars3BottomLeftIcon,
+	// A window with its left column ruled off. Heroicons has no sidebar glyph.
+	sidebar: glyph(
+		<>
+			<rect x="3.25" y="4.75" width="17.5" height="14.5" rx="3" />
+			<path d="M9.25 4.75v14.5" />
+		</>,
+	),
 	lock: LockClosedIcon,
 	search: MagnifyingGlassIcon,
 	close: XMarkIcon,

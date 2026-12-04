@@ -153,6 +153,7 @@ function MainShell({ lock, walkthroughOpen, onWalkthroughClosed }: MainShellProp
 	const [helpOpen, setHelpOpen] = useState(false);
 	// The element in the title bar a screen may draw into, held in state so a
 	// screen that mounts before the bar has painted still finds it.
+	const [leadSlot, setLeadSlot] = useState<HTMLDivElement | null>(null);
 	const [slot, setSlot] = useState<HTMLDivElement | null>(null);
 	const [rightSlot, setRightSlot] = useState<HTMLDivElement | null>(null);
 	const [overflowSlot, setOverflowSlot] = useState<HTMLDivElement | null>(null);
@@ -369,7 +370,7 @@ function MainShell({ lock, walkthroughOpen, onWalkthroughClosed }: MainShellProp
 	);
 
 	return (
-		<TitleBarSlotContext.Provider value={{ left: slot, right: rightSlot, overflow: overflowSlot, hideNew }}>
+		<TitleBarSlotContext.Provider value={{ lead: leadSlot, left: slot, right: rightSlot, overflow: overflowSlot, hideNew }}>
 			<ContentHostContext.Provider value={cover ? coverHost : contentHost}>
 			<div className="flex h-full flex-col bg-[var(--paper)]">
 				<TitleBar
@@ -384,6 +385,7 @@ function MainShell({ lock, walkthroughOpen, onWalkthroughClosed }: MainShellProp
 					remindersActive={shown === "reminders"}
 					onOpenReminders={() => navigate("reminders")}
 					onNew={startNew}
+					leadSlotRef={setLeadSlot}
 					slotRef={setSlot}
 					rightSlotRef={setRightSlot}
 					overflowSlotRef={setOverflowSlot}
@@ -392,7 +394,7 @@ function MainShell({ lock, walkthroughOpen, onWalkthroughClosed }: MainShellProp
 				<div className="relative flex min-h-0 flex-1">
 					{/* Hidden while a preview covers it: its state stays, its effects stop, and its title bar controls go. */}
 					<Activity mode={cover ? "hidden" : "visible"}>
-					<TitleBarSlotContext.Provider value={cover ? NO_SLOTS : { left: slot, right: rightSlot, overflow: overflowSlot, hideNew }}>
+					<TitleBarSlotContext.Provider value={cover ? NO_SLOTS : { lead: leadSlot, left: slot, right: rightSlot, overflow: overflowSlot, hideNew }}>
 					<ContentHostContext.Provider value={contentHost}>
 					<main ref={setContentHost} key={`${screen}:${visit}`} className={screen === "mail" ? BARE_SHEET : SHEET}>
 						{screen === "clients" ? (
@@ -454,5 +456,5 @@ const SHEET = "animate-screen relative mx-2 min-w-0 flex-1 overflow-hidden round
 const BARE_SHEET = "animate-screen relative mr-2 min-w-0 flex-1 overflow-hidden";
 
 /** What a screen hidden under a preview may draw into the title bar: nothing. */
-const NO_SLOTS: TitleBarSlots = { left: null, right: null, overflow: null, hideNew: () => () => undefined };
+const NO_SLOTS: TitleBarSlots = { lead: null, left: null, right: null, overflow: null, hideNew: () => () => undefined };
 

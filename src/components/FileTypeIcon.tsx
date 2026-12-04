@@ -49,9 +49,10 @@ type FileTypeIconProps = {
 };
 
 /**
- * The icons are another project's artwork, bundled with their source in
- * `assets/file-types/SOURCES.md`. They keep their own colours in both themes
- * (styling.md section 2), so they are images and never go through Icon.tsx.
+ * The icons are drawn for Juno by `scripts/make-file-icons.mjs`, as
+ * `assets/file-types/SOURCES.md` says. They keep their own colours in both
+ * themes (styling.md section 2), so they are images and never go through
+ * Icon.tsx.
  */
 const ICONS: Record<FileTypeIconKey, string> = {
 	"7z": sevenZip,

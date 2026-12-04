@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { MailAccount, MailFolder, MailSpecialUse, MailSyncStatus } from "@shared/types";
 import { Collapse } from "../../components/Collapse";
 import { Icon } from "../../components/Icon";
@@ -67,6 +67,9 @@ function draggedThreads(event: React.DragEvent): string[] | null {
 	}
 }
 
+/** How long a press on a heading waits to see whether it is the first of two, before it opens or closes the list. */
+const DOUBLE_MS = 200;
+
 /** A chevron points right while closed and turns down as its list opens. */
 const CHEVRON = "transition-transform duration-[var(--duration-base)] ease-[var(--ease-smooth)]";
 
@@ -112,6 +115,31 @@ export function FolderNav({
 	function openMenu(next: MenuTarget, event: React.MouseEvent) {
 		setTarget(next);
 		menu.open(event);
+	}
+
+	// A heading opens and closes on a click and syncs on a double click. The
+	// click waits a moment for a second one, so a double click does not close
+	// the list and open it again on the way.
+	const pendingToggle = useRef<number | undefined>(undefined);
+	useEffect(() => () => window.clearTimeout(pendingToggle.current), []);
+
+	function headingClick(event: React.MouseEvent, toggle: () => void, sync: () => void) {
+		// From the keyboard there is no second press to wait for.
+		if (event.detail === 0) return toggle();
+		if (event.detail === 1) {
+			window.clearTimeout(pendingToggle.current);
+			pendingToggle.current = window.setTimeout(() => {
+				pendingToggle.current = undefined;
+				toggle();
+			}, DOUBLE_MS);
+			return;
+		}
+		if (event.detail !== 2) return;
+		// A slow double click has already opened or closed the list, and that is put back.
+		if (pendingToggle.current === undefined) toggle();
+		window.clearTimeout(pendingToggle.current);
+		pendingToggle.current = undefined;
+		sync();
 	}
 
 	function toggleAccount(accountId: string) {
@@ -462,9 +490,10 @@ export function FolderNav({
 				<div>
 					<button
 						type="button"
-						onClick={() => setAllClosed((value) => !value)}
+						onClick={(event) => headingClick(event, () => setAllClosed((value) => !value), syncAll)}
 						onContextMenu={(event) => openMenu({ kind: "all" }, event)}
 						aria-expanded={!allClosed}
+						title="Double click to sync every account"
 						className="flex w-full items-center gap-2 rounded-[var(--radius-md)] px-3 text-left transition-colors duration-[var(--duration-fast)] ease-[var(--ease)] hover:bg-[var(--hover)]"
 						style={{ height: "var(--row-height)" }}
 					>
@@ -539,10 +568,10 @@ export function FolderNav({
 						>
 							<button
 								type="button"
-								onClick={() => toggleAccount(account.id)}
+								onClick={(event) => headingClick(event, () => toggleAccount(account.id), () => onSyncAccount(account.id))}
 								aria-expanded={open}
 								aria-label={open ? `Collapse ${account.label}` : `Expand ${account.label}`}
-								title={account.email}
+								title={`${account.email}. Double click to sync`}
 								className="flex h-full min-w-0 flex-1 items-center gap-1.5 pl-3 text-left"
 							>
 								<span className={HEADER_TEXT}>{account.label}</span>

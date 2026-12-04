@@ -4,7 +4,6 @@ import { Avatar } from "../../components/Avatar";
 import { Checkbox } from "../../components/Checkbox";
 import { EmptyState } from "../../components/EmptyState";
 import { Icon } from "../../components/Icon";
-import { IconAction } from "../../components/IconAction";
 import { SwipeAction } from "../../components/SwipeAction";
 import { GroupHeader } from "../../components/GroupHeader";
 import { groupByDay } from "../../lib/day-groups";
@@ -77,17 +76,20 @@ type ThreadListProps = {
  * row once several are selected, as a second way of building one.
  *
  * Everything a row can do is reachable three ways, because people reach for
- * different ones: the icons that float over its right edge under the pointer,
+ * different ones: the actions a swipe or a double click uncovers at its right,
  * the right-click menu, and the bar at the foot once several are selected. A
  * row is also draggable onto a folder in the sidebar, which is the fastest way
  * to file one, and a drag that starts inside the selection carries all of it.
  *
- * A conversation is also swiped, as on a phone (`useSwipeReveal`): two
- * fingers moving left over a row push it aside and uncover Archive, Flag and
- * Trash at its right. Let go and the row rests open with the three as
- * buttons; push it well past them and Trash stretches over the others and is
- * done when the fingers let go. It stays away while several rows are
- * selected, for the reason the icons do.
+ * A conversation is swiped, as on a phone (`useSwipeReveal`): two fingers
+ * moving left over a row push it aside and uncover Archive, Flag and Trash at
+ * its right. Let go and the row rests open with the three as buttons; push it
+ * well past them and Trash stretches over the others and is done when the
+ * fingers let go. A double click opens the row the same way, for a mouse.
+ * Nothing floats over a row under the pointer: the icons that did covered the
+ * date and were one more thing to aim past. The actions stay away while
+ * several rows are selected, because an archive button that files one row out
+ * of six is not what anybody was aiming at.
  *
  * In Drafts the same list also holds Juno's own unsent messages (`outbox`),
  * merged by date. They are in the same selection and answer the same clicks
@@ -377,38 +379,6 @@ export function ThreadList({
 										</div>
 									</div>
 
-									{/*
-										The row's own actions, floating over its right edge under the
-										pointer. They float so that nothing in the row moves to make
-										room, and they stay away while several rows are selected: an
-										archive button that files one row out of six is not what
-										anybody was aiming at.
-									*/}
-									{selecting ? null : (
-										<div className="pointer-events-none absolute top-1/2 right-2 z-[2] flex -translate-y-1/2 gap-0.5 group-data-[swiping=true]:invisible rounded-[var(--radius-md)] border border-[var(--line)] bg-[var(--surface)] p-0.5 opacity-0 shadow-[var(--shadow-popover)] transition-opacity duration-[var(--duration-fast)] ease-[var(--ease)] group-hover:pointer-events-auto group-hover:opacity-100 has-[:focus-visible]:pointer-events-auto has-[:focus-visible]:opacity-100">
-											<IconAction
-												icon={unread ? "read" : "unread"}
-												label={unread ? "Mark read" : "Mark unread"}
-												onClick={() => onAction(unread ? "markRead" : "markUnread", [thread.id])}
-											/>
-											<IconAction
-												icon="flag"
-												label={thread.isFlagged ? "Clear flag" : "Flag"}
-												onClick={() => onAction(thread.isFlagged ? "unflag" : "flag", [thread.id])}
-											/>
-											<IconAction
-												icon="archive"
-												label="Archive"
-												onClick={() => onAction("archive", [thread.id])}
-											/>
-											<IconAction
-												icon="remove"
-												label={inTrash ? "Delete forever" : "Move to trash"}
-												danger
-												onClick={() => onAction(removeAction, [thread.id])}
-											/>
-										</div>
-									)}
 								</li>
 							);
 						})}

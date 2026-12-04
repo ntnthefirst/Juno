@@ -512,10 +512,12 @@ export function MailScreen() {
 				openThread(id);
 			}
 		},
-		// A double click or Enter opens an unsent message in the editor. A conversation is already showing.
+		// A click or Enter opens a draft in the editor; a conversation is already showing.
+		// A message waiting in Outbox only shows: editing it takes it out of the queue,
+		// which is the Edit button's job in the pane, never a side effect of a click.
 		onOpen: (id) => {
 			const row = unsentIds.has(id) ? outboxRows?.find((message) => message.id === id) : undefined;
-			if (row) void editOutbox(row);
+			if (row?.state === "draft") void editOutbox(row);
 		},
 		onDelete: deleteSelected,
 		onKey: (event, all) => {

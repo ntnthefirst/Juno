@@ -6,7 +6,7 @@ export type AccountHealth = {
 	tone: StatusTone;
 	/** A sync is running. */
 	busy: boolean;
-	/** The status bar's detail: "synced 2 min ago", "sign-in failed". */
+	/** A few words for the account's row in the panel: "synced 2 min ago", "sign-in failed". */
 	short: string;
 	/** The panel's sentence, with the server's own words when it failed. */
 	long: string;
@@ -16,10 +16,10 @@ export type AccountHealth = {
 const SIGN_IN = /auth|password|credential|login|log in|sign[- ]?in|invalid user|token/i;
 
 /**
- * What one account's item in the status bar says (decision 92). A run under
- * way wins, then a missing password, then the last failure, then the last
- * time it finished. Kept apart from the item so it can be tested without a
- * window.
+ * How one mail account is doing, for its row in the status bar's panel
+ * (decision 92). A run under way wins, then a missing password, then the last
+ * failure, then the last time it finished. Kept apart from the panel so it
+ * can be tested without a window.
  */
 export function accountHealth(account: MailAccount, sync: MailSyncStatus | undefined, nowMs: number): AccountHealth {
 	const running = sync !== undefined && sync.phase !== "idle" && sync.phase !== "done" && sync.phase !== "failed";
@@ -58,4 +58,28 @@ export function accountHealth(account: MailAccount, sync: MailSyncStatus | undef
 	}
 	const ago = timeAgo(last, nowMs);
 	return { tone: "ok", busy: false, short: `synced ${ago}`, long: `Synced ${ago}.` };
+}
+
+export type MailLink = {
+	tone: StatusTone;
+	/** A sync is running on some account. */
+	busy: boolean;
+	label: "Online" | "Offline";
+	/** Said only when an account needs a person: "sync failed", "2 accounts failed". */
+	detail: string | null;
+};
+
+/**
+ * The one thing the status bar says about mail: Online or Offline. When each
+ * account last synced is in its panel and in Mail, not here. A failure is the
+ * exception and stays in the bar, because a password that stopped working
+ * should not wait for somebody to open a panel. Offline says nothing more:
+ * every sync fails without a connection, and that is not news.
+ */
+export function mailLink(accounts: AccountHealth[], online: boolean): MailLink {
+	if (!online) return { tone: "muted", busy: false, label: "Offline", detail: null };
+	const failed = accounts.filter((health) => health.tone === "risk");
+	const busy = accounts.some((health) => health.busy);
+	const detail = failed.length === 0 ? null : failed.length === 1 ? failed[0]!.short : `${failed.length} accounts failed`;
+	return { tone: failed.length > 0 ? "risk" : busy ? "accent" : "ok", busy, label: "Online", detail };
 }

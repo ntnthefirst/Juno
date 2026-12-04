@@ -1,36 +1,37 @@
 import { useEffect, useRef, useState } from "react";
 import type { MailAccount, MailSyncStatus } from "@shared/types";
-import { Button } from "../components/Button";
+import { Icon } from "../components/Icon";
 import { messageOf } from "../lib/errors";
-import { accountHealth } from "./account-health";
+import { accountHealth, mailLink } from "./account-health";
+import { StatusDot } from "./StatusDot";
 import { StatusItem } from "./StatusItem";
 import { TitleMenu } from "./TitleMenu";
 
 type AccountsStatusProps = {
-	/** Narrower windows drop "synced 2 min ago" and keep the dot and the name. */
-	showDetail: boolean;
-	/** A tiny window keeps only the dots. */
+	/** A tiny window keeps only the dot, and a failure's words. */
 	showLabel: boolean;
 };
 
-const PANEL_WIDTH = 300;
+const PANEL_WIDTH = 320;
 /** How often "2 min ago" is redrawn while nothing else changes. */
 const TICK_MS = 30_000;
 
 /**
- * Each mail account's sync, one item per account, at the left of the status
- * bar (decision 92): a green dot and "synced 2 min ago", a pulsing one while
- * it syncs, a red one and what went wrong when it failed. Clicking one rises
- * a panel with the account, the whole error, Sync now and the way to its
- * settings. Nothing is drawn without an account.
+ * Mail's one item at the left of the status bar (decision 92): a green dot
+ * and "Online", a grey one and "Offline" without a connection, a pulse while
+ * an account syncs and a red dot with what went wrong when one failed. When
+ * each account last synced is not said in the bar. Clicking the item rises a
+ * panel with every account, how it is doing, Sync now for each and the way to
+ * their settings. Nothing is drawn without an account.
  */
-export function AccountsStatus({ showDetail, showLabel }: AccountsStatusProps) {
+export function AccountsStatus({ showLabel }: AccountsStatusProps) {
 	const [accounts, setAccounts] = useState<MailAccount[]>([]);
 	const [sync, setSync] = useState<Record<string, MailSyncStatus>>({});
+	const [online, setOnline] = useState(() => navigator.onLine);
 	const [now, setNow] = useState(() => Date.now());
-	const [open, setOpen] = useState<{ id: string; x: number; y: number } | null>(null);
+	const [open, setOpen] = useState<{ x: number; y: number } | null>(null);
 	const [error, setError] = useState<string | null>(null);
-	const buttons = useRef(new Map<string, HTMLButtonElement>());
+	const button = useRef<HTMLButtonElement>(null);
 
 	useEffect(() => {
 		let cancelled = false;
@@ -57,85 +58,98 @@ export function AccountsStatus({ showDetail, showLabel }: AccountsStatusProps) {
 		// An account added or removed in Settings arrives here when the window comes back.
 		const offChild = window.juno.window.onChildClosed(read);
 		const tick = window.setInterval(() => setNow(Date.now()), TICK_MS);
+		const connection = () => setOnline(navigator.onLine);
+		window.addEventListener("online", connection);
+		window.addEventListener("offline", connection);
 		return () => {
 			cancelled = true;
 			offSync();
 			offChild();
 			window.clearInterval(tick);
+			window.removeEventListener("online", connection);
+			window.removeEventListener("offline", connection);
 		};
 	}, []);
 
 	if (accounts.length === 0) return null;
 
-	function toggle(id: string) {
+	function toggle() {
 		setError(null);
-		if (open?.id === id) return setOpen(null);
-		const box = buttons.current.get(id)?.getBoundingClientRect();
-		if (box) setOpen({ id, x: box.left, y: box.top - 4 });
+		if (open) return setOpen(null);
+		const box = button.current?.getBoundingClientRect();
+		if (box) setOpen({ x: box.left, y: box.top - 4 });
 	}
 
-	const shown = open ? accounts.find((account) => account.id === open.id) : undefined;
-	const shownHealth = shown ? accountHealth(shown, sync[shown.id], now) : null;
+	const rows = accounts.map((account) => ({ account, health: accountHealth(account, sync[account.id], now) }));
+	const link = mailLink(
+		rows.map((row) => row.health),
+		online,
+	);
 
 	return (
 		<>
-			{accounts.map((account) => {
-				const health = accountHealth(account, sync[account.id], now);
-				const name = account.label || account.email;
-				return (
-					<StatusItem
-						key={account.id}
-						dot={health.tone}
-						busy={health.busy}
-						label={name}
-						detail={health.short}
-						detailTone={health.tone === "risk" ? "risk" : "muted"}
-						showDetail={showDetail || health.tone === "risk"}
-						showLabel={showLabel}
-						ariaLabel={`${name}, ${health.short}`}
-						expanded={open?.id === account.id}
-						onClick={() => toggle(account.id)}
-						buttonRef={(element) => {
-							if (element) buttons.current.set(account.id, element);
-							else buttons.current.delete(account.id);
-						}}
-					/>
-				);
-			})}
-			{open && shown && shownHealth ? (
+			<StatusItem
+				navId="mail-status"
+				dot={link.tone}
+				busy={link.busy}
+				label={link.label}
+				detail={link.detail}
+				detailTone="risk"
+				showLabel={showLabel}
+				ariaLabel={link.detail ? `Mail, ${link.label.toLowerCase()}, ${link.detail}` : `Mail, ${link.label.toLowerCase()}`}
+				expanded={open !== null}
+				onClick={toggle}
+				buttonRef={button}
+			/>
+			{open ? (
 				<TitleMenu
 					at={open}
 					above
-					label={shown.label || shown.email}
+					label="Mail accounts"
 					width={PANEL_WIDTH}
 					onClose={() => setOpen(null)}
 					footer={{ label: "Mail account settings", onSelect: () => void window.juno.window.openSettings("mail") }}
 				>
-					<div className="flex flex-col gap-2 px-2.5 py-2">
-						<div className="min-w-0">
-							<p className="truncate text-base font-[var(--weight-medium)] text-[var(--ink)]">{shown.label || shown.email}</p>
-							<p className="truncate text-sm text-[var(--ink-muted)]">{shown.email}</p>
-						</div>
-						<p className={["text-sm", shownHealth.tone === "risk" ? "text-[var(--risk)]" : "text-[var(--ink-muted)]"].join(" ")}>
-							{shownHealth.long}
+					{online ? null : (
+						<p className="px-2.5 pt-2 pb-1 text-sm text-[var(--ink-muted)]">
+							This computer is offline. Mail syncs again when the connection is back.
 						</p>
-						{error ? <p className="text-sm text-[var(--risk)]">{error}</p> : null}
-						<div className="flex justify-end">
-							<Button
-								size="dense"
-								disabled={shownHealth.busy}
-								onClick={() => {
-									setError(null);
-									void window.juno.mail.sync.run(shown.id).catch((cause: unknown) => setError(messageOf(cause)));
-								}}
-							>
-								{shownHealth.busy ? "Syncing..." : "Sync now"}
-							</Button>
-						</div>
-					</div>
+					)}
+					<ul className="flex flex-col">
+						{rows.map(({ account, health }) => {
+							const name = account.label || account.email;
+							return (
+								<li key={account.id} className="flex flex-col px-2.5">
+									<div className="flex items-center gap-2" style={{ minHeight: "var(--row-height)" }}>
+										<StatusDot tone={health.tone} busy={health.busy} />
+										<span className="min-w-0 flex-1 truncate text-dense text-[var(--ink)]" title={account.email}>
+											{name}
+										</span>
+										<span className={["tabular flex-none text-sm", health.tone === "risk" ? "text-[var(--risk)]" : "text-[var(--ink-muted)]"].join(" ")}>
+											{health.short}
+										</span>
+										<button
+											type="button"
+											aria-label={`Sync ${name} now`}
+											title="Sync now"
+											disabled={health.busy}
+											onClick={() => {
+												setError(null);
+												void window.juno.mail.sync.run(account.id).catch((cause: unknown) => setError(messageOf(cause)));
+											}}
+											className="-mr-1.5 flex h-8 w-8 flex-none items-center justify-center rounded-[var(--radius-sm)] text-[var(--ink-muted)] transition-[color,background-color,transform] duration-[var(--duration-fast)] ease-[var(--ease)] hover:bg-[var(--hover)] hover:text-[var(--ink)] active:scale-90 disabled:hover:bg-transparent"
+										>
+											<Icon name="sync" size={14} className={health.busy ? "animate-spin" : undefined} />
+										</button>
+									</div>
+									{health.tone === "risk" ? <p className="pb-2 pl-3.5 text-sm text-[var(--risk)]">{health.long}</p> : null}
+								</li>
+							);
+						})}
+					</ul>
+					{error ? <p className="px-2.5 py-2 text-sm text-[var(--risk)]">{error}</p> : null}
 				</TitleMenu>
 			) : null}
 		</>
 	);
 }
-

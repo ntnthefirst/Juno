@@ -1,5 +1,6 @@
 import type { Ref } from "react";
 import { Icon, type IconName } from "../components/Icon";
+import { StatusDot } from "./StatusDot";
 
 export type StatusTone = "muted" | "ink" | "accent" | "ok" | "risk";
 
@@ -12,7 +13,7 @@ type StatusItemProps = {
 	/** The dot pulses while something is under way, such as a sync. */
 	busy?: boolean;
 	label: string;
-	/** The second, quieter half: "synced 2 min ago", "5 waiting". */
+	/** The second, quieter half: "sync failed", "5 waiting". */
 	detail?: string | null;
 	detailTone?: StatusTone;
 	/** Left out when the window is too narrow for it; the accessible name still has it. */
@@ -33,14 +34,6 @@ const TONE: Record<StatusTone, string> = {
 	accent: "text-[var(--accent)]",
 	ok: "text-[var(--ok)]",
 	risk: "text-[var(--risk)]",
-};
-
-const DOT: Record<StatusTone, string> = {
-	muted: "bg-[var(--ink-faint)]",
-	ink: "bg-[var(--ink)]",
-	accent: "bg-[var(--accent)]",
-	ok: "bg-[var(--ok)]",
-	risk: "bg-[var(--risk)]",
 };
 
 /**
@@ -79,7 +72,7 @@ export function StatusItem({
 			].join(" ")}
 		>
 			{dot ? (
-				<span aria-hidden className={["h-1.5 w-1.5 flex-none rounded-[var(--radius-full)]", DOT[dot], busy ? "animate-skeleton" : ""].join(" ")} />
+				<StatusDot tone={dot} busy={busy} />
 			) : icon ? (
 				<Icon name={icon} size={14} className="flex-none" />
 			) : null}

@@ -17,7 +17,7 @@ const AGENT_MENU_WIDTH = 360;
 /**
  * The 30px bar along the foot of the window (decision 92), on the page colour
  * like the title bar. It says what Juno is doing rather than what you are:
- * Settings and each mail account's sync at the left, the running timer, the
+ * Settings and whether mail is online at the left, the running timer, the
  * agent and a waiting update at the right. Every item opens what belongs to
  * it, rising above the bar.
  *
@@ -55,7 +55,7 @@ export function StatusBar({ agentPending, onOpenAgent }: StatusBarProps) {
 			/>
 			<span aria-hidden className="mx-1 h-3.5 w-px flex-none bg-[var(--line)]" />
 			<div className="flex min-w-0 items-center gap-0.5 overflow-hidden">
-				<AccountsStatus showDetail={showDetail} showLabel={showLabel} />
+				<AccountsStatus showLabel={showLabel} />
 			</div>
 			<span className="min-w-2 flex-1" />
 			<TimerStatus compact={!showDetail} />

@@ -146,8 +146,8 @@ removed (decision 82); their rows stay, soft deleted.
 
 Five modes in the title bar: Mail, Calendar, Clients, Projects, Files
 (decision 92, replacing the rail of decisions 61, 81 and 82). Overview and
-Notes are gone; a note became a page (decision 91). Settings, the mail
-accounts' sync, the timer, the agent and updates are in the status bar along
+Notes are gone; a note became a page (decision 91). Settings, whether mail
+is online, the timer, the agent and updates are in the status bar along
 the foot. **Documents live on a client's and a project's Documents tab**, and
 the owner's own, kept under no client and no project, in **Files**, which is
 the same list with no record. There are no folders. **A page is a kind of

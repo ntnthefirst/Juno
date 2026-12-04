@@ -3436,6 +3436,10 @@ two points of decision 91.
   the agent and a waiting update at the right. Each item opens its panel
   upward. Below 1280px the details go (a failure still says so), and below
   760px only dots, glyphs and counts stay.
+  Amended on 2026-12-04: six accounts each saying "synced just now" crowded
+  the bar and said nothing Mail does not already say. Mail is one item,
+  Online or Offline, and the accounts are in its panel. A failure still shows
+  in the bar.
 - **Lists carry their own bar.** A segmented filter at the left (statuses for
   Clients and Projects, All, Unread and Flagged for Mail), a search that
   unfolds from its icon (Ctrl or Cmd F) and the funnel for the rest. The title

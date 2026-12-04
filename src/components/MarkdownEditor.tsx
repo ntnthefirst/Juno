@@ -483,7 +483,7 @@ export function MarkdownEditor({ value, onChange, id, placeholder, rows = 8, ari
 							onClick={() => {
 								if (viewRef.current) tool.run(viewRef.current);
 							}}
-							className="inline-flex h-7 w-7 items-center justify-center rounded-[var(--radius-sm)] text-base text-[var(--ink-muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)] active:scale-90"
+							className="inline-flex h-7 w-7 items-center justify-center rounded-[var(--radius-sm)] text-base text-[var(--ink-muted)] transition-[color,background-color,transform] duration-[var(--duration-fast)] ease-[var(--ease)] active:scale-90 hover:bg-[var(--hover)] hover:text-[var(--ink)] active:scale-90"
 						>
 							{tool.icon ? <Icon name={tool.icon} size={14} /> : <span className={tool.glyphClass}>{tool.glyph}</span>}
 						</button>

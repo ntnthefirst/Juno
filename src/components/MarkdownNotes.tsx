@@ -19,7 +19,7 @@ function NoteLink({ href, children, ...rest }: AnchorHTMLAttributes<HTMLAnchorEl
 			href={href}
 			target="_blank"
 			rel="noopener noreferrer"
-			className="text-[var(--accent)] underline underline-offset-2 hover:text-[var(--accent-hover)]"
+			className="text-[var(--accent)] underline underline-offset-2 transition-colors duration-[var(--duration-fast)] ease-[var(--ease)] hover:text-[var(--accent-hover)]"
 		>
 			{children}
 		</a>

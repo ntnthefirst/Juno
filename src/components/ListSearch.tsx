@@ -98,7 +98,7 @@ export function ListSearch({ value, onChange, placeholder, leading }: ListSearch
 						onChange("");
 						input.current?.focus();
 					}}
-					className="-mr-1 flex h-5 w-5 flex-none items-center justify-center rounded-[var(--radius-sm)] text-[var(--ink-muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)]"
+					className="-mr-1 flex h-5 w-5 flex-none items-center justify-center rounded-[var(--radius-sm)] text-[var(--ink-muted)] transition-colors duration-[var(--duration-fast)] ease-[var(--ease)] hover:bg-[var(--hover)] hover:text-[var(--ink)]"
 				>
 					<Icon name="close" size={12} />
 				</button>

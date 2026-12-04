@@ -100,7 +100,7 @@ export function DocumentSearchList({
 								<li key={record.id}>
 									{checked ? (
 										<label
-											className="flex cursor-pointer items-center gap-3 rounded-[var(--radius-md)] px-2 hover:bg-[var(--hover)]"
+											className="flex cursor-pointer items-center gap-3 rounded-[var(--radius-md)] px-2 transition-colors duration-[var(--duration-fast)] ease-[var(--ease)] hover:bg-[var(--hover)]"
 											style={{ height: "var(--row-height-roomy)" }}
 										>
 											<Checkbox
@@ -113,7 +113,7 @@ export function DocumentSearchList({
 										<button
 											type="button"
 											onClick={() => onPick(record)}
-											className="flex w-full items-center gap-3 rounded-[var(--radius-md)] px-2 text-left hover:bg-[var(--hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+											className="flex w-full items-center gap-3 rounded-[var(--radius-md)] px-2 text-left transition-colors duration-[var(--duration-fast)] ease-[var(--ease)] hover:bg-[var(--hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
 											style={{ height: "var(--row-height-roomy)" }}
 										>
 											{body}

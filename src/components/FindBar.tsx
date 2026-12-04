@@ -78,7 +78,7 @@ export function FindBar({
 				aria-label="Previous match"
 				disabled={count === 0}
 				onClick={onPrevious}
-				className="flex size-8 flex-none items-center justify-center rounded-[var(--radius-sm)] text-[var(--ink-muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)] disabled:opacity-40"
+				className="flex size-8 flex-none items-center justify-center rounded-[var(--radius-sm)] text-[var(--ink-muted)] transition-[color,background-color,transform] duration-[var(--duration-fast)] ease-[var(--ease)] active:scale-90 hover:bg-[var(--hover)] hover:text-[var(--ink)] disabled:opacity-40"
 			>
 				<Icon name="chevron-left" size={16} />
 			</button>
@@ -87,7 +87,7 @@ export function FindBar({
 				aria-label="Next match"
 				disabled={count === 0}
 				onClick={onNext}
-				className="flex size-8 flex-none items-center justify-center rounded-[var(--radius-sm)] text-[var(--ink-muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)] disabled:opacity-40"
+				className="flex size-8 flex-none items-center justify-center rounded-[var(--radius-sm)] text-[var(--ink-muted)] transition-[color,background-color,transform] duration-[var(--duration-fast)] ease-[var(--ease)] active:scale-90 hover:bg-[var(--hover)] hover:text-[var(--ink)] disabled:opacity-40"
 			>
 				<Icon name="chevron-right" size={16} />
 			</button>
@@ -95,7 +95,7 @@ export function FindBar({
 				type="button"
 				aria-label="Close find"
 				onClick={onClose}
-				className="flex size-8 flex-none items-center justify-center rounded-[var(--radius-sm)] text-[var(--ink-muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)]"
+				className="flex size-8 flex-none items-center justify-center rounded-[var(--radius-sm)] text-[var(--ink-muted)] transition-[color,background-color,transform] duration-[var(--duration-fast)] ease-[var(--ease)] active:scale-90 hover:bg-[var(--hover)] hover:text-[var(--ink)]"
 			>
 				<Icon name="close" size={16} />
 			</button>

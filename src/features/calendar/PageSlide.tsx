@@ -1,4 +1,5 @@
 import { Component, createRef, type ReactNode } from "react";
+import { cssTimeMs } from "../../lib/css-time";
 import { prefersReducedMotion } from "../../lib/motion";
 
 type PageSlideProps = {
@@ -72,7 +73,8 @@ export class PageSlide extends Component<PageSlideProps> {
 		const move = (percent: number) =>
 			this.props.axis === "x" ? `translateX(${percent}%)` : `translateY(${percent}%)`;
 		const timing: KeyframeAnimationOptions = {
-			duration: Number.parseFloat(motionToken("--duration-slow", "360ms")) || 360,
+			// Read as a time and not as a number: the built stylesheet says ".36s".
+			duration: cssTimeMs(motionToken("--duration-slow", "360ms"), 360),
 			easing: motionToken("--ease-smooth", "cubic-bezier(0.22, 1, 0.36, 1)"),
 		};
 		const animations = [

@@ -133,7 +133,7 @@ export function ClientDetails({
 	const notSet = <span className="text-base text-[var(--ink-muted)]">Not set</span>;
 
 	return (
-		<section>
+		<section className="@container">
 			<h3 className="mb-2 text-h3">Details</h3>
 
 			<DetailRow

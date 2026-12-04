@@ -5655,6 +5655,12 @@ if (!app.requestSingleInstanceLock()) {
 								// under the pointer, and the status bar holds Settings, the accounts,
 								// the running timer, the agent and the update.
 								await new Promise((r) => setTimeout(r, 400));
+								// The switcher is opened by focus below, and an element only takes
+								// focus in a window the system has focused. The pointer cannot be
+								// relied on: the real cursor may rest over the window, and Chromium
+								// sends its own pointer-out when the layout under it changes.
+								window.focus();
+								window.webContents.focus();
 								const rail = (await window.webContents.executeJavaScript(
 									`(async () => {
 										const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -5678,11 +5684,11 @@ if (!app.requestSingleInstanceLock()) {
 										await wait(900);
 										document.activeElement?.blur?.();
 										await wait(500);
-										modes.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" }));
 										modes.querySelector("button[data-nav=mail]").focus();
 										await wait(700);
+										if (!modes.contains(document.activeElement)) return "the mode button did not take focus (window focused: " + document.hasFocus() + ")";
 										const shown = getComputedStyle(modes.querySelector("nav[aria-label=Modes]")).opacity;
-										if (shown !== "1") return "the modes did not open under the pointer: opacity " + shown;
+										if (shown !== "1") return "the modes did not open on focus: opacity " + shown;
 										return "ok";
 									})()`,
 								)) as string;

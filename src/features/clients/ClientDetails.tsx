@@ -50,7 +50,7 @@ function addressLine(address: ClientAddress): string {
 }
 
 const LINK_CLASS =
-	"min-w-0 truncate rounded-[var(--radius-sm)] text-left text-base text-[var(--accent)] hover:text-[var(--accent-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus";
+	"min-w-0 truncate rounded-[var(--radius-sm)] text-left text-base text-[var(--accent)] transition-colors duration-[var(--duration-fast)] ease-[var(--ease)] hover:text-[var(--accent-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus";
 
 /**
  * The client's details as one list, a row per kind, every value of that kind

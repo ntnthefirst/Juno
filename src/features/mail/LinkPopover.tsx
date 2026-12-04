@@ -43,7 +43,7 @@ export function LinkPopover({ href, x, y, onOpen, onCopy, onEnter, onLeave }: Li
 					<button
 						type="button"
 						onClick={() => onOpen(href)}
-						className="rounded-[var(--radius-sm)] px-2 py-1.5 text-dense text-[var(--ink)] hover:bg-[var(--hover)]"
+						className="rounded-[var(--radius-sm)] px-2 py-1.5 text-dense text-[var(--ink)] transition-colors duration-[var(--duration-fast)] ease-[var(--ease)] hover:bg-[var(--hover)]"
 					>
 						Open in browser
 					</button>
@@ -51,7 +51,7 @@ export function LinkPopover({ href, x, y, onOpen, onCopy, onEnter, onLeave }: Li
 				<button
 					type="button"
 					onClick={() => onCopy(href)}
-					className="rounded-[var(--radius-sm)] px-2 py-1.5 text-dense text-[var(--ink)] hover:bg-[var(--hover)]"
+					className="rounded-[var(--radius-sm)] px-2 py-1.5 text-dense text-[var(--ink)] transition-colors duration-[var(--duration-fast)] ease-[var(--ease)] hover:bg-[var(--hover)]"
 				>
 					Copy link
 				</button>

@@ -90,7 +90,7 @@ export function ColumnHeader({
 					onClick={onLabelClick}
 					onDoubleClick={onLabelDoubleClick}
 					title="Click to sort, double click for options"
-					className="inline-flex items-center gap-1 rounded-[var(--radius-sm)] hover:text-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus)]"
+					className="inline-flex items-center gap-1 rounded-[var(--radius-sm)] transition-colors duration-[var(--duration-fast)] ease-[var(--ease)] hover:text-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus)]"
 				>
 					{label}
 					{direction ? (
@@ -104,7 +104,7 @@ export function ColumnHeader({
 					aria-expanded={at !== null}
 					onClick={() => (at ? setAt(null) : open())}
 					className={[
-						"-my-1 inline-flex size-8 items-center justify-center rounded-[var(--radius-sm)] hover:bg-[var(--hover)]",
+						"-my-1 inline-flex size-8 items-center justify-center rounded-[var(--radius-sm)] transition-[color,background-color,transform] duration-[var(--duration-fast)] ease-[var(--ease)] active:scale-90 hover:bg-[var(--hover)]",
 						"focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus)]",
 						filtered ? "bg-[var(--accent-soft)] text-[var(--accent)]" : "text-[var(--ink-faint)]",
 					].join(" ")}
@@ -236,7 +236,7 @@ function ColumnPopover({
 								aria-checked={chosen}
 								onClick={() => onSort(option.value)}
 								style={{ height: "var(--row-height)" }}
-								className="flex w-full items-center gap-2.5 px-3 text-left hover:bg-[var(--hover)] focus-visible:bg-[var(--hover)] focus-visible:outline-none"
+								className="flex w-full items-center gap-2.5 px-3 text-left transition-colors duration-[var(--duration-fast)] ease-[var(--ease)] hover:bg-[var(--hover)] focus-visible:bg-[var(--hover)] focus-visible:outline-none"
 							>
 								<span className="flex size-4 shrink-0 items-center justify-center text-[var(--accent)]">
 									{chosen ? <Icon name="check" className="size-4" /> : null}

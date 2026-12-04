@@ -136,7 +136,9 @@
 
 	/* ---- Elevation: borders do the work. Shadow only for things that float. ---- */
 	--shadow-popover: 0 4px 16px -2px rgb(22 22 29 / 0.1), 0 2px 4px -2px rgb(22 22 29 / 0.06);
-	/* The white pill of a segmented control: the mode on show, the filter picked. */
+	/* The white pill of a segmented control: the mode on show, the filter picked.
+	 * One layer with no spread, in all three blocks: the filter pill draws it as a
+	 * drop-shadow, which takes nothing else. */
 	--shadow-pill: 0 1px 2px rgb(22 22 29 / 0.08);
 	--shadow-modal: 0 16px 48px -8px rgb(22 22 29 / 0.18);
 

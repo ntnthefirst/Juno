@@ -206,7 +206,7 @@ function MenuSurface({ at, items, onClose, ariaLabel, anchor = "top-left", minWi
 								item.description
 									? "flex min-h-12 w-full shrink-0 items-center gap-2.5 rounded-[var(--radius-md)] px-2.5 py-1.5 text-left text-base"
 									: "flex h-8 w-full shrink-0 items-center gap-2 rounded-[var(--radius-sm)] px-2 text-left text-base",
-								"focus:outline-none disabled:pointer-events-none disabled:opacity-40",
+								"focus:outline-none disabled:pointer-events-none disabled:opacity-40 transition-colors duration-[var(--duration-fast)] ease-[var(--ease)]",
 								item.danger
 									? "text-[var(--risk)] hover:bg-[var(--risk-soft)]"
 									: "text-[var(--ink)] hover:bg-[var(--hover)]",

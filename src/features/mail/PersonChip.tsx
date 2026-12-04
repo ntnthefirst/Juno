@@ -122,7 +122,7 @@ export function PersonChip({ person, label, mine, trust, onNotice, onConnected }
 					setLookup({ status: "loading" });
 					setOpen((current) => !current);
 				}}
-				className={`rounded-[var(--radius-sm)] px-1 text-[var(--ink)] hover:bg-[var(--sunken)] ${open ? "bg-[var(--sunken)]" : ""}`}
+				className={`rounded-[var(--radius-sm)] px-1 text-[var(--ink)] transition-colors duration-[var(--duration-fast)] ease-[var(--ease)] hover:bg-[var(--sunken)] ${open ? "bg-[var(--sunken)]" : ""}`}
 			>
 				{text}
 			</button>
@@ -154,7 +154,7 @@ export function PersonChip({ person, label, mine, trust, onNotice, onConnected }
 									clientId: lookup.status === "ready" ? (lookup.match?.clientId ?? null) : null,
 								});
 							}}
-							className="inline-flex h-[32px] w-[32px] shrink-0 items-center justify-center rounded-[var(--radius-md)] text-[var(--ink-muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)]"
+							className="inline-flex h-[32px] w-[32px] shrink-0 items-center justify-center rounded-[var(--radius-md)] text-[var(--ink-muted)] transition-[color,background-color,transform] duration-[var(--duration-fast)] ease-[var(--ease)] active:scale-90 hover:bg-[var(--hover)] hover:text-[var(--ink)]"
 						>
 							<Icon name="mail" size={14} />
 						</button>
@@ -163,7 +163,7 @@ export function PersonChip({ person, label, mine, trust, onNotice, onConnected }
 							aria-label="Copy address"
 							title="Copy address"
 							onClick={() => void copy()}
-							className="inline-flex h-[32px] w-[32px] shrink-0 items-center justify-center rounded-[var(--radius-md)] text-[var(--ink-muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)]"
+							className="inline-flex h-[32px] w-[32px] shrink-0 items-center justify-center rounded-[var(--radius-md)] text-[var(--ink-muted)] transition-[color,background-color,transform] duration-[var(--duration-fast)] ease-[var(--ease)] active:scale-90 hover:bg-[var(--hover)] hover:text-[var(--ink)]"
 						>
 							<Icon name="copy" size={14} />
 						</button>
@@ -197,7 +197,7 @@ export function PersonChip({ person, label, mine, trust, onNotice, onConnected }
 												href={websiteHref(lookup.client.website)}
 												target="_blank"
 												rel="noopener noreferrer"
-												className="rounded-[var(--radius-sm)] hover:text-[var(--ink)] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+												className="rounded-[var(--radius-sm)] transition-colors duration-[var(--duration-fast)] ease-[var(--ease)] hover:text-[var(--ink)] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
 											>
 												{lookup.client.website}
 											</a>
@@ -209,7 +209,7 @@ export function PersonChip({ person, label, mine, trust, onNotice, onConnected }
 									aria-label={`Open ${lookup.match.clientName}`}
 									title="Open client"
 									onClick={() => openClient(lookup.match)}
-									className="inline-flex h-[32px] w-[32px] shrink-0 items-center justify-center rounded-[var(--radius-md)] text-[var(--ink-muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)]"
+									className="inline-flex h-[32px] w-[32px] shrink-0 items-center justify-center rounded-[var(--radius-md)] text-[var(--ink-muted)] transition-[color,background-color,transform] duration-[var(--duration-fast)] ease-[var(--ease)] active:scale-90 hover:bg-[var(--hover)] hover:text-[var(--ink)]"
 								>
 									<Icon name="external" size={14} />
 								</button>
@@ -222,7 +222,7 @@ export function PersonChip({ person, label, mine, trust, onNotice, onConnected }
 									aria-label="Connect to a client"
 									title="Connect to a client"
 									onClick={() => setConnecting(true)}
-									className="inline-flex h-[32px] w-[32px] shrink-0 items-center justify-center rounded-[var(--radius-md)] text-[var(--ink-muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)]"
+									className="inline-flex h-[32px] w-[32px] shrink-0 items-center justify-center rounded-[var(--radius-md)] text-[var(--ink-muted)] transition-[color,background-color,transform] duration-[var(--duration-fast)] ease-[var(--ease)] active:scale-90 hover:bg-[var(--hover)] hover:text-[var(--ink)]"
 								>
 									<Icon name="link" size={14} />
 								</button>

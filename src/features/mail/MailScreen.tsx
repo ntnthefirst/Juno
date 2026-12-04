@@ -95,6 +95,19 @@ const SHOW_AFTER_MS = 160;
 const MOVE_COMBO = "mod+shift+m";
 
 /**
+ * Whether marking these read would change anything. One unread conversation
+ * is enough, and so is one the list has not loaded (select all reaches past
+ * what is drawn), because it cannot be said to be read. Only when every one
+ * is known and read is the offer to mark them unread.
+ */
+function anyUnread(ids: string[], threads: MailThreadSummary[] | null): boolean {
+	return ids.some((id) => {
+		const thread = threads?.find((t) => t.id === id);
+		return !thread || thread.unreadCount > 0;
+	});
+}
+
+/**
  * Three panes side by side: where (accounts and folders), what (threads, and
  * inside Drafts also whatever an account has not sent yet), and the thing
  * itself. A click on a conversation selects it and shows it in the third, so
@@ -537,7 +550,7 @@ export function MailScreen() {
 				e: "archive",
 				a: "archive",
 				s: first.isFlagged ? "unflag" : "flag",
-				u: first.unreadCount > 0 ? "markRead" : "markUnread",
+				u: anyUnread(ids, threads) ? "markRead" : "markUnread",
 				m: "move",
 				Backspace: inTrash ? "deleteForever" : "trash",
 			};
@@ -1264,7 +1277,9 @@ export function MailScreen() {
 	const threadActions: BulkAction[] = [
 		{ id: "archive", icon: "archive", label: "Archive", keys: "E", onSelect: () => handleThreadAction("archive", selectedThreadIds) },
 		{ id: "move", icon: "move-right", label: "Move", description: "Move to a folder, a client or a project", keys: "Ctrl Shift M", onSelect: () => handleThreadAction("move", selectedThreadIds) },
-		{ id: "markRead", icon: "read", label: "Mark read", onSelect: () => handleThreadAction("markRead", selectedThreadIds) },
+		anyUnread(selectedThreadIds, threads)
+			? { id: "markRead", icon: "read", label: "Mark read", keys: "U", onSelect: () => handleThreadAction("markRead", selectedThreadIds) }
+			: { id: "markUnread", icon: "unread", label: "Mark unread", keys: "U", onSelect: () => handleThreadAction("markUnread", selectedThreadIds) },
 		{ id: "flag", icon: "flag", label: "Flag", keys: "S", onSelect: () => handleThreadAction("flag", selectedThreadIds) },
 		inTrash
 			? { id: "deleteForever", icon: "remove", label: "Delete forever", danger: true, onSelect: () => handleThreadAction("deleteForever", selectedThreadIds) }

@@ -107,7 +107,7 @@ function GroupMenu({ group, last, anchor, onPick, onClose }: GroupMenuProps) {
 					role="menuitem"
 					data-element={element.id}
 					onClick={() => onPick(element.id)}
-					className="flex h-[32px] w-full items-center gap-2 rounded-[var(--radius-sm)] px-2 text-left text-sm text-[var(--ink)] hover:bg-[var(--hover)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus"
+					className="flex h-[32px] w-full items-center gap-2 rounded-[var(--radius-sm)] px-2 text-left text-sm text-[var(--ink)] transition-colors duration-[var(--duration-fast)] ease-[var(--ease)] hover:bg-[var(--hover)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus"
 				>
 					<Icon name={element.icon} size={14} className="flex-none text-[var(--ink-muted)]" />
 					<span className="flex-1 truncate">{element.label}</span>

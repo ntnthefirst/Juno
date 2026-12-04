@@ -492,7 +492,7 @@ export function BlockEditor({ blocks, onChange, variant, containerRef, autoFocus
 							type="button"
 							onMouseDown={(event) => event.preventDefault()}
 							onClick={(event) => openStyleMenu(event.currentTarget.getBoundingClientRect())}
-							className="flex h-8 w-[72px] items-center gap-[6px] rounded-[var(--radius-md)] pr-[6px] pl-2 text-dense font-[var(--weight-medium)] text-[var(--ink)] hover:bg-[var(--hover)]"
+							className="flex h-8 w-[72px] items-center gap-[6px] rounded-[var(--radius-md)] pr-[6px] pl-2 text-dense font-[var(--weight-medium)] text-[var(--ink)] transition-colors duration-[var(--duration-fast)] ease-[var(--ease)] hover:bg-[var(--hover)]"
 						>
 							{styleLabel(current)}
 							<Icon name="chevron-down" size={12} />
@@ -740,7 +740,7 @@ function TableView({ block, onChange }: TableViewProps) {
 				<button
 					type="button"
 					onClick={() => onChange({ ...block, rows: [...block.rows, Array.from({ length: columns }, () => "")] })}
-					className="h-8 rounded-[var(--radius-md)] px-2 text-dense font-[var(--weight-medium)] text-[var(--ink-muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)]"
+					className="h-8 rounded-[var(--radius-md)] px-2 text-dense font-[var(--weight-medium)] text-[var(--ink-muted)] transition-colors duration-[var(--duration-fast)] ease-[var(--ease)] hover:bg-[var(--hover)] hover:text-[var(--ink)]"
 				>
 					Add row
 				</button>
@@ -753,7 +753,7 @@ function TableView({ block, onChange }: TableViewProps) {
 							rows: block.rows.map((row) => [...Array.from({ length: columns }, (_, i) => row[i] ?? ""), ""]),
 						})
 					}
-					className="h-8 rounded-[var(--radius-md)] px-2 text-dense font-[var(--weight-medium)] text-[var(--ink-muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)]"
+					className="h-8 rounded-[var(--radius-md)] px-2 text-dense font-[var(--weight-medium)] text-[var(--ink-muted)] transition-colors duration-[var(--duration-fast)] ease-[var(--ease)] hover:bg-[var(--hover)] hover:text-[var(--ink)]"
 				>
 					Add column
 				</button>
@@ -761,7 +761,7 @@ function TableView({ block, onChange }: TableViewProps) {
 					<button
 						type="button"
 						onClick={() => onChange({ ...block, rows: block.rows.slice(0, -1) })}
-						className="h-8 rounded-[var(--radius-md)] px-2 text-dense font-[var(--weight-medium)] text-[var(--ink-muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)]"
+						className="h-8 rounded-[var(--radius-md)] px-2 text-dense font-[var(--weight-medium)] text-[var(--ink-muted)] transition-colors duration-[var(--duration-fast)] ease-[var(--ease)] hover:bg-[var(--hover)] hover:text-[var(--ink)]"
 					>
 						Remove row
 					</button>
@@ -861,14 +861,14 @@ function LinkBox({ link, onApply, onOpen, onClose }: LinkBoxProps) {
 							<button
 								type="button"
 								onClick={() => onOpen(link.href)}
-								className="h-8 rounded-[var(--radius-md)] px-2 text-dense font-[var(--weight-medium)] text-[var(--ink-muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)]"
+								className="h-8 rounded-[var(--radius-md)] px-2 text-dense font-[var(--weight-medium)] text-[var(--ink-muted)] transition-colors duration-[var(--duration-fast)] ease-[var(--ease)] hover:bg-[var(--hover)] hover:text-[var(--ink)]"
 							>
 								Open
 							</button>
 							<button
 								type="button"
 								onClick={() => onApply(null)}
-								className="h-8 rounded-[var(--radius-md)] px-2 text-dense font-[var(--weight-medium)] text-[var(--ink-muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)]"
+								className="h-8 rounded-[var(--radius-md)] px-2 text-dense font-[var(--weight-medium)] text-[var(--ink-muted)] transition-colors duration-[var(--duration-fast)] ease-[var(--ease)] hover:bg-[var(--hover)] hover:text-[var(--ink)]"
 							>
 								Remove
 							</button>

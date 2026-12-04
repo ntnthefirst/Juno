@@ -180,7 +180,7 @@ function CardShell({ action, view, tile, subline, trailing, menuItems, onNotice 
 						type="button"
 						aria-expanded={technical}
 						onClick={() => setTechnical((value) => !value)}
-						className="rounded-[var(--radius-sm)] text-dense text-[var(--ink-muted)] hover:text-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+						className="rounded-[var(--radius-sm)] text-dense text-[var(--ink-muted)] transition-colors duration-[var(--duration-fast)] ease-[var(--ease)] hover:text-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
 					>
 						Technical details
 					</button>

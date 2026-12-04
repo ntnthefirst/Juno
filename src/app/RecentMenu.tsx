@@ -165,7 +165,7 @@ export function RecentMenu({ at, onClose }: RecentMenuProps) {
 							type="button"
 							role="menuitem"
 							onClick={() => void clear()}
-							className="w-full rounded-[var(--radius-md)] px-3 py-2 text-left text-dense text-[var(--ink-muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)]"
+							className="w-full rounded-[var(--radius-md)] px-3 py-2 text-left text-dense text-[var(--ink-muted)] transition-colors duration-[var(--duration-fast)] ease-[var(--ease)] hover:bg-[var(--hover)] hover:text-[var(--ink)]"
 						>
 							Clear recent
 						</button>

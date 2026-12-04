@@ -149,7 +149,7 @@ export function FilterToggle({ label, icon, on, onClick }: FilterToggleProps) {
 			aria-pressed={on}
 			onClick={onClick}
 			className={[
-				"inline-flex h-[32px] items-center gap-1.5 rounded-[var(--radius-md)] px-2 text-dense",
+				"inline-flex h-[32px] items-center gap-1.5 rounded-[var(--radius-md)] px-2 text-dense transition-[color,background-color,transform] duration-[var(--duration-fast)] ease-[var(--ease)] active:scale-[0.97]",
 				on
 					? "bg-[var(--accent-soft)] text-[var(--accent)]"
 					: "text-[var(--ink-muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)]",

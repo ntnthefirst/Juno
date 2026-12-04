@@ -23,7 +23,7 @@ export function CheckList({ options, selected, onChange, emptyText }: CheckListP
 					<li key={option.value}>
 						<label
 							style={{ minHeight: "var(--row-height)" }}
-							className="flex cursor-pointer items-center gap-2.5 px-3 hover:bg-[var(--hover)]"
+							className="flex cursor-pointer items-center gap-2.5 px-3 transition-colors duration-[var(--duration-fast)] ease-[var(--ease)] hover:bg-[var(--hover)]"
 						>
 							<input
 								type="checkbox"

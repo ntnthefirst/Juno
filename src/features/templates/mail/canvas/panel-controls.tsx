@@ -465,7 +465,7 @@ export function DimensionInput({
 					aria-label={`${label} resizing`}
 					value={mode}
 					onChange={(event) => onMode(event.target.value as DimensionMode)}
-					className="h-[26px] max-w-[52px] flex-none cursor-pointer rounded-[var(--radius-sm)] bg-transparent pr-0.5 text-micro text-[var(--ink-muted)] hover:text-[var(--ink)] focus:outline-none focus-visible:outline-2 focus-visible:outline-focus"
+					className="h-[26px] max-w-[52px] flex-none cursor-pointer rounded-[var(--radius-sm)] bg-transparent pr-0.5 text-micro text-[var(--ink-muted)] transition-colors duration-[var(--duration-fast)] ease-[var(--ease)] hover:text-[var(--ink)] focus:outline-none focus-visible:outline-2 focus-visible:outline-focus"
 				>
 					{modes.map((option) => (
 						<option key={option} value={option}>
@@ -635,7 +635,7 @@ export function GapInput({ label, value, onValue, mode, onMode, max = 120 }: Gap
 					aria-label={`${label} spacing`}
 					value={mode}
 					onChange={(event) => onMode(event.target.value as GapMode)}
-					className="h-[26px] max-w-[52px] flex-none cursor-pointer rounded-[var(--radius-sm)] bg-transparent pr-0.5 text-micro text-[var(--ink-muted)] hover:text-[var(--ink)] focus:outline-none focus-visible:outline-2 focus-visible:outline-focus"
+					className="h-[26px] max-w-[52px] flex-none cursor-pointer rounded-[var(--radius-sm)] bg-transparent pr-0.5 text-micro text-[var(--ink-muted)] transition-colors duration-[var(--duration-fast)] ease-[var(--ease)] hover:text-[var(--ink)] focus:outline-none focus-visible:outline-2 focus-visible:outline-focus"
 				>
 					<option value="fixed">Fixed</option>
 					<option value="between">Auto (space between)</option>

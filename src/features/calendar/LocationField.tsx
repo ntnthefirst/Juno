@@ -18,7 +18,7 @@ const CONTROL =
 	"h-10 w-full rounded-[var(--radius-sm)] border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-base text-[var(--ink)] placeholder:text-[var(--ink-faint)] focus:border-[var(--focus)] focus:shadow-[inset_0_0_0_1px_var(--focus)]";
 
 const OPTION =
-	"flex w-full items-center gap-2 rounded-[var(--radius-sm)] px-2 py-1.5 text-left text-dense hover:bg-[var(--accent-soft)]";
+	"flex w-full items-center gap-2 rounded-[var(--radius-sm)] px-2 py-1.5 text-left text-dense transition-colors duration-[var(--duration-fast)] ease-[var(--ease)] hover:bg-[var(--accent-soft)]";
 
 /**
  * The event location. Suggestions come from two places, kept deliberately
@@ -182,7 +182,7 @@ export function LocationField({ value, onChange }: LocationFieldProps) {
 							type="button"
 							onClick={() => void lookUpOnline()}
 							disabled={lookingUp}
-							className="w-full rounded-[var(--radius-sm)] px-2 py-1.5 text-left text-dense text-[var(--accent)] hover:bg-[var(--accent-soft)] disabled:opacity-60"
+							className="w-full rounded-[var(--radius-sm)] px-2 py-1.5 text-left text-dense text-[var(--accent)] transition-colors duration-[var(--duration-fast)] ease-[var(--ease)] hover:bg-[var(--accent-soft)] disabled:opacity-60"
 						>
 							{lookingUp ? "Looking up" : `Look up "${query}" online`}
 						</button>

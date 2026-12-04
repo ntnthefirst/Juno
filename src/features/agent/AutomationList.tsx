@@ -229,7 +229,7 @@ function AutomationRow({ automation, busyId, onEdit, act }: AutomationRowProps) 
 	];
 
 	return (
-		<div onContextMenu={menu.open} className="border-b border-[var(--line)] px-2 py-2.5 hover:bg-[var(--hover)]">
+		<div onContextMenu={menu.open} className="border-b border-[var(--line)] px-2 py-2.5 transition-colors duration-[var(--duration-fast)] ease-[var(--ease)] hover:bg-[var(--hover)]">
 			<div className="flex items-center gap-3">
 				<div className="min-w-0 flex-1">
 					<p className="truncate text-dense font-[var(--weight-medium)]">

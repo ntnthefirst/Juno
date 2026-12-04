@@ -88,7 +88,7 @@ export function ConnectClientDialog({ address, onClose, onConnected }: ConnectCl
 								disabled={busy}
 								onClick={() => void connect(client)}
 								style={{ height: "var(--row-height)" }}
-								className="flex w-full items-center justify-between gap-3 rounded-[var(--radius-md)] px-3 text-left hover:bg-[var(--hover)] disabled:opacity-50"
+								className="flex w-full items-center justify-between gap-3 rounded-[var(--radius-md)] px-3 text-left transition-colors duration-[var(--duration-fast)] ease-[var(--ease)] hover:bg-[var(--hover)] disabled:opacity-50"
 							>
 								<span className="truncate">{client.name}</span>
 								{client.city ? (

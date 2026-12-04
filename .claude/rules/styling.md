@@ -183,6 +183,14 @@ while something is dragged the five open over the bar, and the pill slides to
 the one picked. Labels show from 1280px; below that the pills are 38px icons
 with a tooltip. Juno opens in the mode used last.
 
+The folded row and the open one are the same element. Folded, it is moved so
+the mode on show is at its left and clipped just past it; opening runs the
+clip out to the right and slides the row to its own order, in
+`--duration-quick`, and folding takes 60% of that. The box around it
+(`data-modes`) is as wide as what is drawn, with a margin that gives the
+difference back so nothing beside it moves: it is the `no-drag` box, and a
+row laid over the drag region gets no pointer at all.
+
 **A record stands in for New.** `<TitleBarSlot side="right" replacesNew>`
 takes New out of the bar while it is mounted, because the record's own
 actions are in its header. A client and a project do this. The slot counts
@@ -208,10 +216,13 @@ the palette command and Ctrl or Cmd Shift L.
 ## 5b. The status bar says what Juno is doing
 
 `app/StatusBar.tsx`, 30px along the foot, on `--paper`. At the left Settings,
-a divider and one item per mail account: a 6px dot (`--ok` synced, pulsing
-`--accent` while syncing, `--risk` failed) with the account's name and
-"synced 2 min ago". At the right the running timer, the agent with "N
-waiting", and an update while there is one. Items are 22px, `text-sm`,
+a divider and one item for mail: a 6px dot (`--ok` online, pulsing `--accent`
+while an account syncs, `--risk` when one failed, `--ink-faint` offline) and
+"Online" or "Offline". When each account last synced is in the item's panel
+and in Mail, never in the bar; a failure is the one detail that stays, as
+"sync failed" or "2 accounts failed". The panel lists every account with its
+dot, what it last did and Sync now. At the right the running timer, the agent
+with "N waiting", and an update while there is one. Items are 22px, `text-sm`,
 `--ink-muted` with a `--hover` tile under the pointer. Each opens its panel
 upward (`TitleMenu` with `above`). Below 1280px the detail text goes, except a
 failure's, and below 760px only the dots, the glyphs and the counts stay.
@@ -361,7 +372,17 @@ The animations are utilities, not keyframes written at the call site:
 - **Transform and opacity only.** An animation that changes height, margin or
   top relayouts the page on every frame. Collapsing a row is the one place a
   size changes, and it is done by animating `grid-template-rows` between `1fr`
-  and `0fr`, which the browser does without measuring.
+  and `0fr`, which the browser does without measuring. `components/Collapse.tsx`
+  is that for a list under a heading, and the heading's chevron turns a
+  quarter rather than swapping its glyph.
+- **A clip may move too.** `clip-path` is painted, not laid out, so the modes
+  unroll and the pill of a `Segmented` slides and takes its width by animating
+  an `inset()`. A clip cuts a shadow off, so the shadow is drawn apart (the
+  modes) or as a `drop-shadow` filter on the wrapper (the pill).
+- **A hover eases.** Whatever changes colour under the pointer carries
+  `transition-colors duration-[var(--duration-fast)] ease-[var(--ease)]`, and
+  whatever a row reveals under the pointer fades with `transition-opacity`. A
+  hover that snaps is the thing to fix in review.
 - **A press gives.** Buttons scale to 97% while down, icon buttons to 90%.
 - **Numbers count up** (`useCountUp`) the first time they have a value. Once.
 - **Loading is the shape of what is coming**, not the word, so the card does

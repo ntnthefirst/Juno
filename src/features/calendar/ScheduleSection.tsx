@@ -171,7 +171,7 @@ export function ScheduleSection({ clientId, projectId, showProject = false, onOp
 					aria-haspopup="menu"
 					aria-expanded={addAt !== null}
 					onClick={openAddMenu}
-					className="rounded-[var(--radius-sm)] text-base text-[var(--accent)] hover:text-[var(--accent-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+					className="rounded-[var(--radius-sm)] text-base text-[var(--accent)] transition-colors duration-[var(--duration-fast)] ease-[var(--ease)] hover:text-[var(--accent-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
 				>
 					Add
 				</button>

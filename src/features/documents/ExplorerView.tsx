@@ -379,7 +379,7 @@ export function ExplorerView({
 											? `Sorted by ${header.label.toLowerCase()}, ${sort.descending ? "descending" : "ascending"}. Sort the other way`
 											: `Sort by ${header.label.toLowerCase()}`
 									}
-									className={`flex min-w-0 items-center gap-1 rounded-[var(--radius-sm)] hover:text-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus)] ${header.align === "right" ? "justify-end" : ""} ${sort.by === header.column ? "text-[var(--ink)]" : ""}`}
+									className={`flex min-w-0 items-center gap-1 rounded-[var(--radius-sm)] transition-colors duration-[var(--duration-fast)] ease-[var(--ease)] hover:text-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus)] ${header.align === "right" ? "justify-end" : ""} ${sort.by === header.column ? "text-[var(--ink)]" : ""}`}
 								>
 									<span className="truncate">{header.label}</span>
 									{sort.by === header.column ? (

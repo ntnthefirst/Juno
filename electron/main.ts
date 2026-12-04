@@ -5687,8 +5687,13 @@ if (!app.requestSingleInstanceLock()) {
 										modes.querySelector("button[data-nav=mail]").focus();
 										await wait(700);
 										if (!modes.contains(document.activeElement)) return "the mode button did not take focus (window focused: " + document.hasFocus() + ")";
-										const shown = getComputedStyle(modes.querySelector("nav[aria-label=Modes]")).opacity;
-										if (shown !== "1") return "the modes did not open on focus: opacity " + shown;
+										if (modes.dataset.open !== "true") return "the modes did not open on focus";
+										// The open row has to lie inside the box that is not a drag
+										// region, or the pointer never reaches the modes past the first.
+										const row = modes.querySelector("nav[aria-label=Modes]").getBoundingClientRect();
+										const box = modes.getBoundingClientRect();
+										if (Math.round(box.width) < Math.round(row.width)) return "the open modes are " + Math.round(row.width) + "px wide in a box of " + Math.round(box.width);
+										if (getComputedStyle(modes.querySelector("nav[aria-label=Modes]")).clipPath.includes("calc")) return "the open modes are still clipped";
 										return "ok";
 									})()`,
 								)) as string;

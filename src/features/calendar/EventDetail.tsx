@@ -124,7 +124,7 @@ export function EventDetail({ item, onEdit, onDelete, onComplete, onSnooze, onCl
 									href={`https://www.openstreetmap.org/search?query=${encodeURIComponent(item.location)}`}
 									target="_blank"
 									rel="noopener noreferrer"
-									className="mt-0.5 inline-block text-sm text-[var(--accent)] hover:text-[var(--accent-hover)]"
+									className="mt-0.5 inline-block text-sm text-[var(--accent)] transition-colors duration-[var(--duration-fast)] ease-[var(--ease)] hover:text-[var(--accent-hover)]"
 								>
 									Open in Maps
 								</a>
@@ -155,7 +155,7 @@ export function EventDetail({ item, onEdit, onDelete, onComplete, onSnooze, onCl
 									href={`https://www.openstreetmap.org/search?query=${encodeURIComponent(item.location)}`}
 									target="_blank"
 									rel="noopener noreferrer"
-									className="mt-0.5 inline-block text-sm text-[var(--accent)] hover:text-[var(--accent-hover)]"
+									className="mt-0.5 inline-block text-sm text-[var(--accent)] transition-colors duration-[var(--duration-fast)] ease-[var(--ease)] hover:text-[var(--accent-hover)]"
 								>
 									Open in Maps
 								</a>

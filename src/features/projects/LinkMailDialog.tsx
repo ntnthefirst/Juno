@@ -99,7 +99,7 @@ export function LinkMailDialog({ projectId, projectName, onClose, onLinked }: Li
 									type="button"
 									disabled={busy}
 									onClick={() => void pick(thread)}
-									className="flex w-full items-center gap-3 rounded-[var(--radius-md)] px-3 py-2 text-left hover:bg-[var(--hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+									className="flex w-full items-center gap-3 rounded-[var(--radius-md)] px-3 py-2 text-left transition-colors duration-[var(--duration-fast)] ease-[var(--ease)] hover:bg-[var(--hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
 								>
 									<Avatar name={who || thread.subject} size={28} />
 									<span className="min-w-0 flex-1">

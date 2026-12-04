@@ -108,7 +108,7 @@ export function LinkProjectDialog({ thread, onClose, onLinked }: LinkProjectDial
 								onClick={() => void pick(project)}
 								style={{ height: "var(--row-height)" }}
 								className={[
-									"flex w-full items-center justify-between gap-3 rounded-[var(--radius-md)] px-3 text-left hover:bg-[var(--hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus",
+									"flex w-full items-center justify-between gap-3 rounded-[var(--radius-md)] px-3 text-left transition-colors duration-[var(--duration-fast)] ease-[var(--ease)] hover:bg-[var(--hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus",
 									project.id === thread.projectId ? "text-[var(--accent)]" : "",
 								].join(" ")}
 							>

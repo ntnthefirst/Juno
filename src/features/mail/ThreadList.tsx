@@ -278,7 +278,7 @@ export function ThreadList({
 											{/* The whole avatar is the hit area, so the box is where the face was. */}
 											<label
 												className={[
-													"absolute inset-0 flex items-center justify-center rounded-[var(--radius-full)]",
+													"absolute inset-0 flex items-center justify-center rounded-[var(--radius-full)] transition-opacity duration-[var(--duration-fast)] ease-[var(--ease)]",
 													selecting ? "opacity-100" : "opacity-0 has-[:focus-visible]:opacity-100 group-hover:opacity-100",
 												].join(" ")}
 											>

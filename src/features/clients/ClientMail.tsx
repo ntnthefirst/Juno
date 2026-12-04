@@ -62,7 +62,7 @@ export function ClientMail({ clientId, onNewMessage }: ClientMailProps) {
 				<button
 					type="button"
 					onClick={onNewMessage}
-					className="rounded-[var(--radius-sm)] text-base text-[var(--accent)] hover:text-[var(--accent-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+					className="rounded-[var(--radius-sm)] text-base text-[var(--accent)] transition-colors duration-[var(--duration-fast)] ease-[var(--ease)] hover:text-[var(--accent-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
 				>
 					New message
 				</button>
@@ -83,7 +83,7 @@ export function ClientMail({ clientId, onNewMessage }: ClientMailProps) {
 							<button
 								type="button"
 								onClick={() => requestOpen({ kind: "thread", id: thread.id, messageId: thread.messageId })}
-								className="flex w-full min-w-0 items-center gap-3 rounded-[var(--radius-md)] px-1 py-3 text-left hover:bg-[var(--hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+								className="flex w-full min-w-0 items-center gap-3 rounded-[var(--radius-md)] px-1 py-3 text-left transition-colors duration-[var(--duration-fast)] ease-[var(--ease)] hover:bg-[var(--hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
 							>
 								<span
 									aria-hidden

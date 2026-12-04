@@ -238,7 +238,7 @@ export function ConnectionPanel({ onNotice, part }: ConnectionPanelProps) {
 									key={tool.name}
 									role="row"
 									title={tool.title}
-									className="flex min-h-[44px] items-center gap-3 border-b border-[var(--line)] px-2 py-1.5 hover:bg-[var(--hover)]"
+									className="flex min-h-[44px] items-center gap-3 border-b border-[var(--line)] px-2 py-1.5 transition-colors duration-[var(--duration-fast)] ease-[var(--ease)] hover:bg-[var(--hover)]"
 								>
 									<span role="cell" className="min-w-0 flex-1 truncate font-mono text-dense">
 										{tool.name}

@@ -109,7 +109,7 @@ export function ProjectMail({ projectId, version, onLinkMail, onChanged }: Proje
 								<button
 									type="button"
 									onClick={() => requestOpen({ kind: "thread", id: thread.id, messageId: thread.messageId })}
-									className="flex min-w-0 flex-1 items-center gap-3 rounded-[var(--radius-md)] px-1 py-2 text-left hover:bg-[var(--hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+									className="flex min-w-0 flex-1 items-center gap-3 rounded-[var(--radius-md)] px-1 py-2 text-left transition-colors duration-[var(--duration-fast)] ease-[var(--ease)] hover:bg-[var(--hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
 								>
 									<Avatar name={withWhom(thread) || thread.subject} size={32} />
 									<span className="min-w-0 flex-1">

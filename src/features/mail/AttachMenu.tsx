@@ -90,7 +90,7 @@ export function AttachMenu({ attachments, documentIds, onDocumentIds, open, onOp
 													type="button"
 													disabled={attached || attaching}
 													onClick={() => void attachments.attachProjectFile(asset.id)}
-													className="flex w-full items-center gap-3 rounded-[var(--radius-md)] px-2 text-left hover:bg-[var(--hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-default disabled:hover:bg-transparent"
+													className="flex w-full items-center gap-3 rounded-[var(--radius-md)] px-2 text-left transition-colors duration-[var(--duration-fast)] ease-[var(--ease)] hover:bg-[var(--hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-default disabled:hover:bg-transparent"
 													style={{ height: "var(--row-height)" }}
 												>
 													<FileTypeIcon filename={asset.fileName} mimeType={asset.mimeType ?? mimeTypeOf(asset.fileName)} />
@@ -112,7 +112,7 @@ export function AttachMenu({ attachments, documentIds, onDocumentIds, open, onOp
 								void attachments.attachFromComputer();
 							}}
 							disabled={attaching}
-							className="flex w-full items-center gap-3 rounded-[var(--radius-md)] px-2 text-left text-dense hover:bg-[var(--hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:opacity-60"
+							className="flex w-full items-center gap-3 rounded-[var(--radius-md)] px-2 text-left text-dense transition-colors duration-[var(--duration-fast)] ease-[var(--ease)] hover:bg-[var(--hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:opacity-60"
 							style={{ height: "var(--row-height)" }}
 						>
 							<Icon name="folder-open" size={16} />

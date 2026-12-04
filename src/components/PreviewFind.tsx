@@ -2,6 +2,7 @@ import { useEffect, useState, type RefObject } from "react";
 import { COMBOS, matchesCombo } from "../lib/shortcuts";
 import { useFind } from "../lib/use-find";
 import { FindBar } from "./FindBar";
+import { findShown } from "../lib/shown";
 
 type PreviewFindProps = {
 	/** What is searched: every piece of text inside it. */
@@ -23,7 +24,7 @@ export function PreviewFind({ container, version, finding, onFinding }: PreviewF
 
 	useEffect(() => {
 		function onKey(event: KeyboardEvent) {
-			if (!matchesCombo(event, COMBOS.find) || document.querySelector("[role='dialog']")) return;
+			if (!matchesCombo(event, COMBOS.find) || findShown("[role='dialog']")) return;
 			event.preventDefault();
 			onFinding(true);
 		}

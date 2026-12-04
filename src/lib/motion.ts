@@ -14,6 +14,26 @@ export function stagger(index: number): CSSProperties {
 	return { animationDelay: `${Math.min(index, MAX_STAGGERED) * STEP}ms` };
 }
 
+/**
+ * Ends every arrival under `root` where it lands, at once. A screen that was
+ * hidden and shows again starts its CSS animations over, because that is what
+ * coming back from `display: none` does, and rows that were already there
+ * would rise into place a second time. Run before the paint that shows it.
+ *
+ * The root's own animation is left to play, since the screen itself is what
+ * arrives. One that never ends (a placeholder's pulse) is left alone too.
+ */
+export function settleArrivals(root: HTMLElement): void {
+	for (const animation of root.getAnimations({ subtree: true })) {
+		if (!(animation instanceof CSSAnimation)) continue;
+		const effect = animation.effect;
+		if (!effect || (effect instanceof KeyframeEffect && effect.target === root)) continue;
+		const end = effect.getComputedTiming().endTime;
+		if (typeof end !== "number" || !Number.isFinite(end)) continue;
+		animation.finish();
+	}
+}
+
 /** Whether the person asked the system for less movement. */
 export function prefersReducedMotion(): boolean {
 	return typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;

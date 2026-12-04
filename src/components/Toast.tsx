@@ -5,6 +5,7 @@ import { isFailureMessage } from "@/lib/errors";
 import { COMBOS, matchesCombo } from "@/lib/shortcuts";
 import { Button } from "./Button";
 import { Icon } from "./Icon";
+import { findShown } from "../lib/shown";
 
 const DISMISS_AFTER_MS = 8000;
 
@@ -60,7 +61,7 @@ export function Toast({ message, tone, actionLabel, onAction, onDismiss }: Toast
 			if (event.defaultPrevented || !matchesCombo(event, COMBOS.undo)) return;
 			const target = event.target;
 			if (target instanceof HTMLElement && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName))) return;
-			if (document.querySelector("[role='dialog']")) return;
+			if (findShown("[role='dialog']")) return;
 			event.preventDefault();
 			latestAct.current();
 		}

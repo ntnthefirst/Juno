@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { findShown } from "../../lib/shown";
 
 type RenameFieldProps = {
 	value: string;
@@ -37,7 +38,7 @@ export function RenameField({ value, onCommit, onCancel }: RenameFieldProps) {
 					? `[data-tree-node="${CSS.escape(node)}"]`
 					: null;
 		window.requestAnimationFrame(() => {
-			const next = selector ? document.querySelector<HTMLElement>(selector) : null;
+			const next = selector ? findShown<HTMLElement>(selector) : null;
 			next?.focus({ preventScroll: true });
 		});
 	}

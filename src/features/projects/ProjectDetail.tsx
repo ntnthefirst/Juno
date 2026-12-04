@@ -49,6 +49,7 @@ import { StorageDialog } from "./StorageDialog";
 import { dayLabel, formatDuration } from "./time-format";
 import { listAllThreads } from "../../lib/list-all-threads";
 import { RecordSkeleton } from "../../components/RecordSkeleton";
+import { findShown } from "../../lib/shown";
 
 export type ProjectTab = "activity" | "documents" | "mail" | "time" | "calendar";
 
@@ -301,7 +302,7 @@ export function ProjectDetail({
 		if (!opened) return;
 		function onKey(event: KeyboardEvent) {
 			// Delete in a file preview or a side panel means the thing shown there, not the project.
-			if (event.defaultPrevented || document.querySelector("[role='dialog'], [data-side-panel], [data-full-preview]")) return;
+			if (event.defaultPrevented || findShown("[role='dialog'], [data-side-panel], [data-full-preview]")) return;
 			if (matchesCombo(event, COMBOS.openFolder)) {
 				event.preventDefault();
 				openFolder();

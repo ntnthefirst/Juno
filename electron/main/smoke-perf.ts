@@ -202,7 +202,7 @@ const HELPERS = `
 		while (performance.now() - start < timeout) {
 			await frame();
 			if (firstFrame < 0) firstFrame = Math.round(performance.now() - start);
-			const busy = document.querySelector("main .animate-pulse, main [aria-busy=true]");
+			const busy = document.querySelector("main[data-shown] .animate-pulse, main[data-shown] [aria-busy=true]");
 			if (!busy && performance.now() - last > 150) break;
 		}
 		observer.disconnect();
@@ -211,6 +211,9 @@ const HELPERS = `
 		return { first: firstFrame, done, ...(busiest ? { busiest } : {}) };
 	};
 	const nav = (id) => document.querySelector("nav button[data-nav=" + id + "]");
+	// A mode shows as it was left. Chosen again while it is on show, it goes
+	// back to its list, which is where a walk that opens a record starts from.
+	const fresh = async (id) => { nav(id).click(); await frame(); await frame(); nav(id).click(); };
 	const find = (selector, text) => [...document.querySelectorAll(selector)].find((node) => node.textContent.includes(text));
 	const appear = async (selector, text, timeout = 5000) => {
 		const start = performance.now();
@@ -324,11 +327,11 @@ async function screens(window: BrowserWindow): Promise<void> {
 				nav(id).click();
 				let shown = -1;
 				while (performance.now() - start < 5000) {
-					if ((document.querySelector("main")?.textContent ?? "").includes(expect[id])) { shown = Math.round(performance.now() - start); break; }
+					if ((document.querySelector("main[data-shown]")?.textContent ?? "").includes(expect[id])) { shown = Math.round(performance.now() - start); break; }
 					await frame();
 				}
 				const time = await settle(start);
-				out.push({ id, shown,  ...time, ...takeLong(), nodes: document.querySelectorAll("main *").length, ...takeFrames() });
+				out.push({ id, shown,  ...time, ...takeLong(), nodes: document.querySelectorAll("main[data-shown] *").length, ...takeFrames() });
 			}
 			nav("mail").click();
 			await wait(400);
@@ -350,22 +353,72 @@ async function screens(window: BrowserWindow): Promise<void> {
 	}
 }
 
+/**
+ * Leaving a mode with a record open and coming back to it: the record has to
+ * be there still, at once, with the list under it scrolled where it was.
+ */
+async function returns(window: BrowserWindow): Promise<void> {
+	const result = (await window.webContents.executeJavaScript(`(async () => {
+		${HELPERS}
+		await fresh("clients");
+		await settle(performance.now());
+		const scroller = [...document.querySelectorAll("main[data-shown] *")].find((el) => el.scrollHeight > el.clientHeight + 200 && getComputedStyle(el).overflowY !== "visible");
+		if (!scroller) return { missing: 1 };
+		scroller.scrollTop = 900;
+		await frame();
+		const scrolled = scroller.scrollTop;
+		nav("mail").click();
+		await settle(performance.now());
+		takeLong();
+		const back = performance.now();
+		nav("clients").click();
+		await frame();
+		const list_ms = Math.round(performance.now() - back);
+		const kept_scroll = scroller.isConnected && Math.abs(scroller.scrollTop - scrolled) < 2 ? 1 : 0;
+		const row = await appear("main[data-shown] tbody tr", "Perf client 020");
+		if (!row) return { missing: 1 };
+		row.click();
+		await settle(performance.now());
+		nav("mail").click();
+		await settle(performance.now());
+		const start = performance.now();
+		nav("clients").click();
+		let shown = -1;
+		while (performance.now() - start < 3000) {
+			const main = document.querySelector("main[data-shown]");
+			if (main?.getAttribute("data-screen") === "clients" && main.textContent.includes("Perf client 020") && !main.textContent.includes("Perf client 021")) { shown = Math.round(performance.now() - start); break; }
+			await frame();
+		}
+		const time = await settle(start);
+		const out = { list_ms, kept_scroll, record_shown: shown, ...time, ...takeLong() };
+		await fresh("clients");
+		nav("mail").click();
+		await wait(400);
+		return out;
+	})()`)) as Record<string, number>;
+	print("return.clients", result);
+	if (result.kept_scroll === 0) throw new Error("Smoke: the Clients list lost its scroll on the way back from Mail.");
+	if (typeof result.record_shown === "number" && result.record_shown < 0) {
+		throw new Error("Smoke: the client that was open was not there on the way back from Mail.");
+	}
+}
+
 async function records(window: BrowserWindow): Promise<void> {
 	// `before` is the clicks that bring the record into view first and are not
 	// timed: pages and files are on their client's Documents tab (decision 81).
-	const row = "main tbody tr";
-	const documentsTab = { selector: "main [role=tab]", text: "Documents" };
+	const row = "main[data-shown] tbody tr";
+	const documentsTab = { selector: "main[data-shown] [role=tab]", text: "Documents" };
 	// `held`: one click on a file or a page is held for the double-click time
 	// before it opens (lib/click-timing.ts), so the figure waits that out and
 	// includes it, as the person does. A client and a project open on one
 	// click, which is what `open` below makes of a row of theirs.
 	const steps: Array<{ name: string; screen: string; selector: string; text: string; before?: { selector: string; text: string }[]; held?: boolean }> = [
-		{ name: "client", screen: "clients", selector: "main tbody tr", text: "Perf client 007" },
-		{ name: "project", screen: "projects", selector: "main [data-list-row]", text: "Perf project 003" },
-		{ name: "thread", screen: "mail", selector: "main li, main button, main tr, main [role=row]", text: "Perf thread 0398" },
+		{ name: "client", screen: "clients", selector: "main[data-shown] tbody tr", text: "Perf client 007" },
+		{ name: "project", screen: "projects", selector: "main[data-shown] [data-list-row]", text: "Perf project 003" },
+		{ name: "thread", screen: "mail", selector: "main[data-shown] li, main[data-shown] button, main[data-shown] tr, main[data-shown] [role=row]", text: "Perf thread 0398" },
 		{ name: "documents", screen: "clients", selector: documentsTab.selector, text: documentsTab.text, before: [{ selector: row, text: "Perf client 006" }] },
-		{ name: "file", screen: "clients", selector: "main [data-explorer-item]", text: "Perf file 010", before: [{ selector: row, text: "Perf client 006" }, documentsTab], held: true },
-		{ name: "page", screen: "clients", selector: "main [data-explorer-item]", text: "Perf page 05", before: [{ selector: row, text: "Perf client 005" }, documentsTab], held: true },
+		{ name: "file", screen: "clients", selector: "main[data-shown] [data-explorer-item]", text: "Perf file 010", before: [{ selector: row, text: "Perf client 006" }, documentsTab], held: true },
+		{ name: "page", screen: "clients", selector: "main[data-shown] [data-explorer-item]", text: "Perf page 05", before: [{ selector: row, text: "Perf client 005" }, documentsTab], held: true },
 	];
 	for (const step of steps) {
 		const ipc = startIpcTimings();
@@ -374,7 +427,7 @@ async function records(window: BrowserWindow): Promise<void> {
 			// One click on a row of a list opens it, and Mail shows the
 			// selected row beside the list, so the click is the whole act.
 			const open = (node) => node.click();
-			nav(${JSON.stringify(step.screen)}).click();
+			await fresh(${JSON.stringify(step.screen)});
 			await settle(performance.now());
 			for (const before of ${JSON.stringify(step.before ?? [])}) {
 				const found = await appear(before.selector, before.text);
@@ -424,6 +477,9 @@ async function records(window: BrowserWindow): Promise<void> {
 	// arrive, and what a fast scroll costs per frame.
 	const list = (await window.webContents.executeJavaScript(`(async () => {
 		${HELPERS}
+		// Built again from nothing, which is what choosing the mode on show does.
+		nav("clients").click();
+		await settle(performance.now());
 		takeLong();
 		takeFrames();
 		const start = performance.now();
@@ -431,13 +487,13 @@ async function records(window: BrowserWindow): Promise<void> {
 		let first = -1;
 		let rows = 0;
 		while (performance.now() - start < 10000) {
-			rows = document.querySelectorAll("main tbody tr").length;
+			rows = document.querySelectorAll("main[data-shown] tbody tr").length;
 			if (rows > 0 && first < 0) first = Math.round(performance.now() - start);
 			if (rows >= 500) break;
 			await frame();
 		}
 		const all = Math.round(performance.now() - start);
-		const scroller = [...document.querySelectorAll("main *")].find((el) => el.scrollHeight > el.clientHeight + 200 && getComputedStyle(el).overflowY !== "visible");
+		const scroller = [...document.querySelectorAll("main[data-shown] *")].find((el) => el.scrollHeight > el.clientHeight + 200 && getComputedStyle(el).overflowY !== "visible");
 		const frames = [];
 		if (scroller) {
 			let last = performance.now();
@@ -539,7 +595,21 @@ export async function runPerfProbe(window: BrowserWindow, marks: BootMarks): Pro
 	print("seed", seeded);
 	print("reload", { shell_ms: await reload(window) });
 
+	// The other modes are read and built behind the first once it is idle
+	// (App.tsx). A person rarely changes mode in the first second, so the
+	// walk waits for that to finish and says how long it took.
+	const warm = (await window.webContents.executeJavaScript(`(async () => {
+		const start = performance.now();
+		while (performance.now() - start < 15000) {
+			if (window.document.querySelectorAll("main[data-screen]").length >= 5 && !window.document.querySelector("main[data-laying]")) break;
+			await new Promise((r) => setTimeout(r, 50));
+		}
+		return { ms: Math.round(performance.now() - start), sheets: window.document.querySelectorAll("main[data-screen]").length };
+	})()`)) as Record<string, number>;
+	print("warm", warm);
+
 	await screens(window);
+	await returns(window);
 	await records(window);
 	if (unsettled.length > 0) {
 		throw new Error(`Smoke: these never stopped changing, which is a render loop: ${unsettled.join("; ")}`);

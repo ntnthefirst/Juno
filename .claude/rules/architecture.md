@@ -167,6 +167,23 @@ A renderer never asks which window it is over IPC. It reads its own URL.
 - Data access goes through one typed client wrapper over the preload bridge in
   `src/lib/`, not scattered `window.juno.*` calls in components.
 - No state-management library. React state plus the query cache is the toolchain.
+- **A mode stays built while another is on show** (decision 94). Its sheet is
+  hidden, not unmounted, so its state is kept, its effects stop, and they run
+  again when it is shown. It is hidden with `content-visibility: hidden` and
+  never `display: none` (`app/kept-sheet.ts`), so it is still laid out: do
+  not hide a sheet, or anything as large, by taking it out of the layout.
+  Four things follow for a screen:
+  - What it reads on mounting it reads again on every return, so a read
+    stores its answer through `keepSame` (`lib/keep-same.ts`) and never sets
+    a loading state over rows it is already showing.
+  - Its first read is kept in a slot from `lib/warm.ts`, and the screen starts
+    from that slot. The read lives in a file beside the screen
+    (`client-rows.ts`, `mail-start.ts`) so `app/warm-up.ts` can make it too.
+  - A check for something on the page (an open dialog, a preview, a field)
+    uses `findShown` (`lib/shown.ts`), never `document.querySelector`, which
+    also finds the one in a mode that is hidden.
+  - It draws into the title bar only through `TitleBarSlot`, which is empty
+    for a screen that is not on show.
 
 ## 6. Where business logic may and may not live
 

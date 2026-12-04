@@ -21,6 +21,7 @@ import { AttachMenu } from "./AttachMenu";
 import { AttachmentRows } from "./AttachmentRows";
 import { RecipientField } from "./RecipientField";
 import { useDraftAttachments } from "./use-draft-attachments";
+import { findShown } from "../../lib/shown";
 
 export type ComposeSeed = {
 	accountId?: string;
@@ -96,7 +97,7 @@ export function ComposePage({
 			window.requestAnimationFrame(() => {
 				const active = document.activeElement;
 				if (active !== null && active !== document.body) return;
-				document.querySelector<HTMLElement>(`[data-row-id="${CSS.escape(openerRow)}"]`)?.focus({ preventScroll: true });
+				findShown<HTMLElement>(`[data-row-id="${CSS.escape(openerRow)}"]`)?.focus({ preventScroll: true });
 			});
 		};
 	}, [openerRow]);
@@ -498,7 +499,7 @@ export function ComposePage({
 		function onKey(event: KeyboardEvent) {
 			// The recipient suggestions take their own Escape first.
 			if (event.key !== "Escape" || event.defaultPrevented) return;
-			if (document.querySelector("[role='dialog']")) return;
+			if (findShown("[role='dialog']")) return;
 			void handleClose();
 		}
 		window.addEventListener("keydown", onKey);

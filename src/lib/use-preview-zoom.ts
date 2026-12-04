@@ -11,6 +11,7 @@ import {
 	zoomOut,
 	type Zoom,
 } from "./preview-zoom";
+import { findShown } from "./shown";
 
 export type PreviewZoom = {
 	zoom: Zoom;
@@ -71,7 +72,7 @@ export function usePreviewZoom(fitScale: number, area: RefObject<HTMLElement | n
 		function onKey(event: KeyboardEvent) {
 			if (event.defaultPrevented || isTyping(event.target)) return;
 			// A question on top answers its own keys.
-			if (document.querySelector("[role='dialog']")) return;
+			if (findShown("[role='dialog']")) return;
 			const command = zoomCommandFor(event);
 			if (!command) return;
 			event.preventDefault();

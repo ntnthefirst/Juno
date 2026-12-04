@@ -1,6 +1,7 @@
 import { useEffect, type ReactNode } from "react";
 import { CheckIcon, ChevronLeftIcon } from "@heroicons/react/24/outline";
 import { softStroke } from "./icon-stroke";
+import { findShown } from "../lib/shown";
 
 export type FormStep = {
 	/** Shown in the rail. Two words at most: it is a label, not a sentence. */
@@ -74,7 +75,7 @@ export function FormPage({
 			// closing, a search clearing), so it is not a request to leave.
 			if (event.key !== "Escape" || event.defaultPrevented) return;
 			// Not while a select is open or a confirmation is over the top of this.
-			if (document.querySelector("[role='dialog']")) return;
+			if (findShown("[role='dialog']")) return;
 			onBack();
 		};
 		window.addEventListener("keydown", onKey);

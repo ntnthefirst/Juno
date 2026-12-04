@@ -3,6 +3,8 @@ import type { DocumentRecord, ReferenceItem } from "@shared/types";
 import { messageOf } from "../../lib/errors";
 import { useRecordsChanged } from "../../lib/new-record";
 import { onDocumentsChanged } from "../../lib/pdf-drop";
+import { warmFamily } from "../../lib/warm";
+import { keepSame } from "../../lib/keep-same";
 
 /** Whose documents: a client's (with its projects'), a project's, or the Files place, those kept under neither. */
 export type DocumentsScope = { clientId: string } | { projectId: string } | { files: true };
@@ -25,6 +27,23 @@ function read(scope: DocumentsScope): Promise<DocumentRecord[]> {
 	return window.juno.documents.list({ projectId: scope.projectId });
 }
 
+function keyOf(scope: DocumentsScope): string {
+	return "files" in scope ? "files" : "clientId" in scope ? `client:${scope.clientId}` : `project:${scope.projectId}`;
+}
+
+type Listed = { records: DocumentRecord[]; statuses: ReferenceItem[] };
+
+/** What each Documents tab last read, by whose it is: what the tab starts from. */
+const listed = warmFamily<Listed>("documents");
+
+/** Reads a record's documents with their statuses, and keeps them for the next mount. */
+export async function readRecordDocuments(scope: DocumentsScope): Promise<Listed> {
+	const [records, set] = await Promise.all([read(scope), window.juno.reference.getSet("document_status")]);
+	const value = { records, statuses: set ? set.items : [] };
+	listed(keyOf(scope)).keep(value);
+	return value;
+}
+
 /**
  * The documents a Documents tab draws, read again whenever they change: by a
  * drop or an import in this window, by a new client or project made in the
@@ -32,10 +51,14 @@ function read(scope: DocumentsScope): Promise<DocumentRecord[]> {
  * came back as a version (decision 75).
  */
 export function useRecordDocuments(scope: DocumentsScope): RecordDocuments {
-	const [load, setLoad] = useState<RecordDocumentsLoad>({ status: "loading" });
+	const key = keyOf(scope);
+	// What the tab last read is there on the first frame, and the read below replaces it.
+	const [load, setLoad] = useState<RecordDocumentsLoad>(() => {
+		const last = listed(key).read();
+		return last ? { status: "ready", ...last } : { status: "loading" };
+	});
 	const [changedOutside, setChangedOutside] = useState<{ ids: string[]; at: number }>({ ids: [], at: 0 });
 	const [stamp, setStamp] = useState(0);
-	const key = "files" in scope ? "files" : "clientId" in scope ? `client:${scope.clientId}` : `project:${scope.projectId}`;
 
 	const reload = useCallback(() => setStamp((value) => value + 1), []);
 
@@ -43,9 +66,9 @@ export function useRecordDocuments(scope: DocumentsScope): RecordDocuments {
 		let cancelled = false;
 		const wanted: DocumentsScope =
 			key === "files" ? { files: true } : key.startsWith("client:") ? { clientId: key.slice(7) } : { projectId: key.slice(8) };
-		Promise.all([read(wanted), window.juno.reference.getSet("document_status")])
-			.then(([records, set]) => {
-				if (!cancelled) setLoad({ status: "ready", records, statuses: set ? set.items : [] });
+		readRecordDocuments(wanted)
+			.then((value) => {
+				if (!cancelled) setLoad((before) => keepSame<RecordDocumentsLoad>(before, { status: "ready", ...value }));
 			})
 			.catch((cause: unknown) => {
 				if (!cancelled) setLoad({ status: "error", message: messageOf(cause) });

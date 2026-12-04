@@ -1,11 +1,113 @@
 # Todo
 
-What is genuinely still open. The first part is what only Nathan can do or
-decide. The second is what code could still do. The third is what is left out
-on purpose, so nobody builds it by accident.
+What is genuinely still open. First what is asked for next, in order. Then
+what only Nathan can do or decide, what code could still do, and what is left
+out on purpose, so nobody builds it by accident.
 
 The Figma screen passes are finished: every frame has been compared with the
 app and what still differs is listed at the end, with the reason it was left.
+
+---
+
+## Next, in this order
+
+Asked for on 2026-12-04. Each is drawn in the Figma file and agreed before any
+code is written.
+
+### 1. An approval that covers more than one action
+
+Today a person approves each thing an agent sends, signs, files or deletes,
+one at a time. A bulk call is already one request that lists every row, but
+nothing is remembered from one request to the next (decisions 44 and 57, and
+`.claude/rules/mcp.md` section 4: "No confirm once, apply to all. No remembered
+consent"). The owner wants that to give: one yes can cover a batch, such as
+twenty mails, or a stretch of work, such as one conversation with an agent.
+
+This replaces a rule, so it starts with a new decision that amends 44 and 57
+and rewrites that section. What the decision has to say:
+
+- **What a yes covers.** A grant is offered on the request itself, beside
+  Approve: this one only, the rest of this batch, or this conversation. It
+  names the permission row (send, file and so on), a ceiling on the count, and
+  what it is limited to (these recipients, this client, this project, this
+  account). Anything outside it parks as it does now.
+- **How it ends.** When the count is used up, after a set time, when Juno is
+  locked or quit, when the client disconnects, and whenever the owner ends it
+  from the Agent tab. It is never kept across a restart and never becomes a
+  setting.
+- **What it can never cover.** Proposed: signing, a permanent delete, mailbox
+  rules, calendar subscriptions, and anything an automation runs. Sending and
+  filing are what it is for. The owner picks the list.
+- **Where it is enforced.** In the service, with the gate
+  (`services/agent-actions.ts`, `services/agent-permissions.ts`), so IPC and
+  MCP read the same grant. No tool makes, widens or renews one: that is a
+  person in the window, as `agent.approve` is.
+- **What the owner still sees.** Every action done under a grant is in the
+  audit log with the grant it ran under, the Agent tab shows live grants with
+  what is left of each and a button to end it, and a mail sent this way is in
+  Sent like any other.
+- **Wording.** The request says what the yes covers in plain words before it
+  is given ("Send this and up to 19 more to clients of Noir koffiebar, for the
+  next 30 minutes").
+
+Then: the grant table or in-memory store (it does not outlive the run, so
+likely memory, with the audit rows in the database), the gate, the Agent tab,
+`host.test.ts` and the permission tests, the rules files, and release notes
+that say plainly what changed about approvals.
+
+### 2. Preview the hundred most used file types
+
+A preview knows PDF, Word, PowerPoint, Excel and CSV, iWork, pictures (PNG,
+JPEG, GIF, WebP, BMP, ICO, AVIF, SVG) and about fifty text and code types, XML
+and TSV among them, shown as their source (`services/file-kind.ts`,
+`services/file-preview.ts`). Everything else shows its Windows thumbnail or
+nothing. First step: write the list of a hundred, by how often a small
+business meets them, and sort each into one of these.
+
+- **Already shown.** Nothing to do but the label and the icon.
+- **Shown as text, and worth more.** TSV as a table like CSV. XML and JSON
+  folded and coloured. Markdown drawn. An `.eml` or `.msg` as a message, with
+  the mail sanitiser. `.ics` as its events and `.vcf` as its cards.
+- **Needs a decoder.** HEIC, TIFF, PSD and the camera raw formats, decoded in
+  the main process to a picture. Older `.xls` and `.ods`. EPUB.
+- **Needs a viewer.** Audio and video (MP3, WAV, M4A, MP4, MOV, WebM) with
+  the player Chromium has, which means a media source in the content policy
+  for the preview address and nothing else. A ZIP, 7z or RAR as a list of
+  what is inside, never unpacked to run. A font file as a specimen.
+- **3D.** STL, OBJ, PLY, 3MF, glTF and GLB, with a viewer bundled in the
+  renderer (the content policy allows no CDN) that turns and zooms the
+  model. A compressed GLB needs a WebAssembly decoder, which the content
+  policy refuses today, so either those are left out or the policy change is
+  its own decision. FBX,
+  STEP, IGES and the CAD formats have no small honest reader: say so in the
+  preview and offer Open in its app. DXF can be drawn; DWG cannot.
+- **Cannot be shown.** Say what the file is and offer Open in its app. No
+  blank page.
+
+Each kind that gets a preview also needs: its family in `file-kind.ts` with a
+test, a media type in `shared/mime`, a label in `src/lib/file-type.ts`, an
+icon from `scripts/make-file-icons.mjs`, a size limit, the skeleton while it
+loads, Find where it has words, a drawing for an agent's `documents.view`
+(decision 87), and a line in the smoke walk. Every new parser reads a file a
+stranger sent: it runs with no network, never executes anything, and is
+bounded in time and memory (`.claude/rules/security.md` section 4).
+
+### 3. An attachment's preview without the column beside it
+
+In Mail, an attachment's full preview has a column at its right for keeping
+it in Documents: the client, the project, the link to the conversation, and
+Add to project files (`features/mail/AttachmentSaveColumn.tsx`, placed by
+`MessageView.tsx` through `FullPreview`'s `column`). The owner wants the
+column gone and the same thing shown better. Nothing it does may be lost:
+keeping the file, choosing where, linking the conversation, opening the
+document it already is, and adding it to the project.
+
+Draw it first. One direction to try: the preview takes the whole width, and
+its header says where the file will be kept as one line ("Keep in Noir
+koffiebar, Website") with Keep beside it and a small menu to change the
+place, turning into "Kept in Noir koffiebar, open it" once it is. The same
+header then serves a document's and a project file's preview, which have no
+column today.
 
 ---
 

@@ -9,7 +9,7 @@
 		"type": "git",
 		"url": "git+https://github.com/ntnthefirst/Juno.git"
 	},
-	"version": "1.4.11",
+	"version": "1.4.12",
 	"private": true,
 	"type": "module",
 	"main": "dist-electron/main.js",

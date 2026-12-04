@@ -109,6 +109,7 @@ scripts/                dev, build, smoke, the MCP bridge, icon generation
 | A colour, a size, a radius | `brand/tokens.css`, then copy to `src/styles/tokens.css` |
 | Window behaviour | `electron/main/windows/` |
 | What a right-click menu offers | `electron/main/services/menu-registry.ts` (the items), `menu-actions.ts` (what the main process does itself), and the screen's handlers beside its `contextMenuFor` or `ActionMenu` (`src/lib/native-menu.ts`). A new kind is added to `shared/menu.ts` first |
+| What a mode keeps while another is on show, and what it starts from | The shell in `src/app/App.tsx` (which sheets are kept, what is restored on the way back), `src/app/ScreenSheet.tsx` (one kept screen), `src/app/kept-sheet.ts` (why a hidden one stays laid out), `src/app/warm-up.ts` (what is read and built while idle), `src/lib/warm.ts` (the last read, emptied by the lock) and `src/lib/keep-same.ts` (decision 94) |
 | Where a link to a record lands, and where closing it goes back to | `src/lib/open-entity.ts` (the requests), `src/lib/return-to.ts` (which open over the screen they came from), and the shell in `src/app/App.tsx` |
 
 ## The structural facts that will bite you

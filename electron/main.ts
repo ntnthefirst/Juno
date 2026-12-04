@@ -396,6 +396,9 @@ if (!app.requestSingleInstanceLock()) {
 		// Lets `npm run smoke` prove the real application boots, paints and reaches
 		// its database, rather than proving only that it compiles.
 		if (process.env.JUNO_SMOKE && window) {
+			// The walk looks at the sheet on show, never at the modes kept behind it.
+			const { lookOnlyAtWhatIsShown } = await import("./main/smoke-shown");
+			lookOnlyAtWhatIsShown(window.webContents);
 			// Electron 41 passes a single event object here. The old positional
 			// signature still fires but logs a deprecation warning on every message.
 			window.webContents.on("console-message", (event) => {
@@ -502,7 +505,7 @@ if (!app.requestSingleInstanceLock()) {
 									);
 									if (!reached) throw new Error(`Smoke: no way to reach the empty ${step.name} screen`);
 									const shown = (await window.webContents.executeJavaScript(
-										`document.querySelector("main")?.textContent ?? ""`,
+										`document.querySelector("main[data-shown]")?.textContent ?? ""`,
 									)) as string;
 									for (const text of step.text) {
 										if (!shown.includes(text)) throw new Error(`Smoke: the empty ${step.name} screen does not say "${text}"`);
@@ -1426,21 +1429,21 @@ if (!app.requestSingleInstanceLock()) {
 												return null;
 											};
 											if (${JSON.stringify(kind)} === "client") {
-												const row = await until(() => [...document.querySelectorAll("main table tbody tr[data-list-row]")].find((el) => [...el.querySelectorAll("td span")].some((part) => part.textContent.trim() === "obet")));
+												const row = await until(() => [...document.querySelectorAll("main[data-shown] table tbody tr[data-list-row]")].find((el) => [...el.querySelectorAll("td span")].some((part) => part.textContent.trim() === "obet")));
 												if (!row) return "no row for the client obet";
 												row.click();
 											} else {
 												const group = document.querySelector("[role=group][aria-label=Layout]");
 												const cards = group ? [...group.querySelectorAll("button")].find((el) => el.getAttribute("aria-label") === "Cards") : null;
 												if (cards) { cards.click(); await wait(400); }
-												const card = await until(() => [...document.querySelectorAll("main ul > li > [data-list-row]")].find((el) => el.textContent.includes("Ontwikkelovereenkomst site")));
+												const card = await until(() => [...document.querySelectorAll("main[data-shown] ul > li > [data-list-row]")].find((el) => el.textContent.includes("Ontwikkelovereenkomst site")));
 												if (!card) return "no card for the project Ontwikkelovereenkomst site";
 												card.click();
 											}
-											const tab = await until(() => [...document.querySelectorAll("main [role=tab]")].find((el) => el.textContent.trim().startsWith("Documents")));
+											const tab = await until(() => [...document.querySelectorAll("main[data-shown] [role=tab]")].find((el) => el.textContent.trim().startsWith("Documents")));
 											if (!tab) return "the record has no Documents tab";
 											tab.click();
-											const listed = await until(() => document.querySelector("main [data-explorer-item]"), 60);
+											const listed = await until(() => document.querySelector("main[data-shown] [data-explorer-item]"), 60);
 											return listed ? "ok" : "the Documents tab lists nothing";
 										})()`,
 									) as Promise<string>;
@@ -1456,11 +1459,11 @@ if (!app.requestSingleInstanceLock()) {
 									const opened = (await window.webContents.executeJavaScript(
 										`(async () => {
 											const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-											const rows = () => [...document.querySelectorAll("main [data-explorer-item]")];
+											const rows = () => [...document.querySelectorAll("main[data-shown] [data-explorer-item]")];
 											for (let tries = 0; tries < 40 && !rows().some((el) => el.textContent.includes("Bonnetje bouwmarkt")); tries++) await wait(150);
 											if (!rows().some((el) => el.textContent.includes("Bonnetje bouwmarkt"))) return "Files does not list the file kept under nothing";
 											if (rows().some((el) => el.textContent.includes("Ontwikkelovereenkomst"))) return "Files lists a client's document";
-											const section = document.querySelector("main section[aria-label='Files']");
+											const section = document.querySelector("main[data-shown] section[aria-label='Files']");
 											if (!section) return "no Files section";
 											const heading = section.querySelector("h3");
 											if (!heading || heading.textContent.trim() !== "Files") return "the heading is not Files";
@@ -1524,12 +1527,12 @@ if (!app.requestSingleInstanceLock()) {
 										`(async () => {
 											const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 											await wait(500);
-											const row = [...document.querySelectorAll("main [data-explorer-item]")].find((el) => el.textContent.includes("Oak dining table, quote"));
+											const row = [...document.querySelectorAll("main[data-shown] [data-explorer-item]")].find((el) => el.textContent.includes("Oak dining table, quote"));
 											if (!row) return "the page is not on its client's Documents tab";
 											if (!row.textContent.includes("Page")) return "the row does not say it is a page";
 											row.click();
 											await wait(1100);
-											const main = document.querySelector("main");
+											const main = document.querySelector("main[data-shown]");
 											if (!main.querySelector("[role=toolbar][aria-label=Format]")) return "no format toolbar";
 											if (!main.querySelector("table")) return "the table is not drawn";
 											// The toolbar draws a link and a picture button, a link in the text is a link,
@@ -1545,7 +1548,7 @@ if (!app.requestSingleInstanceLock()) {
 											document.dispatchEvent(new KeyboardEvent("keydown", { key: "f", ctrlKey: true, bubbles: true }));
 											window.dispatchEvent(new KeyboardEvent("keydown", { key: "f", ctrlKey: true, bubbles: true }));
 											await wait(300);
-											const findInput = document.querySelector("input[aria-label='Find']") ?? [...document.querySelectorAll("main input")].find((el) => /find/i.test(el.getAttribute("aria-label") ?? "") || /find/i.test(el.placeholder ?? ""));
+											const findInput = document.querySelector("input[aria-label='Find']") ?? [...document.querySelectorAll("main[data-shown] input")].find((el) => /find/i.test(el.getAttribute("aria-label") ?? "") || /find/i.test(el.placeholder ?? ""));
 											if (!findInput) return "the find bar did not open";
 											const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
 											setValue.call(findInput, "hardwax");
@@ -1571,19 +1574,19 @@ if (!app.requestSingleInstanceLock()) {
 									// the agent call above has to be on it with its arguments.
 									const shown = await window.webContents.executeJavaScript(
 										`(() => {
-											const text = document.querySelector("main").textContent;
+											const text = document.querySelector("main[data-shown]").textContent;
 											if (!text.includes("Waiting for you")) return "no waiting section";
 											if (!text.includes("parked-by-agent")) return "the request is not shown";
 											// A request is written in words: the mail it would send and
 											// the records it names as buttons that open them, not ids.
 											if (!text.includes("Offerte website") || !text.includes("Beste Laura")) return "the mail to send is not shown";
-											if (!document.querySelector("main button[title^='Open ']")) return "no record is named as a link";
+											if (!document.querySelector("main[data-shown] button[title^='Open ']")) return "no record is named as a link";
 											// What has been answered stays in the list, with the sentence for each and, for a
 											// mail the person sent, a way to read it.
 											if (!text.includes("Answered")) return "no answered section";
 											if (!text.includes("You rejected it at")) return "the rejected request is not answered";
 											if (!text.includes("the request closed on its own")) return "the closed request is not answered";
-											if (![...document.querySelectorAll("main button")].some((el) => el.textContent.trim() === "View mail")) return "no View mail on the closed request";
+											if (![...document.querySelectorAll("main[data-shown] button")].some((el) => el.textContent.trim() === "View mail")) return "no View mail on the closed request";
 											if (text.includes("(id:") || /[0-9a-f]{8}-[0-9a-f]{4}-/.test(text.split("Technical details")[0])) return "a raw id is on a request";
 											const approve = [...document.querySelectorAll("button")].find((el) => el.textContent.trim() === "Approve");
 											return approve ? "ok" : "no approve button";
@@ -1599,7 +1602,7 @@ if (!app.requestSingleInstanceLock()) {
 									const grid = (await window.webContents.executeJavaScript(
 										`(async () => {
 											await new Promise((r) => setTimeout(r, 400));
-											const main = document.querySelector("main");
+											const main = document.querySelector("main[data-shown]");
 											if (!document.querySelector("[role=group][aria-label=Layout]")) return "no layout switcher";
 											const cards = main.querySelectorAll("ul > li > [data-list-row]");
 											if (cards.length < 3) return "only " + cards.length + " cards";
@@ -1620,18 +1623,18 @@ if (!app.requestSingleInstanceLock()) {
 									const switched = (await window.webContents.executeJavaScript(
 										`(async () => {
 											const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-											const main = document.querySelector("main");
+											const main = document.querySelector("main[data-shown]");
 											const group = document.querySelector("[role=group][aria-label=Layout]");
 											if (!group) return "no layout switcher";
 											const button = (label) => [...group.querySelectorAll("button")].find((el) => el.getAttribute("aria-label") === label);
 											if (!button("List")) return "no list layout";
 											button("List").click();
 											await wait(500);
-											if (!document.querySelector("main table tbody tr")) return "the list layout drew no rows";
-											if (document.querySelector("main table img")) return "the list layout still draws thumbnails";
+											if (!document.querySelector("main[data-shown] table tbody tr")) return "the list layout drew no rows";
+											if (document.querySelector("main[data-shown] table img")) return "the list layout still draws thumbnails";
 											button("Rows").click();
 											await wait(500);
-											if (!document.querySelector("main table img")) return "the rows layout draws no thumbnails";
+											if (!document.querySelector("main[data-shown] table img")) return "the rows layout draws no thumbnails";
 											return "ok";
 										})()`,
 									)) as string;
@@ -1666,11 +1669,11 @@ if (!app.requestSingleInstanceLock()) {
 											const group = document.querySelector("[role=group][aria-label=Layout]");
 											const cards = group ? [...group.querySelectorAll("button")].find((el) => el.getAttribute("aria-label") === "Cards") : null;
 											if (cards) { cards.click(); await wait(400); }
-											const own = [...document.querySelectorAll("main ul > li > [data-list-row]")].find((el) => el.textContent.includes("Juno"));
+											const own = [...document.querySelectorAll("main[data-shown] ul > li > [data-list-row]")].find((el) => el.textContent.includes("Juno"));
 											if (!own) return "no card for the project with no client";
 											own.click();
 											await wait(800);
-											const main = document.querySelector("main");
+											const main = document.querySelector("main[data-shown]");
 											// A project opens on Activity: the details, links, commands and
 											// notes, then the timeline under them.
 											const first = main.querySelector("[role=tab]");
@@ -1726,8 +1729,8 @@ if (!app.requestSingleInstanceLock()) {
 											// page opens next, so it is closed here once it has been seen.
 											await window.juno.window.closeNewRecord(false);
 											await wait(400);
-											if (!document.querySelector("main").textContent.includes("Events and reminders linked to this project")) return "the calendar tab did not stay after adding an event";
-											document.querySelector("main [role=tab]").click();
+											if (!document.querySelector("main[data-shown]").textContent.includes("Events and reminders linked to this project")) return "the calendar tab did not stay after adding an event";
+											document.querySelector("main[data-shown] [role=tab]").click();
 											await wait(500);
 
 											// The "..." and Add menus are the platform's now (decision 59), drawn by
@@ -1781,7 +1784,7 @@ if (!app.requestSingleInstanceLock()) {
 											}
 										};
 										const clickTab = (label: string) =>
-											`const t = [...document.querySelectorAll("main [role=tab]")].find((el) => el.textContent.trim().replace(/\\d+$/, "") === ${JSON.stringify(label)}); t.click(); await new Promise((r) => setTimeout(r, 500));`;
+											`const t = [...document.querySelectorAll("main[data-shown] [role=tab]")].find((el) => el.textContent.trim().replace(/\\d+$/, "") === ${JSON.stringify(label)}); t.click(); await new Promise((r) => setTimeout(r, 500));`;
 										await shoot("activity", clickTab("Activity"));
 										await shoot("documents", clickTab("Documents"));
 										await shoot("mail", clickTab("Mail"));
@@ -1797,19 +1800,19 @@ if (!app.requestSingleInstanceLock()) {
 									const projectReturn = await window.webContents.executeJavaScript(
 										`(async () => {
 											const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-											const selectedTab = () => [...document.querySelectorAll("main [role=tab]")].find((el) => el.getAttribute("aria-selected") === "true")?.textContent.trim() ?? null;
+											const selectedTab = () => [...document.querySelectorAll("main[data-shown] [role=tab]")].find((el) => el.getAttribute("aria-selected") === "true")?.textContent.trim() ?? null;
 											// The project's documents are on its Documents tab.
-											[...document.querySelectorAll("main [role=tab]")].find((el) => el.textContent.trim().startsWith("Documents"))?.click();
+											[...document.querySelectorAll("main[data-shown] [role=tab]")].find((el) => el.textContent.trim().startsWith("Documents"))?.click();
 											await wait(500);
 											let row = null;
 											for (let waited = 0; waited < 4000 && !row; waited += 100) {
-												row = [...document.querySelectorAll("main [data-explorer-item]")].find((el) => el.textContent.includes("Smoke measurements"));
+												row = [...document.querySelectorAll("main[data-shown] [data-explorer-item]")].find((el) => el.textContent.includes("Smoke measurements"));
 												if (!row) await wait(100);
 											}
 											if (!row) return "the project's Documents tab has no row for its file";
 											const tab = selectedTab();
 											row.scrollIntoView({ block: "center" });
-											const scroller = [...document.querySelectorAll("main *")].find((el) => el.scrollTop > 0) ?? null;
+											const scroller = [...document.querySelectorAll("main[data-shown] *")].find((el) => el.scrollTop > 0) ?? null;
 											const top = scroller ? scroller.scrollTop : 0;
 											row.focus();
 											row.click();
@@ -1819,7 +1822,7 @@ if (!app.requestSingleInstanceLock()) {
 											document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
 											await wait(600);
 											if (document.querySelector("[data-full-preview]")) return "Escape left the preview open";
-											if (!document.querySelector("main [role=tablist]")) return "closing the preview did not return to the project";
+											if (!document.querySelector("main[data-shown] [role=tablist]")) return "closing the preview did not return to the project";
 											if (selectedTab() !== tab) return "closing the preview changed the project's tab from " + tab + " to " + selectedTab();
 											if (document.activeElement !== row) return "closing the preview did not give the focus back to the row";
 											if (scroller && Math.abs(scroller.scrollTop - top) > 2) return "closing the preview lost the scroll, " + scroller.scrollTop + " instead of " + top;
@@ -1836,14 +1839,14 @@ if (!app.requestSingleInstanceLock()) {
 											// can take a few seconds, so wait for a row instead of looking once.
 											let row = null;
 											for (let waited = 0; waited < 5000 && !row; waited += 250) {
-												row = document.querySelector("main table tbody tr[data-list-row]");
+												row = document.querySelector("main[data-shown] table tbody tr[data-list-row]");
 												if (!row) await new Promise((r) => setTimeout(r, 250));
 											}
 											if (!row) return "no client rows";
 											row.click();
 											// The record reads its details first, which a busy machine takes a while over.
-											for (let waited = 0; waited < 5000 && !document.querySelector("main [role=tablist]"); waited += 250) await new Promise((r) => setTimeout(r, 250));
-											const main = document.querySelector("main");
+											for (let waited = 0; waited < 5000 && !document.querySelector("main[data-shown] [role=tablist]"); waited += 250) await new Promise((r) => setTimeout(r, 250));
+											const main = document.querySelector("main[data-shown]");
 											if (!main.querySelector("[role=tablist]")) return "no tabs";
 											// Dates and reminders belong to the client too: the section is
 											// there, and adding one opens a page, not a dialog, and back
@@ -1876,7 +1879,7 @@ if (!app.requestSingleInstanceLock()) {
 											await new Promise((r) => setTimeout(r, 900));
 											await window.juno.window.closeNewRecord(false);
 											await new Promise((r) => setTimeout(r, 400));
-											if (!document.querySelector("main [role=tablist]")) return "the client did not stay after adding a reminder";
+											if (!document.querySelector("main[data-shown] [role=tablist]")) return "the client did not stay after adding a reminder";
 											const timeline = [...main.querySelectorAll("[role=tab]")].find((el) => el.textContent.trim() === "Activity");
 											if (!timeline) return "no activity tab";
 											timeline.click();
@@ -1908,7 +1911,7 @@ if (!app.requestSingleInstanceLock()) {
 									for (const tab of ["Projects", "Documents", "Mail", "Activity"]) {
 										const switched = await window.webContents.executeJavaScript(
 											`(async () => {
-												const el = [...document.querySelectorAll("main [role=tab]")].find((t) => t.textContent.trim().startsWith(${JSON.stringify(tab)}));
+												const el = [...document.querySelectorAll("main[data-shown] [role=tab]")].find((t) => t.textContent.trim().startsWith(${JSON.stringify(tab)}));
 												if (!el) return false;
 												el.click();
 												await new Promise((r) => setTimeout(r, 800));
@@ -1932,7 +1935,7 @@ if (!app.requestSingleInstanceLock()) {
 										// on the row it was opened from.
 										const previewed = await window.webContents.executeJavaScript(
 											`(async () => {
-												const row = document.querySelector("main [data-explorer-item]");
+												const row = document.querySelector("main[data-shown] [data-explorer-item]");
 												if (!row) return "no row";
 												row.focus();
 												row.click();
@@ -1963,7 +1966,7 @@ if (!app.requestSingleInstanceLock()) {
 												document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
 												await new Promise((r) => setTimeout(r, 600));
 												if (document.querySelector("[data-full-preview]")) return "Escape left the preview open";
-												const selected = [...document.querySelectorAll("main [role=tab]")].find((el) => el.getAttribute("aria-selected") === "true");
+												const selected = [...document.querySelectorAll("main[data-shown] [role=tab]")].find((el) => el.getAttribute("aria-selected") === "true");
 												if (!selected || !selected.textContent.trim().startsWith("Documents")) return "closing the preview did not return to the client's Documents tab";
 												if (document.activeElement?.getAttribute("data-explorer-item") !== window.__previewRow) return "closing the preview did not give the focus back to the row";
 												return "ok";
@@ -1980,7 +1983,7 @@ if (!app.requestSingleInstanceLock()) {
 											if (tabs.join(",") !== "Requests,Log,Automations") return "the tabs are " + tabs.join(",");
 											[...document.querySelectorAll("[role=tab]")].find((el) => el.textContent.trim().startsWith("Log")).click();
 											await new Promise((r) => setTimeout(r, 700));
-											const main = document.querySelector("main");
+											const main = document.querySelector("main[data-shown]");
 											if (!main.textContent.includes("kept for six months")) return "no log intro";
 											const badges = [...main.querySelectorAll("tbody span")].map((el) => el.textContent.trim());
 											if (!badges.includes("Read")) return "the log does not show a read";
@@ -2073,7 +2076,7 @@ if (!app.requestSingleInstanceLock()) {
 											window.__notesSmokeClient = made.id;
 											document.querySelector("nav button[data-nav=clients]").click();
 											await wait(900);
-											const row = [...document.querySelectorAll("main table tbody tr[data-list-row]")].find((el) => el.textContent.includes("Notes smoke"));
+											const row = [...document.querySelectorAll("main[data-shown] table tbody tr[data-list-row]")].find((el) => el.textContent.includes("Notes smoke"));
 											if (!row) return "no client row";
 											row.click();
 											await wait(700);
@@ -2159,7 +2162,7 @@ if (!app.requestSingleInstanceLock()) {
 										const result = (await window.webContents.executeJavaScript(
 											`(async () => {
 												const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-												const rows = () => [...document.querySelectorAll("main [data-explorer-item]")];
+												const rows = () => [...document.querySelectorAll("main[data-shown] [data-explorer-item]")];
 												const row = (text) => rows().find((el) => el.textContent.includes(text));
 												const until = async (find, tries = 40) => {
 													for (let at = 0; at < tries; at++) {
@@ -2180,7 +2183,7 @@ if (!app.requestSingleInstanceLock()) {
 									// list names the project of each document in a column of its own.
 									await step(
 										"list",
-										`const section = document.querySelector("main section[aria-label^='Documents of']");
+										`const section = document.querySelector("main[data-shown] section[aria-label^='Documents of']");
 										if (!section) return "no Documents tab";
 										const list = section.querySelector("[role=group][aria-label=Layout] button[aria-label=List]");
 										if (!list) return "no view switch on the tab";
@@ -2221,11 +2224,11 @@ if (!app.requestSingleInstanceLock()) {
 									// The same list as tiles, with the pictures they draw.
 									await step(
 										"tiles",
-										`const tiles = document.querySelector("main section[aria-label^='Documents of'] [role=group][aria-label=Layout] button[aria-label=Tiles]");
+										`const tiles = document.querySelector("main[data-shown] section[aria-label^='Documents of'] [role=group][aria-label=Layout] button[aria-label=Tiles]");
 										if (!tiles) return "no tile layout";
 										tiles.click();
 										await wait(400);
-										const picture = await until(() => document.querySelector("main [data-explorer-item] img"), 60);
+										const picture = await until(() => document.querySelector("main[data-shown] [data-explorer-item] img"), 60);
 										if (!picture) return "no tile drew a picture of its file";
 										await wait(900);
 										return "ok";`,
@@ -2233,7 +2236,7 @@ if (!app.requestSingleInstanceLock()) {
 									await shoot(prefix + "tiles");
 									await step(
 										"back to the list",
-										`document.querySelector("main section[aria-label^='Documents of'] [role=group][aria-label=Layout] button[aria-label=List]").click();
+										`document.querySelector("main[data-shown] section[aria-label^='Documents of'] [role=group][aria-label=Layout] button[aria-label=List]").click();
 										await wait(400);
 										return rows().length > 0 ? "ok" : "the list came back empty";`,
 									);
@@ -2345,7 +2348,7 @@ if (!app.requestSingleInstanceLock()) {
 											window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
 											await wait(400);
 											if (document.querySelector("[data-full-preview]")) return "Escape did not close the preview";
-											const selected = [...document.querySelectorAll("main [role=tab]")].find((el) => el.getAttribute("aria-selected") === "true");
+											const selected = [...document.querySelectorAll("main[data-shown] [role=tab]")].find((el) => el.getAttribute("aria-selected") === "true");
 											return selected && selected.textContent.trim().startsWith("Documents") ? "ok" : "closing the preview did not return to the Documents tab";`,
 										);
 
@@ -2356,7 +2359,7 @@ if (!app.requestSingleInstanceLock()) {
 											const file = new File([text], "Afspraken levering.txt", { type: "text/plain", lastModified: Date.now() });
 											const transfer = new DataTransfer();
 											transfer.items.add(file);
-											const target = document.querySelector("main section[aria-label^='Documents of']");
+											const target = document.querySelector("main[data-shown] section[aria-label^='Documents of']");
 											if (!target) return "no Documents tab to drop on";
 											target.dispatchEvent(new DragEvent("dragover", { dataTransfer: transfer, bubbles: true, cancelable: true }));
 											target.dispatchEvent(new DragEvent("drop", { dataTransfer: transfer, bubbles: true, cancelable: true }));
@@ -2952,7 +2955,7 @@ if (!app.requestSingleInstanceLock()) {
 											if (!html.value.includes("Welkom")) return "the HTML field does not hold the block";
 											if (!css.value.includes("font-style:italic")) return "the CSS field does not hold the block's style";
 											// A text block converts to the paragraph it was sent as.
-											const drawn = [...document.querySelectorAll("main p")].find((el) => el.textContent.trim() === "Welkom" && el.children.length === 0);
+											const drawn = [...document.querySelectorAll("main[data-shown] p")].find((el) => el.textContent.trim() === "Welkom" && el.children.length === 0);
 											if (!drawn) return "the converted block is not on the canvas";
 											const style = getComputedStyle(drawn);
 											if (!style.fontFamily.includes("Georgia") || style.fontStyle !== "italic") return "the converted block does not look the same";
@@ -3673,7 +3676,7 @@ if (!app.requestSingleInstanceLock()) {
 											// Nothing inside the editor may make the window's main area
 											// taller than it is: a clipped overflow there is what a focus
 											// or a scroll into view shifts the whole window by.
-											const main = document.querySelector("main");
+											const main = document.querySelector("main[data-shown]");
 											if (main.scrollHeight > main.clientHeight + 1) return "the main area overflows by " + (main.scrollHeight - main.clientHeight) + "px";
 											return "ok";
 										})()`,
@@ -4058,11 +4061,11 @@ if (!app.requestSingleInstanceLock()) {
 											if (!ask || !ask.textContent.includes("This and following occurrences")) return "no scope question";
 											[...ask.querySelectorAll("button")].find((el) => el.textContent.trim() === "All occurrences").click();
 											await new Promise((r) => setTimeout(r, 600));
-											const main = document.querySelector("main");
+											const main = document.querySelector("main[data-shown]");
 											if (!main || !main.textContent.includes("Edit all occurrences")) return "no series form";
 											document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
 											await new Promise((r) => setTimeout(r, 400));
-											const stillOpen = document.querySelector("main").textContent.includes("Edit all occurrences");
+											const stillOpen = document.querySelector("main[data-shown]").textContent.includes("Edit all occurrences");
 											return stillOpen ? "the form did not close" : "ok";
 										})()`,
 									);
@@ -4091,7 +4094,7 @@ if (!app.requestSingleInstanceLock()) {
 											if (!ask) return "no scope question";
 											[...ask.querySelectorAll("button")].find((el) => el.textContent.trim() === "All occurrences").click();
 											await wait(600);
-											const form = document.querySelector("main");
+											const form = document.querySelector("main[data-shown]");
 											if (!form || !form.textContent.includes("Edit all occurrences")) return "no series form";
 											// The form is a sequence, and repetition is on the second step.
 											const next = [...form.querySelectorAll("button")].find((el) => el.textContent.trim() === "Next");
@@ -4234,7 +4237,7 @@ if (!app.requestSingleInstanceLock()) {
 											const kinds = new Set([...document.querySelectorAll("li[data-draft-kind]")].map((el) => el.getAttribute("data-draft-kind")));
 											if (!kinds.has("outbox")) return "no unsent message in the list";
 											if (!kinds.has("thread")) return "no server draft in the list";
-											const row = [...document.querySelectorAll("main ul li[data-draft-kind]")].find((el) => el.textContent.includes("Met logo"));
+											const row = [...document.querySelectorAll("main[data-shown] ul li[data-draft-kind]")].find((el) => el.textContent.includes("Met logo"));
 											if (!row) return "no draft with a picture";
 											// A click on an unsent message opens it in its editor.
 											row.click();
@@ -4310,7 +4313,7 @@ if (!app.requestSingleInstanceLock()) {
 											await new Promise((r) => setTimeout(r, 800));
 											// It shows beside the list, which stays where it is.
 											if (row.getAttribute("aria-current") !== "true") return "the server draft is not showing beside the list";
-											const text = document.querySelector("main h2")?.closest("div")?.parentElement?.textContent ?? document.body.textContent;
+											const text = document.querySelector("main[data-shown] h2")?.closest("div")?.parentElement?.textContent ?? document.body.textContent;
 											if (!text.includes("Offerte website") && !text.includes("Nieuw dit najaar")) return "the thread did not open";
 											return "ok";
 										})()`,
@@ -4323,7 +4326,7 @@ if (!app.requestSingleInstanceLock()) {
 											if (!nav) return "no drafts entry";
 											nav.click();
 											await new Promise((r) => setTimeout(r, 600));
-											const row = document.querySelector("main ul li[data-draft-kind]");
+											const row = document.querySelector("main[data-shown] ul li[data-draft-kind]");
 											if (!row) return "no rows";
 											row.click();
 											await new Promise((r) => setTimeout(r, 600));
@@ -4451,7 +4454,7 @@ if (!app.requestSingleInstanceLock()) {
 									const doubled = (await window.webContents.executeJavaScript(
 										`(async () => {
 											const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-											const row = document.querySelector("main ul li[data-swipe-row]");
+											const row = document.querySelector("main[data-shown] ul li[data-swipe-row]");
 											if (!row) return "no mail row to double click";
 											if (row.querySelector("button[aria-label='Archive'], button[aria-label='Mark read'], button[aria-label='Mark unread']")) return "a mail row still carries the icons that floated over it";
 											row.querySelector("[data-swipe-content]").dispatchEvent(new MouseEvent("dblclick", { bubbles: true, cancelable: true }));
@@ -4470,7 +4473,7 @@ if (!app.requestSingleInstanceLock()) {
 										`(async () => {
 											window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
 											await new Promise((r) => setTimeout(r, 500));
-											return document.querySelector("main ul li[data-swipe-row]").dataset.swiping === "true" ? "Escape did not close the row a double click opened" : "ok";
+											return document.querySelector("main[data-shown] ul li[data-swipe-row]").dataset.swiping === "true" ? "Escape did not close the row a double click opened" : "ok";
 										})()`,
 									)) as string;
 									if (shut !== "ok") throw new Error(`Smoke: mail double click: ${shut}`);
@@ -4479,12 +4482,12 @@ if (!app.requestSingleInstanceLock()) {
 									// which is the screen's resting layout, so it gets a picture.
 									const shown = await window.webContents.executeJavaScript(
 										`(async () => {
-											const row = document.querySelector("main ul li[data-list-row]");
+											const row = document.querySelector("main[data-shown] ul li[data-list-row]");
 											if (!row) return "no row";
 											row.click();
 											await new Promise((r) => setTimeout(r, 900));
 											if (row.getAttribute("aria-selected") !== "true") return "a click did not select the row";
-											if (!document.querySelector("main ul li[data-list-row]")) return "the list left when a conversation opened";
+											if (!document.querySelector("main[data-shown] ul li[data-list-row]")) return "the list left when a conversation opened";
 											return row.getAttribute("aria-current") === "true" ? "ok" : "the selected conversation is not showing beside the list";
 										})()`,
 									);
@@ -4498,7 +4501,7 @@ if (!app.requestSingleInstanceLock()) {
 									// picture.
 									const ticked = await window.webContents.executeJavaScript(
 										`(async () => {
-											const boxes = [...document.querySelectorAll("main ul li[data-list-row] input[type=checkbox]")].slice(0, 2);
+											const boxes = [...document.querySelectorAll("main[data-shown] ul li[data-list-row] input[type=checkbox]")].slice(0, 2);
 											if (boxes.length < 2) return "fewer than two rows to hold";
 											const first = boxes[0].closest("[data-list-row]");
 											if (first.getAttribute("aria-selected") !== "true") boxes[0].click();
@@ -4507,7 +4510,7 @@ if (!app.requestSingleInstanceLock()) {
 											const bar = document.querySelector("[role=toolbar][aria-label=Selection]");
 											if (!bar) return "no selection toolbar";
 											if (!/^2 (of \\d+ )?selected/.test(bar.textContent.trim())) return "the bar reads " + bar.textContent.trim();
-											if (!document.querySelector("main").textContent.includes("2 conversations selected")) return "the pane does not say two are selected";
+											if (!document.querySelector("main[data-shown]").textContent.includes("2 conversations selected")) return "the pane does not say two are selected";
 											return "ok";
 										})()`,
 									);
@@ -4518,7 +4521,7 @@ if (!app.requestSingleInstanceLock()) {
 										`(async () => {
 											document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
 											await new Promise((r) => setTimeout(r, 500));
-											if (document.querySelector("main ul li[data-list-row][aria-selected=true]")) return "Escape left rows selected";
+											if (document.querySelector("main[data-shown] ul li[data-list-row][aria-selected=true]")) return "Escape left rows selected";
 											return document.querySelector("[role=toolbar][aria-label=Selection]:not([inert])") ? "the bar stayed" : "ok";
 										})()`,
 									);
@@ -4529,8 +4532,8 @@ if (!app.requestSingleInstanceLock()) {
 									// button is still down.
 									const banded = await window.webContents.executeJavaScript(
 										`(async () => {
-											const holder = document.querySelector("main [data-list]");
-											const rows = [...document.querySelectorAll("main ul li[data-list-row]")];
+											const holder = document.querySelector("main[data-shown] [data-list]");
+											const rows = [...document.querySelectorAll("main[data-shown] ul li[data-list-row]")];
 											if (!holder || rows.length < 2) return "fewer than two rows to drag over: " + rows.length + (holder ? "" : ", and no list");
 											const first = rows[0].getBoundingClientRect();
 											const second = rows[1].getBoundingClientRect();
@@ -4572,7 +4575,7 @@ if (!app.requestSingleInstanceLock()) {
 									const dropOpen = await window.webContents.executeJavaScript(
 										`(async () => {
 											const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-											const row = document.querySelector("main ul li[data-list-row]");
+											const row = document.querySelector("main[data-shown] ul li[data-list-row]");
 											if (!row) return "no conversation to drag";
 											const dt = new DataTransfer();
 											dt.setData("application/x-juno-mail-threads", JSON.stringify([row.getAttribute("data-list-row")]));
@@ -4625,7 +4628,7 @@ if (!app.requestSingleInstanceLock()) {
 												if (!nav) return "no folder";
 												nav.click();
 												await new Promise((r) => setTimeout(r, 800));
-												const box = document.querySelector("main ul li[data-list-row] input[type=checkbox]");
+												const box = document.querySelector("main[data-shown] ul li[data-list-row] input[type=checkbox]");
 												if (!box) return "no rows";
 												box.click();
 												await new Promise((r) => setTimeout(r, 400));
@@ -4823,7 +4826,7 @@ if (!app.requestSingleInstanceLock()) {
 											await new Promise((r) => setTimeout(r, 1500));
 											document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
 											await new Promise((r) => setTimeout(r, 900));
-											return document.querySelector("main ul li") ? "ok" : "the list did not come back";
+											return document.querySelector("main[data-shown] ul li") ? "ok" : "the list did not come back";
 										})()`,
 									);
 									if (closed !== "ok") throw new Error(`Smoke: compose close ${closed}`);
@@ -4857,7 +4860,7 @@ if (!app.requestSingleInstanceLock()) {
 									);
 									const opened = await window.webContents.executeJavaScript(
 										`(async () => {
-											const row = document.querySelector("main ul li[data-list-row]");
+											const row = document.querySelector("main[data-shown] ul li[data-list-row]");
 											if (!row) return "no rows";
 											row.click();
 											await new Promise((r) => setTimeout(r, 1200));
@@ -4979,7 +4982,7 @@ if (!app.requestSingleInstanceLock()) {
 											const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 											const back = [...document.querySelectorAll("button")].find((el) => el.textContent.trim() === "Back");
 											if (back) { back.click(); await wait(700); }
-											const row = [...document.querySelectorAll("main ul li[data-list-row]")].find((el) => el.textContent.includes("Offerte website"));
+											const row = [...document.querySelectorAll("main[data-shown] ul li[data-list-row]")].find((el) => el.textContent.includes("Offerte website"));
 											if (!row) return "no row for the conversation with the attachment";
 											row.click();
 											await wait(1200);
@@ -5641,7 +5644,7 @@ if (!app.requestSingleInstanceLock()) {
 										// The copy of the old page is there for the length of the move, which
 										// a duration read wrongly from the built stylesheet cut to nothing.
 										if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
-											const copy = () => document.querySelector("main [inert][aria-hidden=true]");
+											const copy = () => document.querySelector("main[data-shown] [inert][aria-hidden=true]");
 											for (const label of ["Next", "Previous"]) {
 												const button = document.querySelector("button[aria-label='" + label + "']");
 												if (!button) return "the calendar has no " + label + " button";
@@ -5671,7 +5674,7 @@ if (!app.requestSingleInstanceLock()) {
 										await wait(900);
 										if (!lit("clients")) return "dragging the pill to Clients did not open Clients";
 										// A filter is a rail too: a swipe over it moves to the option beside the one picked.
-										const filter = document.querySelector("main [role=group][data-held]");
+										const filter = document.querySelector("main[data-shown] [role=group][data-held]");
 										if (filter) {
 											const before = filter.querySelector("[aria-pressed=true]")?.textContent;
 											// Fingers moving right send a negative deltaX.
@@ -5723,7 +5726,10 @@ if (!app.requestSingleInstanceLock()) {
 										if (rest !== "translateX(-" + strip.offsetWidth + "px)") return "a conversation swiped part of the way rests at " + rest;
 										const actions = [...strip.querySelectorAll("[data-swipe-action]")];
 										if (actions.length !== 3) return "a swiped conversation offers " + actions.length + " actions";
-										if (actions.some((action) => getComputedStyle(action).opacity !== "1")) return "an action of a conversation resting open is not fully shown";
+										// A window that is minimised or covered draws no frames, so nothing
+										// in it finishes moving. Said here, because it reads as a fault in the row.
+										const shownAt = actions.map((action) => getComputedStyle(action).opacity);
+										if (shownAt.some((opacity) => opacity !== "1")) return "an action of a conversation resting open is not fully shown (opacity " + shownAt.join(", ") + ", set to " + actions.map((action) => action.style.opacity).join(", ") + ", window " + document.visibilityState + ")";
 										return "swiped";
 									})()`,
 								)) as string;
@@ -5846,14 +5852,14 @@ if (!app.requestSingleInstanceLock()) {
 											let rows = 0;
 											let firstMs = -1;
 											while (performance.now() - start < 10000) {
-												rows = document.querySelectorAll("main tbody tr").length;
+												rows = document.querySelectorAll("main[data-shown] tbody tr").length;
 												if (rows > 0 && firstMs < 0) firstMs = Math.round(performance.now() - start);
 												if (rows >= 500) break;
 												await new Promise((r) => requestAnimationFrame(r));
 											}
 											await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
 											const toRows = Math.round(performance.now() - start);
-											const scroller = [...document.querySelectorAll("main *")].find((el) => el.scrollHeight > el.clientHeight + 200 && getComputedStyle(el).overflowY !== "visible");
+											const scroller = [...document.querySelectorAll("main[data-shown] *")].find((el) => el.scrollHeight > el.clientHeight + 200 && getComputedStyle(el).overflowY !== "visible");
 											const frames = [];
 											if (scroller) {
 												let last = performance.now();
@@ -5867,7 +5873,7 @@ if (!app.requestSingleInstanceLock()) {
 											}
 											const worst = frames.length ? Math.round(Math.max(...frames)) : -1;
 											const mean = frames.length ? Math.round(frames.reduce((a, b) => a + b, 0) / frames.length) : -1;
-											const rowHeight = document.querySelector("main tbody tr td")?.getBoundingClientRect().height ?? 0;
+											const rowHeight = document.querySelector("main[data-shown] tbody tr td")?.getBoundingClientRect().height ?? 0;
 											for (const id of ids) await window.juno.clients.remove(id);
 											document.querySelector("nav button[data-nav=mail]").click();
 											await wait(600);
@@ -5961,6 +5967,11 @@ if (!app.requestSingleInstanceLock()) {
 										await wait(700);
 										const lit = document.querySelector("button[data-nav=clients]");
 										if (lit?.getAttribute("aria-current") !== "page") return "the digit did not go to Clients";
+										// Clients comes back as it was left, on the client opened earlier
+										// in the walk. Choosing the mode on show goes back to its list.
+										lit.click();
+										await wait(900);
+										if (!document.querySelector("main[data-shown] button[aria-label='Search clients']")) return "choosing Clients again did not go back to its list";
 
 										press({ mod: true, key: "n", code: "KeyN" });
 										await wait(900);
@@ -5987,10 +5998,10 @@ if (!app.requestSingleInstanceLock()) {
 										${helpers}
 										// The list has a bar of its own, with the search folded to a glyph
 										// until Ctrl F or a click unfolds it into a field.
-										if (!document.querySelector("main button[aria-label='Search clients']")) return "no search glyph over the clients list";
+										if (!document.querySelector("main[data-shown] button[aria-label='Search clients']")) return "no search glyph over the clients list";
 										press({ mod: true, key: "f", code: "KeyF" });
 										await wait(400);
-										const search = document.querySelector("main input[aria-label='Search clients']");
+										const search = document.querySelector("main[data-shown] input[aria-label='Search clients']");
 										if (!search) return "Ctrl F did not unfold the search over the list";
 										if (document.activeElement !== search) return "Ctrl F did not put the cursor in the search";
 										search.blur();

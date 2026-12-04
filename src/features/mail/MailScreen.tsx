@@ -38,6 +38,7 @@ import { onDraftOffered, takeOfferedDraft } from "../../lib/open-draft";
 import { clearPending, onOpenRequest, peekPending, type OpenTarget } from "../../lib/open-entity";
 import { LinkClientDialog } from "./LinkClientDialog";
 import { NO_FILTERS, type MailFilters } from "./mail-filters";
+import { PAGE, homeSelection, isHomeList, mailAccounts, mailHome, readMailAccounts, sameSelection, threadQuery } from "./mail-start";
 import { MoveToPicker, type FileUnderTarget } from "./MoveToPicker";
 import { OutboxDetail } from "./OutboxDetail";
 import { mergeEntries } from "./thread-entries";
@@ -48,6 +49,7 @@ import { StyledMailPane } from "./StyledMailPane";
 import { StyledMailEditor } from "../templates/StyledMailEditor";
 import { ThreadView } from "./ThreadView";
 import { RowsSkeleton } from "../../components/RowsSkeleton";
+import { keepSame } from "../../lib/keep-same";
 
 type LinkTarget = { threadId: string; currentClientId: string | null; senderAddress: string | null };
 
@@ -79,14 +81,6 @@ function composeSeedOf(request: Extract<OpenTarget, { kind: "compose" }> | null)
 /** The widest horizon mail-accounts.ts accepts, which is ten years of mail. */
 const EVERYTHING_DAYS = 3650;
 
-/**
- * Rows per page, and the ceiling the service will answer with.
- *
- * Asking for a bigger page rather than keeping a cursor is deliberate here: a
- * filing action refreshes the list, and a cursor would collapse it back to the
- * first page every time somebody archived something halfway down.
- */
-const PAGE = 100;
 /** Where this window keeps whether the folders are shown. */
 const FOLDERS_KEY = "juno.mail.folders";
 const MAX_ROWS = 500;
@@ -121,15 +115,25 @@ function anyUnread(ids: string[], threads: MailThreadSummary[] | null): boolean 
  * floating above it, because both have fields in them (decision 30).
  */
 export function MailScreen() {
-	const [accounts, setAccounts] = useState<MailAccount[] | null>(null);
-	const [folders, setFolders] = useState<Record<string, MailFolder[]>>({});
-	const [draftCounts, setDraftCounts] = useState<Record<string, number>>({});
-	const [outboxByAccount, setOutboxByAccount] = useState<Record<string, number>>({});
-	const [selection, setSelection] = useState<NavSelection | null>(null);
+	// What Mail last read for its folders and for the folder it opens on is
+	// there on the first frame, and the reads below replace it.
+	const [start] = useState(() => {
+		const known = mailAccounts.read();
+		if (!known) return { accounts: undefined, home: undefined };
+		const home = mailHome.read();
+		// A folder of an account that has since gone is not where Mail opens.
+		const fits = home && sameSelection(home.selection, homeSelection(known.list, known.byAccount));
+		return { accounts: known, home: fits ? home : undefined };
+	});
+	const [accounts, setAccounts] = useState<MailAccount[] | null>(start.accounts?.list ?? null);
+	const [folders, setFolders] = useState<Record<string, MailFolder[]>>(start.accounts?.byAccount ?? {});
+	const [draftCounts, setDraftCounts] = useState<Record<string, number>>(start.accounts?.drafts ?? {});
+	const [outboxByAccount, setOutboxByAccount] = useState<Record<string, number>>(start.accounts?.outgoing ?? {});
+	const [selection, setSelection] = useState<NavSelection | null>(start.home?.selection ?? null);
 	const [search, setSearch] = useState("");
 	const [filters, setFilters] = useState<MailFilters>(NO_FILTERS);
 	const [rowLimit, setRowLimit] = useState(PAGE);
-	const [threads, setThreads] = useState<MailThreadSummary[] | null>(null);
+	const [threads, setThreads] = useState<MailThreadSummary[] | null>(start.home?.threads ?? null);
 	const [outboxRows, setOutboxRows] = useState<MailOutboxMessage[] | null>(null);
 	const [listError, setListError] = useState<string | null>(null);
 	const [outboxError, setOutboxError] = useState<string | null>(null);
@@ -330,40 +334,21 @@ export function MailScreen() {
 		return onDraftOffered(open);
 	}, [setNotice]);
 
-	const loadAccounts = useCallback(async () => {
-		const list = await window.juno.mail.accounts.list();
-		const byAccount: Record<string, MailFolder[]> = {};
-		const drafts: Record<string, number> = {};
-		const outgoing: Record<string, number> = {};
-		for (const account of list) {
-			byAccount[account.id] = await window.juno.mail.folders.list(account.id);
-			drafts[account.id] = await window.juno.mail.threads.countDrafts(account.id);
-			const waiting = await window.juno.mail.outbox.counts(account.id);
-			outgoing[account.id] = waiting.pending + waiting.queued + waiting.failed;
-		}
-		return { list, byAccount, drafts, outgoing };
-	}, []);
-
 	useEffect(() => {
 		let cancelled = false;
-		loadAccounts()
+		readMailAccounts()
 			.then(({ list, byAccount, drafts, outgoing }) => {
 				if (cancelled) return;
-				setAccounts(list);
-				setFolders(byAccount);
-				setDraftCounts(drafts);
-				setOutboxByAccount(outgoing);
+				setAccounts((before) => keepSame(before, list));
+				setFolders((before) => keepSame(before, byAccount));
+				setDraftCounts((before) => keepSame(before, drafts));
+				setOutboxByAccount((before) => keepSame(before, outgoing));
 				setSelection((current) => {
-					if (current && list.some((a) => a.id === current.accountId)) return current;
 					if (list.length === 0) return null;
-					// The inbox of the first account, by id, so the list is a folder
-					// rather than everything that has ever been synced.
-					const first = list[0];
-					const inbox = first ? byAccount[first.id]?.find((f) => f.specialUse === "inbox") : undefined;
-					if (current) return current;
-					return first && inbox
-						? { accountId: first.id, folderId: inbox.id, view: "inbox" }
-						: { accountId: null, folderId: null, view: "inbox" };
+					// All accounts, or an account that is still there, stays in view.
+					// One that has gone gives way to where Mail opens.
+					if (current && (current.accountId === null || list.some((a) => a.id === current.accountId))) return current;
+					return homeSelection(list, byAccount);
 				});
 			})
 			.catch((cause: unknown) => {
@@ -372,7 +357,7 @@ export function MailScreen() {
 		return () => {
 			cancelled = true;
 		};
-	}, [loadAccounts, accountsVersion, outboxVersion, setNotice]);
+	}, [accountsVersion, outboxVersion, setNotice]);
 
 	useEffect(() => {
 		let cancelled = false;
@@ -494,24 +479,14 @@ export function MailScreen() {
 
 	// What the list is asking for, without paging. The rows on screen are a page
 	// of this and select all is all of it, so both are built from the same query.
-	const matchQuery = useMemo((): MailThreadIdsQuery | null => {
-		if (!selection || selection.view === "outbox") return null;
-		const active = showingDrafts ? NO_FILTERS : filters;
-		return {
-			...(selection.accountId ? { accountId: selection.accountId } : {}),
-			// A search stays in the folder it was typed in. Dropping the folder
-			// showed the same conversation under Inbox, Sent and Trash alike, and
-			// made it look as if a deleted message was still in all three.
-			...(term ? { search: term } : {}),
-			...(selection.folderId ? { folderId: selection.folderId } : { folderSpecialUse: selection.view }),
-			unreadOnly: active.unreadOnly,
-			flaggedOnly: active.flaggedOnly,
-			withAttachments: active.withAttachments,
-			...(active.fromAddress.trim() ? { fromAddress: active.fromAddress.trim() } : {}),
-			...(active.since ? { since: active.since } : {}),
-			...(active.until ? { until: active.until } : {}),
-		};
-	}, [selection, showingDrafts, term, filters]);
+	const matchQuery = useMemo((): MailThreadIdsQuery | null => threadQuery(selection, term, filters), [selection, term, filters]);
+	// The list Mail opens on is kept as it is read, for the next time Mail is
+	// built: the folder, and its first page with nothing typed or narrowed.
+	const home = useMemo(() => (accounts ? homeSelection(accounts, folders) : null), [accounts, folders]);
+	const keptAs = useRef<NavSelection | null>(null);
+	useEffect(() => {
+		keptAs.current = isHomeList(selection, home, term, filters, rowLimit) ? selection : null;
+	});
 
 	const fetchThreads = useCallback(() => {
 		if (!matchQuery) return Promise.resolve<MailThreadSummary[]>([]);
@@ -599,8 +574,9 @@ export function MailScreen() {
 				fetchThreads()
 					.then((rows) => {
 						if (cancelled) return;
-						setThreads(rows);
+						setThreads((before) => keepSame(before, rows));
 						setListError(null);
+						if (keptAs.current) mailHome.keep({ selection: keptAs.current, threads: rows });
 					})
 					.catch((cause: unknown) => {
 						if (!cancelled) setListError(messageOf(cause));

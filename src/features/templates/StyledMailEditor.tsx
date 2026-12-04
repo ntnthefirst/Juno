@@ -64,6 +64,7 @@ import { LoadPicturesNotice } from "../../components/LoadPicturesNotice";
 import { useRemotePictures } from "../../lib/remote-pictures";
 import { EditorSidebar, type EditorMode } from "./mail/EditorSidebar";
 import { HtmlCodeEditor } from "./mail/HtmlCodeEditor";
+import { findShown } from "../../lib/shown";
 
 /** What the editor shows in its preview: the message as it will be sent. */
 type Preview = { html: string; markup: string };
@@ -620,7 +621,7 @@ export function StyledMailEditor({ draftId, onClose, onDeleted, onDone, closeReq
 	 */
 	function onKey(event: KeyboardEvent): void {
 		if (event.defaultPrevented) return;
-		if (document.querySelector("[role='dialog']")) return;
+		if (findShown("[role='dialog']")) return;
 		const action = shortcutFor(event);
 
 		if (isTyping(event.target)) {

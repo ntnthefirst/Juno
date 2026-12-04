@@ -553,7 +553,7 @@ export function ProjectDetail({
 										aria-label="Edit project details"
 										title="Edit project details"
 										onClick={() => onEdit(current)}
-										className="flex h-8 w-8 items-center justify-center rounded-[var(--radius-md)] text-[var(--ink-muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)]"
+										className="flex h-8 w-8 items-center justify-center rounded-[var(--radius-md)] text-[var(--ink-muted)] transition-[color,background-color,transform] duration-[var(--duration-fast)] ease-[var(--ease)] active:scale-90 hover:bg-[var(--hover)] hover:text-[var(--ink)]"
 									>
 										<Icon name="edit" size={16} />
 									</button>

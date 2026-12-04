@@ -89,7 +89,7 @@ function Group({ title, rows, onOpen }: GroupProps) {
 						<button
 							type="button"
 							onClick={() => onOpen(row)}
-							className="flex w-full items-center gap-3 rounded-[var(--radius-md)] px-1 py-2 text-left hover:bg-[var(--hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+							className="flex w-full items-center gap-3 rounded-[var(--radius-md)] px-1 py-2 text-left transition-colors duration-[var(--duration-fast)] ease-[var(--ease)] hover:bg-[var(--hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
 						>
 							<span aria-hidden className="h-9 w-0.5 flex-none rounded-[var(--radius-full)] bg-[var(--accent)]" />
 							<span className="min-w-0 flex-1">

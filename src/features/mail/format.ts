@@ -1,5 +1,12 @@
 import type { MailAddress, MailFileResult, MailSyncStatus } from "@shared/types";
 
+// Made once. A formatter is slow to make and quick to use, and a list of a
+// hundred conversations asks for a hundred times every time it is drawn.
+const CLOCK = new Intl.DateTimeFormat("nl-BE", { hour: "2-digit", minute: "2-digit" });
+const WEEKDAY = new Intl.DateTimeFormat("en-GB", { weekday: "short" });
+const DAY = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" });
+const DAY_AND_YEAR = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" });
+
 /**
  * A message time the way a list shows it: the clock for today, the weekday
  * for this week, the date otherwise. Rendering is the one place local time is
@@ -12,17 +19,11 @@ export function formatWhen(iso: string, now = new Date()): string {
 		date.getFullYear() === now.getFullYear() &&
 		date.getMonth() === now.getMonth() &&
 		date.getDate() === now.getDate();
-	if (sameDay) {
-		return date.toLocaleTimeString("nl-BE", { hour: "2-digit", minute: "2-digit" });
-	}
+	if (sameDay) return CLOCK.format(date);
 	const days = (now.getTime() - date.getTime()) / (24 * 60 * 60 * 1000);
-	if (days < 6 && days > 0) {
-		return date.toLocaleDateString("en-GB", { weekday: "short" });
-	}
-	if (date.getFullYear() === now.getFullYear()) {
-		return date.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
-	}
-	return date.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+	if (days < 6 && days > 0) return WEEKDAY.format(date);
+	if (date.getFullYear() === now.getFullYear()) return DAY.format(date);
+	return DAY_AND_YEAR.format(date);
 }
 
 /**
@@ -36,13 +37,11 @@ export function formatSyncWhen(iso: string, now = new Date()): string {
 	if (Number.isNaN(date.getTime())) return "";
 	const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate());
 	const days = Math.floor((midnight.getTime() - new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime()) / (24 * 60 * 60 * 1000));
-	if (days <= 0) return date.toLocaleTimeString("nl-BE", { hour: "2-digit", minute: "2-digit" });
+	if (days <= 0) return CLOCK.format(date);
 	if (days === 1) return "Yesterday";
-	if (days < 7) return date.toLocaleDateString("en-GB", { weekday: "short" });
-	if (date.getFullYear() === now.getFullYear()) {
-		return date.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
-	}
-	return date.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+	if (days < 7) return WEEKDAY.format(date);
+	if (date.getFullYear() === now.getFullYear()) return DAY.format(date);
+	return DAY_AND_YEAR.format(date);
 }
 
 /** The full timestamp, for a message header. */

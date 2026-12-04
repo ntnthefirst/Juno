@@ -428,7 +428,11 @@ The animations are utilities, not keyframes written at the call site:
 - **The calendar pages like a scroll** (`features/calendar/PageSlide.tsx`):
   the old month or week slides out the whole way while the next one follows
   edge to edge, with no fade, and the page waits for its items before it
-  moves, so nothing appears after it lands.
+  moves, so nothing appears after it lands. A change of view slides the same
+  way, sideways, in the direction the pill in the switch moves. A duration
+  read from the page for an animation made in code goes through
+  `lib/css-time.ts`: the built stylesheet says `.36s` where the token says
+  `360ms`.
 
 ## 5f. The keyboard
 
@@ -470,7 +474,9 @@ row, and take the row's menu target from `targets(id)`.
   before the name, under the pointer, and on every row once two are selected.
 - **A row's own actions float over its right edge** under the pointer, in a
   bordered `--surface` pill. Nothing in the row moves to make room for them,
-  and they stay away while several rows are selected.
+  and they stay away while several rows are selected. A conversation in Mail
+  is the exception: nothing floats over it, and its actions are behind a
+  swipe or a double click (below).
 - **`BulkBar` is the only bar for a selection.** It shows from two rows,
   floats over the foot of the list (`placement="float"`, in a `relative`
   parent) or sticks to the foot of a long page (`"sticky"`), arrives with
@@ -496,9 +502,11 @@ row, and take the row's menu target from `targets(id)`.
   and Trash on `--risk`, the trash first and each growing to its size as the
   row clears it. Let go and the row rests open on them, closed by a swipe
   back, Escape or a press anywhere else. Pushed well past them, the trash
-  stretches over the other two and is done when the fingers let go. The row
-  is moved by writing its transform, never by state, and it stays away while
-  several rows are selected.
+  stretches over the other two and is done when the fingers let go. A double
+  click opens the row onto the same three, for a mouse with no sideways
+  wheel, and a second one closes it. The row is moved by writing its
+  transform, never by state, and it stays away while several rows are
+  selected.
 - A list that drops rows after an action does not animate them out. The rows
   below close up at once.
 - **Empty space draws a rectangle** (decision 90, `lib/band-select.ts`). A

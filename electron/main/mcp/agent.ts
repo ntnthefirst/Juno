@@ -58,7 +58,7 @@ export const agentTools: ToolDescriptor[] = [
 	},
 	{
 		name: "briefing.overview",
-		title: "The counts on the Overview",
+		title: "The counts across Juno",
 		description:
 			"How many clients, projects, documents and unread mails there are, how many reminders " +
 			"are overdue, how many agent requests wait for a person, and one sentence saying so. " +

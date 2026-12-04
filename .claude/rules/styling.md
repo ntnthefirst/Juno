@@ -105,10 +105,10 @@ already dense; don't reach past it.
   no negative `tracking-*` on a heading. The only tracking is the overline's.
   `leading-none` and `leading-tight` stay for badges and dense blocks of fixed
   height, where the line box is the point.
-- The sidebar is `--sidebar-rail-width` (56px, holding 40 by 36px entries,
-  as the screen frames draw it) and never wider, and the titlebar is `--titlebar-height`. Both are tokens because other things are measured
-  against them, and because the title bar height is also the height of the
-  native caption-button overlay ([architecture.md](architecture.md) section 4b).
+- The titlebar is `--titlebar-height`, a token because other things are
+  measured against it, and because the title bar height is also the height of
+  the native caption-button overlay ([architecture.md](architecture.md)
+  section 4b). The status bar is 30px.
 - A row that carries an avatar is `--row-height-roomy` (44px). A row with no
   avatar is still `--row-height`.
 - Padding inside a dense row is `--space-2` / `--space-3`. Marketing-page
@@ -154,95 +154,70 @@ they drift from `--paper` and `--ink-muted`.
 - Images, logo variants and any generated PDF preview need checking too. There is
   a paper wordmark and an ink wordmark in `brand/logo/` for exactly this.
 
-## 5a. The title bar is there and not seen
+## 5a. The title bar holds the modes, and is otherwise quiet
 
-The main window draws its own title bar and rail in the page colour (`--paper`)
-with no rule under or beside them. The content is one `--surface` sheet with a
-`--radius-lg` corner, a hairline `--line` border and an 8px margin at the right
-and bottom (frames `25:16` and `29:1229`); the sheet is `main` in `App.tsx`.
-A screen never paints its own `--paper` background or its own left border at its
-edge: sticky headers and side columns inside the sheet use `--surface`. It still exists: it is the drag region
-and the caption buttons sit on it. A screen may put its own controls in it
-with `app/TitleBarSlot.tsx`: `side="left"` is beside the way back (Mail puts
-the styled mail pane button there, and only while Mail is open) and
-`side="right"` is before New (a switch, Show completed), and `side="overflow"` is the "..." after
-New, where a record keeps its menu (a client, a project, a page, a document). The one running time entry is drawn
-there too, from any screen, by `app/TimerPill.tsx` (decision 56): a clock, the
-project name and a stop button, and nothing while no timer runs.
+Decision 92. The main window draws its own title bar and status bar in the
+page colour (`--paper`) with no rule under or over them. The content is one
+`--surface` sheet with a `--radius-lg` corner, a hairline `--line` border and
+an 8px margin at either side (`SHEET` in `App.tsx`). Mail is the one screen
+that draws its own sheet (`BARE_SHEET`), because its folders sit on the page
+colour beside it. A screen never paints its own `--paper` background or its
+own border at its edge: sticky headers and side columns inside the sheet use
+`--surface`. The bar is still the drag region and the caption buttons sit on
+it.
 
-**A record may stand in for New.** `<TitleBarSlot side="right" replacesNew>`
-takes New out of the bar for as long as that slot is mounted, because the
-record's own actions are the ways to start something from it. A client is the
-one record that does (frame `170:12408`): Send mail, Log call and New project as
-quiet text buttons with their icons, then its "...". The slot counts each
-request through `hideNew` in `app/titlebar-slot-context.ts`, so New comes back
-when the last one unmounts. Ctrl or Cmd N still works there; only the button
-goes.
+From the left: the modes (`app/ModeSwitcher.tsx`), then on a record the way
+back, the trail and the record's name, then the `left` slot. At the right: the
+`right` slot, search (the palette, Ctrl or Cmd K, with Recent under it on
+Ctrl or Cmd E), the reminders bell, New as the one `--accent` button, and the
+`overflow` slot, where a record keeps its "...". A screen puts its own
+controls in a slot with `app/TitleBarSlot.tsx`: Calendar puts its month,
+previous, Today, next and the Month, Week and Agenda switch on the left, Mail
+the button that brings its folders back below 1280px, Files Add files on the
+right.
 
-Calendar is the one screen that fills the left slot with its own toolbar: the month heading, previous, Today, next and the view switch, with the page title left empty, as the month, week and agenda frames draw it.
+**The modes.** At rest only the mode on show is drawn, a white pill
+(`--surface`, `--shadow-pill`, a `--line` ring) in a `--sunken` track, with
+the next mode peeking behind it under a fade. Under the pointer, on focus or
+while something is dragged the five open over the bar, and the pill slides to
+the one picked. Labels show from 1280px; below that the pills are 38px icons
+with a tooltip. Juno opens in the mode used last.
 
-What the bar holds, from the Title Bar component (`14:221`) and its variants:
-Search, Recent and Reminders at the left, then a divider and the page title,
-which is the record's name while one is open, after the way back and a slash.
-At the right are the screen's own actions, New as a text button, the record's
-"...", a divider and the agent. **New offers what the screen starts and nothing
-else** (frames in section 22). Where a screen starts one kind of record
-(`NEW_AT_RIGHT` in `app/screens.ts`: Files, Clients, Projects, Reminders) it
-makes that at once. Where it starts several it opens that screen's own menu
-from `NEW_MENUS`: Mail (New message, Styled mail, then New folder, New mailbox
-rule, New intro or outro) and Calendar (New event, New reminder, then Subscribe
-to a calendar, Import a calendar file). Overview, which belongs to no one record, keeps
-the whole menu (`NEW_MENU`). An item reaches its screen through
-`requestScreenAction`; a screen on show takes it where it is
-(`useLiveScreenAction`), so the message being read stays open, and New mailbox
-rule and Subscribe to a calendar open the settings window on the page that
-makes one (`SettingsTarget`). With a document open the plus at the left takes
-its place.
+**A record stands in for New.** `<TitleBarSlot side="right" replacesNew>`
+takes New out of the bar while it is mounted, because the record's own
+actions are in its header. A client and a project do this. The slot counts
+each request through `hideNew` in `app/titlebar-slot-context.ts`, so New comes
+back when the last one unmounts. Ctrl or Cmd N still works there.
 
-Recent, the bell and the agent each open a dropdown (`app/RecentMenu.tsx`,
-`app/RemindersMenu.tsx`, `app/AgentMenu.tsx`), and the foot of the last two
-opens the full screen. Recent lists the last 20 records opened
-(`services/recent.ts`). The bell lists what is overdue, due today and due soon,
-ticked off in place. The agent lists what waits for you and what it did
-lately: a request that only changes a record here is answered in the menu, and
-one that sends, signs, files or deletes says Review and opens the Agent screen,
-because its whole payload is read there first (`review` on the request's words,
-decided in the service).
+**New offers what the mode starts and nothing else.** Where a mode starts one
+kind of record (`NEW_AT_RIGHT` in `app/screens.ts`) it makes that at once.
+Mail opens its own menu (`NEW_MENUS`): Message ("Plain, like a reply") and
+Styled mail ("Laid out on the canvas, from a copy"), each with its line under
+it, then New folder, New mailbox rule and New intro or outro. Calendar's menu
+is New event, New reminder, Subscribe to a calendar and Import a calendar
+file. An item reaches its screen through `requestScreenAction`; a screen on
+show takes it where it is (`useLiveScreenAction`).
 
-**A list's search is in the title bar** (`app/TitleSearch.tsx`), first in the
-right slot, on every screen that filters a list: Clients, Projects, Mail
-and Files. Ctrl or Cmd F puts the cursor in
-it; an open message or page finds inside itself with the same keys instead, by
-listening on the document, which hears the key first. Ctrl or Cmd Shift F
-opens the palette, like Ctrl or Cmd K. A list's filters are behind the funnel
-right of the search (`components/ListSearchBar.tsx`), and the popover hangs
-under it over the page. **The lock has no button**: no frame draws one, so it is the
-palette command and Ctrl or Cmd Shift L.
+**A list's search is in the bar over the list**, not the title bar
+(`components/ListSearch.tsx`, `ListSearchBar.tsx`): a segmented filter at the
+left, a search icon that unfolds into a field over the bar (Ctrl or Cmd F),
+and the funnel for the rest of the filters. An open message or page finds
+inside itself with the same keys instead. **The lock has no button**: it is
+the palette command and Ctrl or Cmd Shift L.
 
-## 5b. The sidebar is a rail, and it never opens
+## 5b. The status bar says what Juno is doing
 
-`src/app/Sidebar.tsx` is a column of icons at `--sidebar-rail-width`. There is
-no expanded state, no toggle, no drawer and no setting for any of them: the
-name of an entry is in its tooltip (`components/Tooltip.tsx`, drawn by the
-application, not the native `title`) and in its `aria-label`.
+`app/StatusBar.tsx`, 30px along the foot, on `--paper`. At the left Settings,
+a divider and one item per mail account: a 6px dot (`--ok` synced, pulsing
+`--accent` while syncing, `--risk` failed) with the account's name and
+"synced 2 min ago". At the right the running timer, the agent with "N
+waiting", and an update while there is one. Items are 22px, `text-sm`,
+`--ink-muted` with a `--hover` tile under the pointer. Each opens its panel
+upward (`TitleMenu` with `above`). Below 1280px the detail text goes, except a
+failure's, and below 760px only the dots, the glyphs and the counts stay.
 
-- **Six places on top, Settings at the bottom.** Overview, Calendar, Clients,
-  Projects, Mail, Files; then Settings. `app/screens.ts` lists them.
-  Documents live on a client's and a project's Documents tab (decision 81),
-  and Files holds the owner's own, kept under neither (decision 82); an
-  eighth place is a decision, not an edit. The agent is in the title bar, at
-  the right beside the window's own buttons, with the same three colours.
-- **An entry has three states.** Soft (`--ink-faint`) at rest, firm (`--ink`)
-  under the pointer, and when it is the page a `--hover` tile with an iris
-  (`--accent`) icon, as the Sidebar frame (`70:1584`) draws it. No outline, no
-  indicator bar. The one ring is the global `:focus-visible` one, which only a
-  keyboard triggers, and it stays.
-- **Entries are 40 by 36px inside the 56px strip** (8px padding, 2px between
-  entries), **icons 18px with a 1.75 stroke.** The older Rail frame (`14:550`)
-  draws 48px entries and 24px icons; the screens use the Sidebar, which wins.
-- **A badge is a dot,** and the count goes in the tooltip and the accessible name.
-- **Screens without an entry** light the entry they belong to
-  (`SIDEBAR_ENTRY`): Reminders under Overview.
+There is no sidebar. Recent is under search, the reminders that are due are
+behind the bell, and Reminders and the Agent screen are reached from them.
 
 ### Files and the Documents tabs
 
@@ -257,15 +232,14 @@ card as Project files.
 
 Files (`features/files/FilesScreen.tsx`, frames `15 Files / List` and
 `15 Files / Selecting`) is the same panel with no record: the heading "Files"
-and a count of files, New makes a page at once, Add files keeps files there,
-and its search is in the title bar. Every one of these lists selects like a
+and a count of files, New in the title bar makes a page at once, Add files
+beside it keeps files there, and its search unfolds in the bar over the list. Every one of these lists selects like a
 file explorer (decision 82): the bar reads "3 of 7 selected" while anything is
 selected, a selected row is `--accent-soft` with no checkbox, and the keys and
 the right-click menu are listed in that decision.
 
-Mail does it differently, by the owner's choice. New message and a Styled mail
-button sit in the title bar while Mail is open, and the button opens a column
-on the right (`features/mail/StyledMailPane.tsx`, frame `229:18463`,
+Mail does it differently, by the owner's choice. Styled mail in Mail's New
+menu opens a column on the right (`features/mail/StyledMailPane.tsx`, frame `229:18463`,
 decision 85): "Start from", a list of cards, each an earlier styled mail or a
 saved design with the message in miniature, its name and one line ("Sent to
 Noir koffiebar, 28 Nov", "Draft, edited today", "Saved design"). The picked
@@ -340,8 +314,8 @@ of taste.
 ## 5d. Pages use the width they are given
 
 A page is as wide as the window. There is no reading column and no centred
-900px strip: a list, a table, the overview and the template screens fill what is
-left of the window after the rail, and a wider window shows more of them.
+900px strip: a list, a table, a record and the template screens fill the
+width of the window, and a wider window shows more of them.
 
 What keeps a measure is what is read or filled in as a line, never a page:
 
@@ -368,12 +342,15 @@ nothing moves while you are reading it. The tokens are in
 | `--ease` | Colour and the quickest changes |
 | `--ease-smooth` | Arrivals. A strong decelerate: fast off the mark, long settle |
 | `--ease-spring` | A small thing that should feel like it landed, with a hair of overshoot |
+| `--duration-quick` 250ms, `--duration-smooth` 400ms, `--duration-bouncy` 450ms | The three springs (decision 92): a menu or a dialog, a panel or a record, a toast. What arrives leaves in 60% of its time |
+| `--duration-mode` 150ms | Changing mode: the content crossfades and nothing else moves |
 
 The animations are utilities, not keyframes written at the call site:
 
 | Utility | For |
 | --- | --- |
-| `animate-screen` | A whole screen, on the `main` that is re-keyed per navigation |
+| `animate-screen` | A whole screen, on the `main` that is re-keyed per navigation. A crossfade, no movement |
+| `animate-push` | A record opening from its list, 24px in from the right |
 | `animate-rise` | A card, a tile, a row. Stagger a list with `stagger(index)` from `lib/motion.ts`: a 36ms step, and nothing past the tenth |
 | `animate-scale` | A dialog, a menu, the palette |
 | `animate-slide` | A side panel, from the edge it lives on |
@@ -393,8 +370,9 @@ The animations are utilities, not keyframes written at the call site:
   (`framed={false}` inside one already drawn), `RecordSkeleton` for a client
   or a project, and `SkeletonBar` for a single line. They pulse in opacity
   (`animate-skeleton`), and reduced motion stops them on the resting frame.
-- **Reduced motion is honoured in one place.** `global.css` cuts every
-  animation and transition to nothing under `prefers-reduced-motion`, and
+- **Reduced motion is honoured in one place.** `global.css` turns every
+  `animate-*` into a 120ms fade and cuts every other animation and transition
+  to nothing under `prefers-reduced-motion`, and
   `prefersReducedMotion()` is for the code that waits on a delay of its own. A
   new animation needs nothing to opt in.
 - **A file's full preview scales in** (`components/FullPreview.tsx`,
@@ -456,11 +434,13 @@ row, and take the row's menu target from `targets(id)`.
   parent) or sticks to the foot of a long page (`"sticky"`), arrives with
   `animate-lift` and leaves with `animate-sink`. The scroller under it keeps
   `pb-16` or more so the last row can be read above it.
-- **Mail is folders, list, conversation**, side by side. The list column is
-  340px, 380 from 1280 and 420 from 1500; under 860 the conversation takes
-  its place. A new mail screen state goes in the pane, not over the list.
-  The folders fold away while a conversation is read in a window under
-  1500px, with a button in the title bar's left slot to keep them.
+- **Mail is folders, list, conversation**, side by side. The folders are on
+  `--paper` beside the sheet from 1280px and fold behind a button in the
+  title bar's left slot below that. The list column is 340px, 380 from 1280
+  and 420 from 1500; under 900 the conversation takes its place. A new mail
+  screen state goes in the pane, not over the list.
+- **One click opens** (decision 92). A plain click on a client or a project
+  row opens it; Ctrl, Cmd and Shift only select. A file's click previews it.
 - **Unread mail is an 8px iris dot in the row's gutter** and a heavier name.
   It does not move.
 - A list that drops rows after an action does not animate them out. The rows
@@ -472,11 +452,11 @@ row, and take the row's menu target from `targets(id)`.
 - **Unsent messages are rows like conversations**: the avatar of the first
   recipient doubles as the box, and the selected and showing states are the
   same.
-- **The rail takes a drop** (decision 90, frame "14 Mail / Dragging onto a
-  client"). While something that can be filed is dragged, Clients and
-  Projects carry a `--line-strong` ring, the one whose list is open an
-  `--accent` ring and an iris icon. The list is 280px of `--surface` with
-  `--shadow-popover` beside the rail, an overline heading, 36px rows with a
+- **The modes take a drop** (decisions 90 and 92). While something that can
+  be filed is dragged, the modes open, Clients and Projects carry a
+  `--line-strong` ring, the one whose list is open an `--accent` ring and an
+  iris icon. The list is 280px of `--surface` with `--shadow-popover` under
+  the mode, an overline heading, 36px rows with a
   20px square avatar, and the row under the pointer `--accent-soft` with an
   `--accent` border and "Drop to file here".
 

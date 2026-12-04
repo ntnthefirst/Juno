@@ -142,18 +142,19 @@ sets `hidden_at`. No code may look one up by key. Document templates were
 removed (decision 82); their rows stay, soft deleted.
 [.claude/rules/data.md](.claude/rules/data.md).
 
-## The rail
+## The modes
 
-Six places and Settings: Overview, Calendar, Clients, Projects, Mail,
-Files (decisions 61, 81, 82 and 91). **Documents live on a client's and a
-project's Documents tab**, and the owner's own, kept under no client and no
-project, in **Files**, which is the same list with no record. There are no
-folders. **A page is a kind of document**
-(decision 62), and what used to be a note is one (decision 91), so pages are listed, owned and deleted as documents are.
-Document templates no longer exist. **A styled mail is a mail** (decision
+Five modes in the title bar: Mail, Calendar, Clients, Projects, Files
+(decision 92, replacing the rail of decisions 61, 81 and 82). Overview and
+Notes are gone; a note became a page (decision 91). Settings, the mail
+accounts' sync, the timer, the agent and updates are in the status bar along
+the foot. **Documents live on a client's and a project's Documents tab**, and
+the owner's own, kept under no client and no project, in **Files**, which is
+the same list with no record. There are no folders. **A page is a kind of
+document** (decision 62), so pages are listed, owned and deleted as documents
+are. Document templates no longer exist. **A styled mail is a mail** (decision
 85): laid out on the canvas, saved to Drafts and sent like any other, and
-started from a copy in the Styled mail column of Mail. An eighth place is a
-decision, not an edit.
+started from Mail's New menu. A sixth mode is a decision, not an edit.
 
 ## Windows
 

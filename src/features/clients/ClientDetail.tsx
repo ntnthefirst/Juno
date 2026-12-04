@@ -544,7 +544,7 @@ export function ClientDetail({
 						<button
 							type="button"
 							onClick={() => changeTab("projects")}
-							className="rounded-[var(--radius-sm)] text-base text-[var(--accent)] hover:text-[var(--accent-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+							className="rounded-[var(--radius-sm)] text-base text-[var(--accent)] transition-colors duration-[var(--duration-fast)] ease-[var(--ease)] hover:text-[var(--accent-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
 						>
 							Projects
 						</button>
@@ -769,7 +769,7 @@ function StatusMenuButton({ clientName, status, options, onChange }: StatusMenuB
 				onClick={open}
 				// Padded out to the 32px dense hit target without pushing the badge
 				// away from the name: the margin gives the padding back.
-				className="-mx-1.5 -my-1 flex h-[32px] shrink-0 items-center rounded-[var(--radius-sm)] px-1.5 hover:bg-[var(--hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+				className="-mx-1.5 -my-1 flex h-[32px] shrink-0 items-center rounded-[var(--radius-sm)] px-1.5 transition-colors duration-[var(--duration-fast)] ease-[var(--ease)] hover:bg-[var(--hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
 			>
 				{status ? (
 					<StatusBadge label={status.label} tone={status.tone} />
@@ -812,7 +812,7 @@ function ContactsSection({ contacts, onAdd, onEdit, onMakePrimary, onRemove }: C
 				<button
 					type="button"
 					onClick={onAdd}
-					className="rounded-[var(--radius-sm)] text-base text-[var(--accent)] hover:text-[var(--accent-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+					className="rounded-[var(--radius-sm)] text-base text-[var(--accent)] transition-colors duration-[var(--duration-fast)] ease-[var(--ease)] hover:text-[var(--accent-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
 				>
 					Add contact
 				</button>
@@ -879,7 +879,7 @@ function ProjectsSection({ projects, onAdd, onEdit, onRemove }: ProjectsSectionP
 				<button
 					type="button"
 					onClick={onAdd}
-					className="rounded-[var(--radius-sm)] text-base text-[var(--accent)] hover:text-[var(--accent-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+					className="rounded-[var(--radius-sm)] text-base text-[var(--accent)] transition-colors duration-[var(--duration-fast)] ease-[var(--ease)] hover:text-[var(--accent-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
 				>
 					New project
 				</button>

@@ -885,7 +885,7 @@ function ClientTable({
 											</span>
 											<label
 												className={[
-													"absolute inset-0 flex items-center justify-center",
+													"absolute inset-0 flex items-center justify-center transition-opacity duration-[var(--duration-fast)] ease-[var(--ease)]",
 													selecting ? "" : "opacity-0 group-hover:opacity-100 has-[:focus-visible]:opacity-100",
 												].join(" ")}
 											>

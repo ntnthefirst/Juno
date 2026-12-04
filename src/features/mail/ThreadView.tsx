@@ -439,7 +439,7 @@ export function ThreadView({
 								type="button"
 								onClick={() => requestOpenClient(summary.clientId!, summary.clientName!)}
 								title="Open the client"
-								className="inline-flex min-w-0 items-center gap-1.5 rounded-[var(--radius-sm)] hover:text-[var(--ink)] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+								className="inline-flex min-w-0 items-center gap-1.5 rounded-[var(--radius-sm)] transition-colors duration-[var(--duration-fast)] ease-[var(--ease)] hover:text-[var(--ink)] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
 							>
 								<Icon name="client" size={14} className="flex-none" />
 								<span className="truncate">{summary.clientName}</span>
@@ -462,7 +462,7 @@ export function ThreadView({
 									requestOpen({ kind: "project", id: summary.projectId!, name: summary.projectName! })
 								}
 								title="Open the project"
-								className="inline-flex min-w-0 items-center gap-1.5 rounded-[var(--radius-sm)] hover:text-[var(--ink)] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+								className="inline-flex min-w-0 items-center gap-1.5 rounded-[var(--radius-sm)] transition-colors duration-[var(--duration-fast)] ease-[var(--ease)] hover:text-[var(--ink)] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
 							>
 								<Icon name="projects" size={14} className="flex-none" />
 								<span className="truncate">{summary.projectName}</span>

@@ -176,7 +176,7 @@ export function RecipientField({
 								type="button"
 								aria-label={`Remove ${address.address}`}
 								onClick={() => removeAt(index)}
-								className="inline-flex h-4 w-4 items-center justify-center rounded-[var(--radius-sm)] text-[var(--ink-muted)] hover:text-[var(--ink)]"
+								className="inline-flex h-4 w-4 items-center justify-center rounded-[var(--radius-sm)] text-[var(--ink-muted)] transition-colors duration-[var(--duration-fast)] ease-[var(--ease)] hover:text-[var(--ink)]"
 							>
 								<Icon
 									name="close"
@@ -229,7 +229,7 @@ export function RecipientField({
 										})
 									}
 									className={[
-										"flex w-full items-center gap-2 px-3 py-1.5 text-left",
+										"flex w-full items-center gap-2 px-3 py-1.5 text-left transition-colors duration-[var(--duration-fast)] ease-[var(--ease)]",
 										index === active ? "bg-[var(--accent-soft)]" : "hover:bg-[var(--hover)]",
 									].join(" ")}
 								>

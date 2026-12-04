@@ -160,7 +160,7 @@ export function LinkClientDialog({ threadId, currentClientId, senderAddress, onC
 								onClick={() => choose(client)}
 								style={{ height: "var(--row-height)" }}
 								className={[
-									"flex w-full items-center justify-between gap-3 rounded-[var(--radius-md)] px-3 text-left hover:bg-[var(--hover)]",
+									"flex w-full items-center justify-between gap-3 rounded-[var(--radius-md)] px-3 text-left transition-colors duration-[var(--duration-fast)] ease-[var(--ease)] hover:bg-[var(--hover)]",
 									client.id === currentClientId ? "text-[var(--accent)]" : "",
 								].join(" ")}
 							>

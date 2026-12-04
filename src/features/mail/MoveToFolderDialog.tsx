@@ -74,7 +74,7 @@ export function MoveToFolderDialog({ folders, count, kind = "thread", busy, onCl
 								disabled={busy}
 								onClick={() => onMove(row.folder.id)}
 								style={{ height: "var(--row-height)", paddingLeft: `calc(var(--space-3) + var(--space-3) * ${row.depth})` }}
-								className="flex w-full items-center gap-2 rounded-[var(--radius-md)] pr-3 text-left text-dense hover:bg-[var(--hover)] disabled:pointer-events-none disabled:opacity-50"
+								className="flex w-full items-center gap-2 rounded-[var(--radius-md)] pr-3 text-left text-dense transition-colors duration-[var(--duration-fast)] ease-[var(--ease)] hover:bg-[var(--hover)] disabled:pointer-events-none disabled:opacity-50"
 								title={row.folder.path}
 							>
 								<Icon name={row.icon} size={14} />

@@ -82,7 +82,7 @@ export function MailStatusBar({ accounts, sync, online, outbox, onRetry, onShowO
 										setOpen(false);
 										line.action?.onClick();
 									}}
-									className="flex-none whitespace-nowrap rounded-[var(--radius-sm)] px-1.5 py-0.5 text-micro font-[var(--weight-medium)] text-[var(--accent)] hover:bg-[var(--hover)]"
+									className="flex-none whitespace-nowrap rounded-[var(--radius-sm)] px-1.5 py-0.5 text-micro font-[var(--weight-medium)] text-[var(--accent)] transition-colors duration-[var(--duration-fast)] ease-[var(--ease)] hover:bg-[var(--hover)]"
 								>
 									{line.action.label}
 								</button>
@@ -98,7 +98,7 @@ export function MailStatusBar({ accounts, sync, online, outbox, onRetry, onShowO
 				aria-controls={open ? listId : undefined}
 				data-mail-status
 				data-tone={summary.tone}
-				className="flex h-8 w-full min-w-0 items-center gap-2 rounded-[var(--radius-md)] px-2 text-left hover:bg-[var(--hover)]"
+				className="flex h-8 w-full min-w-0 items-center gap-2 rounded-[var(--radius-md)] px-2 text-left transition-colors duration-[var(--duration-fast)] ease-[var(--ease)] hover:bg-[var(--hover)]"
 			>
 				{summary.busy ? (
 					<Icon name="sync" size={12} className="flex-none animate-spin text-[var(--accent)]" />

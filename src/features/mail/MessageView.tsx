@@ -697,7 +697,7 @@ export function MessageView({
 					type="button"
 					onClick={onToggle}
 					aria-expanded={open}
-					className="flex w-full shrink-0 items-start gap-3 px-8 py-3 text-left hover:bg-[var(--hover)]"
+					className="flex w-full shrink-0 items-start gap-3 px-8 py-3 text-left transition-colors duration-[var(--duration-fast)] ease-[var(--ease)] hover:bg-[var(--hover)]"
 				>
 					<div className="min-w-0 flex-1">
 						<div className="flex items-baseline gap-2">
@@ -759,7 +759,7 @@ export function MessageView({
 							<button
 								type="button"
 								onClick={() => setDetailsOpen((current) => !current)}
-								className="shrink-0 hover:text-[var(--ink)] hover:underline"
+								className="shrink-0 transition-colors duration-[var(--duration-fast)] ease-[var(--ease)] hover:text-[var(--ink)] hover:underline"
 							>
 								{detailsOpen ? "Hide" : "Details"}
 							</button>
@@ -931,7 +931,7 @@ export function MessageView({
 												type="button"
 												aria-expanded={linksOpen}
 												onClick={() => setLinksOpen((current) => !current)}
-												className="text-overline uppercase text-[var(--ink-muted)] hover:text-[var(--ink)]"
+												className="text-overline uppercase text-[var(--ink-muted)] transition-colors duration-[var(--duration-fast)] ease-[var(--ease)] hover:text-[var(--ink)]"
 											>
 												Links ({body.links.length})
 											</button>

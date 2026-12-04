@@ -34,7 +34,7 @@ export function OutgoingMessageView({ message, open, onToggle, onEdit }: Outgoin
 				type="button"
 				onClick={onToggle}
 				aria-expanded={open}
-				className={`flex w-full shrink-0 items-start gap-3 px-8 py-3 text-left ${open ? "bg-[var(--hover)]" : "hover:bg-[var(--hover)]"}`}
+				className={`flex w-full shrink-0 items-start gap-3 px-8 py-3 text-left transition-colors duration-[var(--duration-fast)] ease-[var(--ease)] ${open ? "bg-[var(--hover)]" : "hover:bg-[var(--hover)]"}`}
 			>
 				<div className="min-w-0 flex-1">
 					<div className="flex items-baseline gap-2">

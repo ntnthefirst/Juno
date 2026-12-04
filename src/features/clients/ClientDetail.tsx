@@ -28,7 +28,7 @@ import { isOpenProjectStatus } from "@shared/project-status";
 import { AddButton } from "../../components/AddButton";
 import { Button } from "../../components/Button";
 import { Dialog } from "../../components/Dialog";
-import { Icon, type IconName } from "../../components/Icon";
+import type { IconName } from "../../components/Icon";
 import { InlineNotes } from "../../components/InlineNotes";
 import { RecordLink } from "../../components/RecordLink";
 import { StatusBadge } from "../../components/StatusBadge";
@@ -41,6 +41,7 @@ import { requestOpen } from "../../lib/open-entity";
 import { statusTextClass } from "../../lib/status-tone";
 import { useContextMenu } from "../../lib/use-context-menu";
 import { RecordSkeleton } from "../../components/RecordSkeleton";
+import { useWindowWidth } from "../../lib/use-window-width";
 
 /** A non-breaking space, so an amount never wraps between its thousands. */
 const NBSP = String.fromCharCode(0xa0);
@@ -223,13 +224,14 @@ export function ClientDetail({
 	openDocumentId = null,
 	onOpenedDocument,
 	onDocumentTakeover,
-	initialTab = "overview",
+	initialTab = "timeline",
 	onTabChange,
 }: ClientDetailProps) {
 	const [load, setLoad] = useState<Load>({ status: "loading" });
 	const [pending, setPending] = useState<Pending | null>(null);
 	const [busy, setBusy] = useState(false);
 	const [tab, setTab] = useState<TabId>(initialTab);
+	const sideColumn = useWindowWidth() === "wide";
 	const [loadingMore, setLoadingMore] = useState(false);
 
 	const fetchDetail = useCallback(async (): Promise<Detail | null> => {
@@ -441,11 +443,17 @@ export function ClientDetail({
 		}
 	}
 
-	if (load.status === "loading") return <RecordSkeleton label="Loading the client" />;
+	if (load.status === "loading") {
+		return (
+			<div className="px-8 pt-7">
+				<RecordSkeleton label="Loading the client" />
+			</div>
+		);
+	}
 
 	if (load.status === "error") {
 		return (
-			<div className="border-l-2 border-[var(--risk)] pl-4">
+			<div className="mx-8 mt-7 border-l-2 border-[var(--risk)] pl-4">
 				<p className="font-[var(--weight-medium)] text-[var(--risk)]">Could not load this client.</p>
 				<p data-selectable className="mt-1 text-sm text-[var(--ink-muted)]">
 					{load.message}
@@ -470,7 +478,6 @@ export function ClientDetail({
 	} = load.detail;
 
 	const primaryEmail = emails.find((email) => email.isPrimary) ?? emails[0] ?? null;
-	const primaryPhone = phones.find((phone) => phone.isPrimary) ?? phones[0] ?? null;
 	const primaryAddress = addresses.find((address) => address.isPrimary) ?? null;
 
 	const openProjects = projects.filter((project) => isOpenProjectStatus(project.status?.key));
@@ -479,219 +486,215 @@ export function ClientDetail({
 		onTabChange?.(id);
 	};
 
-	const totalEntries = Object.values(entryCounts).reduce((sum, count) => sum + count, 0);
+	const since = new Date(client.createdAt).toLocaleDateString("en-GB", { month: "long", year: "numeric" });
+	const meta = [primaryAddress?.city ?? null, primaryEmail?.email ?? null, `client since ${since}`].filter(
+		(part): part is string => part !== null && part !== "",
+	);
 
+	// From 1280px the details stand in a column of their own beside every tab.
+	// Narrower, that column would squeeze the tab, so it becomes the Details tab.
 	const tabs: TabItem<TabId>[] = [
-		{ id: "overview", label: "Overview", count: null },
-		{ id: "timeline", label: "Timeline", count: totalEntries },
+		{ id: "timeline", label: "Activity", count: null },
+		...(sideColumn ? [] : [{ id: "overview" as const, label: "Details", count: null }]),
 		{ id: "projects", label: "Projects", count: entryCounts.project },
 		{ id: "documents", label: "Documents", count: entryCounts.document },
 		{ id: "mail", label: "Mail", count: entryCounts.mail },
 	];
+	const shownTab: TabId = sideColumn && tab === "overview" ? "timeline" : tab;
 
-	return (
-		<div>
-			<div className="rounded-[var(--radius-lg)] border border-[var(--line)] bg-[var(--surface)] p-6">
-				<div className="flex items-start gap-4">
-					<Avatar name={client.name} size={59} />
-
-					<div className="min-w-0 flex-1">
-						<div className="flex items-start justify-between gap-3">
-							<div className="flex min-w-0 items-center gap-2">
-								<h2
-									data-selectable
-									className="truncate text-h2"
-								>
-									{client.name}
-								</h2>
-								<StatusMenuButton
-									clientName={client.name}
-									status={status}
-									options={statusOptions}
-									onChange={(statusId) => void changeStatus(statusId)}
-								/>
-							</div>
-							{/* The client's own ways to start something stand in for New (frame 170:12408). */}
-							<TitleBarSlot side="right" replacesNew>
-								<TitleBarAction icon="mail" label="Send mail" onClick={() => onSendMail(client)} />
-								<TitleBarAction icon="phone" label="Log call" opensPanel onClick={() => onEditNote(null, "call")} />
-								<TitleBarAction
-									icon="projects"
-									label="New project"
-									onClick={() => openNewRecord("project", { clientId: client.id })}
-								/>
-							</TitleBarSlot>
-							<TitleBarSlot side="overflow">
-								<ActionMenu
-									target={{ kind: "client", id: client.id, context: "detail" }}
-									ariaLabel={`${client.name} actions`}
-									size="dense"
-									handlers={{
-										edit: () => onEdit(client),
-										"new-project": () => openNewRecord("project", { clientId: client.id }),
-										"new-note": () => onEditNote(null),
-										"send-mail": () => onSendMail(client),
-										delete: () => onDelete(client),
-										done: onChanged,
-									}}
-								/>
-							</TitleBarSlot>
-						</div>
-
-						<div className="mt-3 flex flex-wrap items-center gap-x-12 gap-y-1.5 text-base">
-							{primaryEmail ? (
-								<div className="flex min-w-0 items-center gap-2">
-									<Icon name="mail" className="shrink-0 text-[var(--ink-muted)]" />
-									{/* A new message from Juno, not the system's mail program. */}
-									<RecordLink label={`Write to ${primaryEmail.email}`} onOpen={() => onMailTo(primaryEmail.email)}>
-										{primaryEmail.email}
-									</RecordLink>
-								</div>
-							) : null}
-							{primaryPhone ? (
-								<div className="flex min-w-0 items-center gap-2">
-									<Icon name="phone" className="shrink-0 text-[var(--ink-muted)]" />
-									<span data-selectable className="tabular min-w-0 truncate">
-										{primaryPhone.phone}
-									</span>
-								</div>
-							) : null}
-							{primaryAddress?.city ? (
-								<div className="flex min-w-0 items-center gap-2">
-									<Icon name="address" className="shrink-0 text-[var(--ink-muted)]" />
-									<span data-selectable className="min-w-0 truncate">
-										{primaryAddress.city}
-									</span>
-								</div>
-							) : null}
-						</div>
-					</div>
-				</div>
-			</div>
-
-			<div className="mt-6">
-				<Tabs
-					label="Client"
-					tabs={tabs}
-					value={tab}
-					onChange={(id) => {
-						setTab(id);
-						onTabChange?.(id);
-					}}
+	const details = (
+		<>
+						<div className="flex min-w-0 flex-col gap-8">
+				<ClientDetails
+					client={client}
+					emails={emails}
+					phones={phones}
+					addresses={addresses}
+					links={links}
+					onChanged={refresh}
+					onEditAddress={onEditAddress}
+					onEditEmail={onEditEmail}
+					onEditPhone={onEditPhone}
+					onEditLink={onEditLink}
+					onMailTo={onMailTo}
+					onRemove={setPending}
+				/>
+				<ContactsSection
+					contacts={contacts}
+					onAdd={() => onEditContact(null)}
+					onEdit={onEditContact}
+					onMakePrimary={(id) => void makeContactPrimary(id)}
+					onRemove={(contact) => setPending({ kind: "contact", id: contact.id, name: contact.name })}
 				/>
 			</div>
-
-			<div className="mt-6">
-				{tab === "overview" ? (
-					<div className="grid gap-12 lg:grid-cols-[minmax(0,1fr)_420px]">
-						<div className="flex min-w-0 flex-col gap-8">
-							<ClientDetails
-								client={client}
-								emails={emails}
-								phones={phones}
-								addresses={addresses}
-								links={links}
-								onChanged={refresh}
-								onEditAddress={onEditAddress}
-								onEditEmail={onEditEmail}
-								onEditPhone={onEditPhone}
-								onEditLink={onEditLink}
-								onMailTo={onMailTo}
-								onRemove={setPending}
-							/>
-							<ContactsSection
-								contacts={contacts}
-								onAdd={() => onEditContact(null)}
-								onEdit={onEditContact}
-								onMakePrimary={(id) => void makeContactPrimary(id)}
-								onRemove={(contact) => setPending({ kind: "contact", id: contact.id, name: contact.name })}
-							/>
-						</div>
-						<div className="flex min-w-0 flex-col gap-8">
-							<InlineNotes
-								key={clientId}
-								title="Notes"
-								notes={client.notes}
-								save={saveNotes}
-								toolbar
-								rows={6}
-								ariaLabel="Client notes"
-								placeholder="Anything worth keeping about this client. Headings, lists and links work as you type."
-							/>
-							<section>
-								<div className="mb-2 flex items-center justify-between gap-4">
-									<h3 className="text-h3">Open work</h3>
+			<div className="flex min-w-0 flex-col gap-8">
+				<InlineNotes
+					key={clientId}
+					title="Notes"
+					notes={client.notes}
+					save={saveNotes}
+					toolbar
+					rows={6}
+					ariaLabel="Client notes"
+					placeholder="Anything worth keeping about this client. Headings, lists and links work as you type."
+				/>
+				<section>
+					<div className="mb-2 flex items-center justify-between gap-4">
+						<h3 className="text-h3">Open work</h3>
+						<button
+							type="button"
+							onClick={() => changeTab("projects")}
+							className="rounded-[var(--radius-sm)] text-base text-[var(--accent)] hover:text-[var(--accent-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+						>
+							Projects
+						</button>
+					</div>
+					{openProjects.length === 0 ? (
+						<p className="text-base text-[var(--ink-muted)]">Nothing open for this client.</p>
+					) : (
+						<ul className="flex flex-col gap-3">
+							{openProjects.map((project) => (
+								<li key={project.id} className="flex items-center gap-3">
+									<Avatar name={project.name} size={28} shape="square" />
 									<button
 										type="button"
-										onClick={() => changeTab("projects")}
-										className="rounded-[var(--radius-sm)] text-base text-[var(--accent)] hover:text-[var(--accent-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+										onClick={() => requestOpen({ kind: "project", id: project.id, name: project.name })}
+										className="group min-w-0 flex-1 rounded-[var(--radius-sm)] text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
 									>
-										Projects
+										<span className="block truncate text-base font-[var(--weight-medium)] transition-colors duration-[var(--duration-fast)] ease-[var(--ease)] group-hover:text-[var(--accent)]">
+											{project.name}
+										</span>
+										{project.dueOn ? (
+											<span className="tabular block text-sm text-[var(--ink-muted)]">Due {formatDate(project.dueOn)}</span>
+										) : null}
 									</button>
-								</div>
-								{openProjects.length === 0 ? (
-									<p className="text-base text-[var(--ink-muted)]">Nothing open for this client.</p>
-								) : (
-									<ul className="flex flex-col gap-3">
-										{openProjects.map((project) => (
-											<li key={project.id} className="flex items-center gap-3">
-												<Avatar name={project.name} size={28} shape="square" />
-												<button
-													type="button"
-													onClick={() => requestOpen({ kind: "project", id: project.id, name: project.name })}
-													className="group min-w-0 flex-1 rounded-[var(--radius-sm)] text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
-												>
-													<span className="block truncate text-base font-[var(--weight-medium)] transition-colors duration-[var(--duration-fast)] ease-[var(--ease)] group-hover:text-[var(--accent)]">
-														{project.name}
-													</span>
-													{project.dueOn ? (
-														<span className="tabular block text-sm text-[var(--ink-muted)]">Due {formatDate(project.dueOn)}</span>
-													) : null}
-												</button>
-												{project.status ? <StatusBadge label={project.status.label} tone={project.status.tone} /> : null}
-											</li>
-										))}
-									</ul>
-								)}
-							</section>
-							<ScheduleSection clientId={clientId} showProject onOpenForm={onSchedule} />
-						</div>
-					</div>
-				) : tab === "timeline" ? (
-					<TimelineTab
-						entries={entries}
-						hasMore={hasMoreEntries}
-						loadingMore={loadingMore}
-						onLoadMore={() => void loadMoreEntries()}
-						onLogCall={() => onEditNote(null, "call")}
-						onAddNote={() => onEditNote(null)}
-						onEditNote={(entry) => void editNoteEntry(entry)}
-						onRemoveNote={(entry) => setPending({ kind: "note", id: entry.entityId, name: entry.title })}
-						onOpen={(entry) => void openEntry(entry)}
-					/>
-				) : tab === "projects" ? (
-					<ProjectsSection
-						projects={projects}
-						onAdd={() => openNewRecord("project", { clientId })}
-						onEdit={(id) => void editProject(id)}
-						onRemove={(project) => setPending({ kind: "project", id: project.id, name: project.name })}
-					/>
-				) : tab === "documents" ? (
-					<DocumentsPanel
-						scope={{ clientId }}
-						name={client.name}
-						openDocumentId={openDocumentId}
-						onOpenedDocument={onOpenedDocument}
-						onChanged={refresh}
-						onTakeOver={onDocumentTakeover}
-					/>
-				) : (
-					<ClientMail
-						clientId={clientId}
-						onNewMessage={() => onSendMail(client)}
-					/>
-				)}
+									{project.status ? <StatusBadge label={project.status.label} tone={project.status.tone} /> : null}
+								</li>
+							))}
+						</ul>
+					)}
+				</section>
+				<ScheduleSection clientId={clientId} showProject onOpenForm={onSchedule} />
 			</div>
+		</>
+	);
+
+	return (
+		<div className="flex h-full min-h-0 animate-push">
+			<div className="min-w-0 flex-1 overflow-y-auto px-8 pt-7 pb-16">
+				<div className="flex items-start gap-4">
+					<Avatar name={client.name} size={50} shape="square" />
+					<div className="min-w-0 flex-1">
+						<div className="flex min-w-0 items-center gap-2">
+							<h2 data-selectable className="truncate text-h2">
+								{client.name}
+							</h2>
+							<StatusMenuButton
+								clientName={client.name}
+								status={status}
+								options={statusOptions}
+								onChange={(statusId) => void changeStatus(statusId)}
+							/>
+						</div>
+						{meta.length > 0 ? (
+							<p className="mt-0.5 truncate text-base text-[var(--ink-muted)]">
+								{meta.map((part, index) => (
+									<span key={part}>
+										{index > 0 ? <span aria-hidden className="mx-1.5">·</span> : null}
+										{part === primaryEmail?.email ? (
+											// A new message from Juno, not the system's mail program.
+											<RecordLink label={`Write to ${part}`} onOpen={() => onMailTo(part)}>
+												{part}
+											</RecordLink>
+										) : (
+											<span data-selectable className={part === primaryAddress?.city ? undefined : "tabular"}>
+												{part}
+											</span>
+										)}
+									</span>
+								))}
+							</p>
+						) : null}
+					</div>
+					{/* The client's own ways to start something (frame 249:1576). */}
+					<div className="flex flex-none flex-wrap items-center justify-end gap-1 self-center">
+						<TitleBarAction icon="mail" label="Send mail" onClick={() => onSendMail(client)} />
+						<TitleBarAction icon="phone" label="Log call" opensPanel onClick={() => onEditNote(null, "call")} />
+						<TitleBarAction
+							icon="projects"
+							label="New project"
+							onClick={() => openNewRecord("project", { clientId: client.id })}
+						/>
+					</div>
+				</div>
+				{/* On a record the title bar keeps only search, the bell and the record's menu. */}
+				<TitleBarSlot side="right" replacesNew>
+					{null}
+				</TitleBarSlot>
+				<TitleBarSlot side="overflow">
+					<ActionMenu
+						target={{ kind: "client", id: client.id, context: "detail" }}
+						ariaLabel={`${client.name} actions`}
+						size="dense"
+						handlers={{
+							edit: () => onEdit(client),
+							"new-project": () => openNewRecord("project", { clientId: client.id }),
+							"new-note": () => onEditNote(null),
+							"send-mail": () => onSendMail(client),
+							delete: () => onDelete(client),
+							done: onChanged,
+						}}
+					/>
+				</TitleBarSlot>
+
+				<div className="mt-5">
+					<Tabs label="Client" tabs={tabs} value={shownTab} onChange={changeTab} />
+				</div>
+
+				<div className="mt-5">
+					{shownTab === "overview" ? (
+						<div className="flex max-w-[640px] flex-col gap-8">{details}</div>
+					) : shownTab === "timeline" ? (
+					<TimelineTab
+							entries={entries}
+							hasMore={hasMoreEntries}
+							loadingMore={loadingMore}
+							onLoadMore={() => void loadMoreEntries()}
+							onLogCall={() => onEditNote(null, "call")}
+							onAddNote={() => onEditNote(null)}
+							onEditNote={(entry) => void editNoteEntry(entry)}
+							onRemoveNote={(entry) => setPending({ kind: "note", id: entry.entityId, name: entry.title })}
+							onOpen={(entry) => void openEntry(entry)}
+						/>
+					) : tab === "projects" ? (
+						<ProjectsSection
+							projects={projects}
+							onAdd={() => openNewRecord("project", { clientId })}
+							onEdit={(id) => void editProject(id)}
+							onRemove={(project) => setPending({ kind: "project", id: project.id, name: project.name })}
+						/>
+					) : tab === "documents" ? (
+						<DocumentsPanel
+							scope={{ clientId }}
+							name={client.name}
+							openDocumentId={openDocumentId}
+							onOpenedDocument={onOpenedDocument}
+							onChanged={refresh}
+							onTakeOver={onDocumentTakeover}
+						/>
+					) : (
+						<ClientMail
+							clientId={clientId}
+							onNewMessage={() => onSendMail(client)}
+						/>
+					)}
+				</div>
+			</div>
+			{sideColumn ? (
+				<aside aria-label="Details" className="flex w-[330px] flex-none flex-col gap-8 overflow-y-auto border-l border-[var(--line)] px-6 pt-7 pb-16">
+					{details}
+				</aside>
+			) : null}
 
 			{pending ? (
 				<Dialog

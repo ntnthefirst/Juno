@@ -48,6 +48,11 @@ export function anyFilterActive(view: ClientView): boolean {
 	return (["status", "city", "projects"] as const).some((column) => filterActive(view, column));
 }
 
+/** How many columns are narrowing the list, for the count on the funnel. */
+export function filterCount(view: ClientView): number {
+	return (["status", "city", "projects"] as const).filter((column) => filterActive(view, column)).length;
+}
+
 /** Off to ascending to descending and back to off, the order a header click steps through. */
 export function nextSort(view: ClientView, column: ClientColumn): ClientView["sort"] {
 	if (view.sort?.column !== column) return { column, direction: "asc" };

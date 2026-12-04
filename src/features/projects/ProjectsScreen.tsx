@@ -6,6 +6,7 @@ import { openNewRecord, useRecordsChanged } from "../../lib/new-record";
 import { BulkBar } from "../../components/BulkBar";
 import { EmptyState } from "../../components/EmptyState";
 import { ListSearchBar } from "../../components/ListSearchBar";
+import { ProjectStatusSwitch } from "./ProjectStatusSwitch";
 import { Select } from "../../components/Select";
 import { Toast } from "../../components/Toast";
 import { useListSelection } from "../../lib/use-list-selection";
@@ -89,7 +90,7 @@ export function ProjectsScreen() {
 	// A time entry is a form too: null is closed, an entry of null is a new one.
 	const [timeForm, setTimeForm] = useState<{ entry: TimeEntry | null } | null>(null);
 	// A request from elsewhere may name the Documents tab and a document to preview there.
-	const [tab, setTab] = useState<ProjectTab>(() => (peekPending("project")?.tab === "documents" ? "documents" : "notes"));
+	const [tab, setTab] = useState<ProjectTab>(() => (peekPending("project")?.tab === "documents" ? "documents" : "activity"));
 	const [openDocumentId, setOpenDocumentId] = useState<string | null>(() => peekPending("project")?.documentId ?? null);
 	// Signing, sending or writing a page takes the screen, the same as on a client.
 	const [documentPage, setDocumentPage] = useState<DocumentTakeoverRequest | null>(null);
@@ -137,7 +138,7 @@ export function ProjectsScreen() {
 	const clearSelection = useCallback(() => {
 		setSelectedId(null);
 		setSelectedName(null);
-		setTab("notes");
+		setTab("activity");
 	}, []);
 
 	// The view is written through so it survives a restart, and applied
@@ -151,7 +152,7 @@ export function ProjectsScreen() {
 	}
 
 	function open(project: ProjectSummary) {
-		setTab("notes");
+		setTab("activity");
 		setSelectedId(project.id);
 		setSelectedName(project.name);
 		// Coming back to the list finds the row it left from selected.
@@ -402,11 +403,12 @@ export function ProjectsScreen() {
 	}
 
 	return (
-		<div className="relative flex h-full flex-col px-6 py-8 lg:px-8 xl:px-10">
+		<div className="relative flex h-full flex-col">
 			<ListSearchBar
 				search={term}
 				onSearch={setTerm}
 				placeholder="Search projects"
+				leading={rows ? <ProjectStatusSwitch projects={rows.projects} value={statusFilter} onChange={setStatusFilter} /> : undefined}
 				filtersAriaLabel="Project filters"
 				filterCount={statusFilter ? 1 : 0}
 				onClearFilters={() => setStatusFilter("")}
@@ -429,7 +431,7 @@ export function ProjectsScreen() {
 
 			<div
 				{...list.containerProps}
-				className="min-h-0 w-full flex-1 overflow-y-auto pb-16"
+				className="min-h-0 w-full flex-1 overflow-y-auto px-4 pb-16"
 				onContextMenu={blankMenuFor("projects")}
 			>
 				{load.status === "loading" || !view ? (

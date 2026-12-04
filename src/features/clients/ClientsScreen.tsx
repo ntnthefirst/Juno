@@ -15,12 +15,13 @@ import type {
 import type { Crumb } from "../../app/breadcrumb-context";
 import { usePublishBreadcrumb } from "../../app/breadcrumb-context";
 import { openNewRecord, useRecordsChanged } from "../../lib/new-record";
-import { TitleBarSlot } from "../../app/TitleBarSlot";
-import { TitleSearch } from "../../app/TitleSearch";
+import { ListSearchBar } from "../../components/ListSearchBar";
+import { ClientFilters } from "./ClientFilters";
+import { StatusSwitch } from "./StatusSwitch";
+import { filterCount } from "./client-view";
 import { Avatar } from "../../components/Avatar";
 import { Checkbox } from "../../components/Checkbox";
 import { BulkBar } from "../../components/BulkBar";
-import { MenuButton } from "../../components/Menu";
 import { EmptyState } from "../../components/EmptyState";
 import { RecordLink } from "../../components/RecordLink";
 import { Toast } from "../../components/Toast";
@@ -101,7 +102,7 @@ export function ClientsScreen() {
 	// A page deleted from its own view, offered back from here.
 	const [deletedDocument, setDeletedDocument] = useState<DocumentRecord | null>(null);
 	// A request from elsewhere may name the Documents tab and a document to preview there.
-	const [detailTab, setDetailTab] = useState<TabId>(() => (peekPendingClient()?.tab === "documents" ? "documents" : "overview"));
+	const [detailTab, setDetailTab] = useState<TabId>(() => (peekPendingClient()?.tab === "documents" ? "documents" : "timeline"));
 	const [openDocumentId, setOpenDocumentId] = useState<string | null>(() => peekPendingClient()?.documentId ?? null);
 	// Unlike contacts and projects, these are small enough to edit in a side
 	// panel next to the detail pane rather than taking over the screen.
@@ -124,7 +125,6 @@ export function ClientsScreen() {
 	const [compose, setCompose] = useState<ComposeSeed | null>(null);
 	const [view, setView] = useState<ClientView>(EMPTY_VIEW);
 
-	const filtersOn = JSON.stringify({ ...view, sort: null }) !== JSON.stringify({ ...EMPTY_VIEW, sort: null });
 
 	// The rows as the table draws them, which is what select all and a Shift run go by.
 	const shownRows = useMemo(() => (load.status === "ready" ? applyView(load.rows, view) : []), [load, view]);
@@ -181,7 +181,7 @@ export function ClientsScreen() {
 
 	const dismissUndo = useCallback(() => setDeleted(null), []);
 
-	function selectRow(row: ClientSummary, tab: TabId = "overview") {
+	function selectRow(row: ClientSummary, tab: TabId = "timeline") {
 		setDetailTab(tab);
 		setSelectedId(row.id);
 		setSelectedName(row.name);
@@ -190,7 +190,7 @@ export function ClientsScreen() {
 	}
 
 	function backToList() {
-		setDetailTab("overview");
+		setDetailTab("timeline");
 		setSelectedId(null);
 		setSelectedName(null);
 	}
@@ -473,8 +473,8 @@ export function ClientsScreen() {
 	if (selectedId !== null) {
 		return (
 			<div className="relative flex h-full min-h-0">
-				<div className="min-h-0 flex-1 overflow-y-auto p-8">
-					<div className="w-full">
+				<div className="min-h-0 min-w-0 flex-1">
+					<div className="h-full w-full">
 						<ClientDetail
 							key={selectedId}
 							version={detailVersion}
@@ -588,34 +588,27 @@ export function ClientsScreen() {
 	}
 
 	return (
-		<div className="relative flex h-full flex-col p-8">
-			<TitleSearch value={search} onChange={setSearch} placeholder="Search clients" />
-			<TitleBarSlot side="overflow">
-				<MenuButton
-					ariaLabel="How this list is shown"
-					size="dense"
-					items={[
-						{
-							id: "clear-filters",
-							label: "Clear filters",
-							icon: "close",
-							disabled: !filtersOn,
-							onSelect: () => setView({ ...EMPTY_VIEW, sort: view.sort }),
-						},
-						{
-							id: "reset-sort",
-							label: "Reset sorting",
-							icon: "undo",
-							disabled: view.sort === null,
-							onSelect: () => setView({ ...view, sort: null }),
-						},
-					]}
-				/>
-			</TitleBarSlot>
+		<div className="relative flex h-full flex-col">
+			<ListSearchBar
+				search={search}
+				onSearch={setSearch}
+				placeholder="Search clients"
+				leading={
+					load.status === "ready" && load.rows.length > 0 ? (
+						<StatusSwitch rows={load.rows} view={view} onView={setView} />
+					) : null
+				}
+				filtersAriaLabel="Client filters"
+				filterCount={filterCount(view)}
+				onClearFilters={() => setView({ ...EMPTY_VIEW, sort: null })}
+				filters={
+					<ClientFilters rows={load.status === "ready" ? load.rows : []} view={view} onView={setView} />
+				}
+			/>
 
 			<div
 				{...list.containerProps}
-				className="w-full flex-1 overflow-y-auto pb-16"
+				className="w-full flex-1 overflow-y-auto px-4 pb-16"
 				onContextMenu={blankMenuFor("clients")}
 			>
 				{load.status === "loading" ? (

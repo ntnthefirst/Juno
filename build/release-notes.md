@@ -2,12 +2,18 @@
 
 Newest first. The rules for writing an entry are in `.claude/rules/release-notes.md`.
 
-## 1.4.11
+## 1.4.12
 Released: 2026-12-04
 
-The calendar slides again, and a double click opens a conversation's actions in Mail.
+Changing mode is immediate, and each mode is as you left it when you come back.
 
 ### Improvements
+- Mail, Calendar, Clients, Projects and Files open at once when you change mode, with their lists already there.
+- A mode keeps the record you had open, your place in the list and your search while you work in another.
+- Click the mode you are in to go back to its overview.
+- A list shows what it held last while it reads again behind it, so there is no empty screen to wait through.
+- The pill in the modes, a filter and a row of tabs lands with a small bounce, and so do menus and dialogs.
+- Mail reads the folders of all your accounts at the same time, so it is ready sooner when you have several.
 - Double click a conversation in Mail to open its Archive, Flag and Trash, the same as a swipe to the left.
 - The buttons that floated over a conversation under the pointer are gone, since the swipe and the double click offer them.
 - Switching between Month, Week and Agenda slides the calendar the way the pill in the switch moves.

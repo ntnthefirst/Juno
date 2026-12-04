@@ -29,16 +29,19 @@ const DRAG_GONE_MS = 300;
 const LEAVE_MS = 400;
 /** How long the pointer may leave the open modes before they fold, so a diagonal move does not close them. */
 const FOLD_MS = 160;
-/** How much of the next mode shows past the active one while folded. */
-const PEEK = 18;
+/** The folded row is this much wider than the mode on show: the gap, and the next mode's icon under the fade. */
+const PEEK = 34;
+/** The row's own padding, which the mode on show keeps at its left while folded. */
+const INSET = 2;
 /** How long the row stays open after a pick, so the pill is seen sliding to it. */
 const SETTLE_MS = 250;
 
 /**
  * The five modes at the left of the title bar (decision 92). At rest only the
  * mode on show is drawn, as a white pill, with the next one peeking out from
- * under a fade. Under the pointer, or with the focus inside, all five open
- * over the title bar without moving anything beside them. Wide windows show
+ * under a fade. Under the pointer, or with the focus inside, the row unrolls
+ * to all five over the title bar without moving anything beside it, and rolls
+ * back around the mode on show when the pointer leaves. Wide windows show
  * the names, narrower ones the icons, and each has its name in a tooltip and
  * its shortcut, Ctrl 1 to 5.
  *
@@ -51,6 +54,8 @@ export function ModeSwitcher({ current, onPage, onSelect }: ModeSwitcherProps) {
 	const [hovered, setHovered] = useState(false);
 	const [focused, setFocused] = useState(false);
 	const fold = useRef<number | undefined>(undefined);
+	const frame = useRef<HTMLDivElement>(null);
+	const strip = useRef<HTMLDivElement>(null);
 	const pill = useRef<HTMLSpanElement>(null);
 	const buttons = useRef(new Map<string, HTMLButtonElement>());
 	const [carried, setCarried] = useState<Carried | null>(null);
@@ -131,15 +136,31 @@ export function ModeSwitcher({ current, onPage, onSelect }: ModeSwitcherProps) {
 		setHovered(true);
 	}
 
-	// The white pill in the open row is one element that slides under the mode
-	// on show (decision 92), placed from the button it sits under. Written to
-	// the element directly: it is a position, not state anything else reads.
+	// The white pill is one element that slides under the mode on show
+	// (decision 92), placed from the button it sits under, and the folded row
+	// is the open one moved so that button is at its left and clipped just past
+	// it. Both are written to the elements directly: they are positions, not
+	// state anything else reads. Measured again when the row changes size,
+	// which is what a font arriving late does.
 	useLayoutEffect(() => {
-		const target = buttons.current.get(current);
-		const element = pill.current;
-		if (!target || !element) return;
-		element.style.width = `${target.offsetWidth}px`;
-		element.style.transform = `translateX(${target.offsetLeft}px)`;
+		const place = () => {
+			const target = buttons.current.get(current);
+			const element = pill.current;
+			const box = frame.current;
+			const row = strip.current;
+			if (!target || !element || !box || !row) return;
+			element.style.width = `${target.offsetWidth}px`;
+			element.style.transform = `translateX(${target.offsetLeft}px)`;
+			const folded = target.offsetWidth + PEEK;
+			box.style.setProperty("--fold-w", `${folded}px`);
+			box.style.setProperty("--fold-x", `${target.offsetLeft - INSET}px`);
+			box.style.setProperty("--full-w", `${row.offsetWidth}px`);
+			box.style.setProperty("--fold-scale", String(folded / row.offsetWidth));
+		};
+		place();
+		const watch = new ResizeObserver(place);
+		if (strip.current) watch.observe(strip.current);
+		return () => watch.disconnect();
 	}, [current, labels]);
 
 	function leave() {
@@ -147,14 +168,30 @@ export function ModeSwitcher({ current, onPage, onSelect }: ModeSwitcherProps) {
 		fold.current = window.setTimeout(() => setHovered(false), FOLD_MS);
 	}
 
-	const active = MODES.find((mode) => mode.id === current) ?? MODES[0]!;
-	const rest = MODES.filter((mode) => mode.id !== active.id);
+	// Opening takes its time and folding is quicker, and everything that moves
+	// shares one curve and one length, so the row, its clip, the fade and the
+	// pill stay in step.
+	const motion = `${open ? "duration-[var(--duration-quick)]" : "duration-[calc(var(--duration-quick)*0.6)]"} ease-[var(--ease-smooth)]`;
 
 	return (
 		<>
+			{/*
+				The box is as wide as what is drawn: the folded row at rest, all five
+				while open, with a margin that gives the difference back so nothing
+				beside it moves. It is the one part of the title bar that is not a
+				drag region, and a row laid over a drag region gets no pointer at
+				all: the modes would close under it and take no click.
+			*/}
 			<div
+				ref={frame}
 				data-modes
-				className="no-drag relative flex-none"
+				data-open={open}
+				className="no-drag relative h-8 flex-none"
+				style={
+					open
+						? { width: "var(--full-w)", marginRight: "calc(var(--fold-w) - var(--full-w))" }
+						: { width: "var(--fold-w)" }
+				}
 				onPointerEnter={enter}
 				onPointerLeave={leave}
 				onFocus={() => setFocused(true)}
@@ -162,38 +199,40 @@ export function ModeSwitcher({ current, onPage, onSelect }: ModeSwitcherProps) {
 					if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setFocused(false);
 				}}
 			>
-				{/* At rest: the mode on show and a glimpse of the next. It holds the space, so opening moves nothing. */}
-				<div
+				{/* The open row's shadow. A clip cuts a shadow off, so it is drawn apart and grows with the clip. */}
+				<span
 					aria-hidden
 					className={[
-						"relative flex h-8 items-center gap-0.5 overflow-hidden rounded-[9px] bg-[var(--sunken)] p-0.5 transition-opacity duration-[var(--duration-fast)] ease-[var(--ease)]",
-						open ? "opacity-0" : "opacity-100",
+						"pointer-events-none absolute top-0 left-0 z-40 h-8 origin-left rounded-[9px] shadow-[var(--shadow-popover)] transition-[opacity,transform]",
+						motion,
+						open ? "opacity-100" : "opacity-0",
 					].join(" ")}
-				>
-					<ModePill icon={active.icon} label={labels ? active.label : null} selected={onPage} />
-					<span className="flex overflow-hidden" style={{ width: PEEK }}>
-						{rest.slice(0, 1).map((mode) => (
-							<span key={mode.id} className="flex h-7 w-6 flex-none items-center justify-center text-[var(--ink-muted)]">
-								<Icon name={mode.icon} size={16} />
-							</span>
-						))}
-					</span>
-					<span className="pointer-events-none absolute inset-y-0 right-0 w-6 bg-linear-to-r from-transparent to-[var(--sunken)]" />
-				</div>
-
-				{/* Open: all five, in their own order, laid over the title bar. */}
+					style={{ width: "var(--full-w)", transform: open ? "scaleX(1)" : "scaleX(var(--fold-scale))" }}
+				/>
+				{/*
+					One row for both states. Folded, it is moved so the mode on show is
+					at the left and clipped just past it, with the next one under a
+					fade. Open, the clip runs out to the right and the row slides to
+					its own order. A clip is painted, not laid out, so nothing is
+					measured while it moves.
+				*/}
 				<nav
 					aria-label="Modes"
-					className={[
-						"absolute top-0 left-0 z-40 flex h-8 origin-left items-center gap-0.5 rounded-[9px] bg-[var(--sunken)] p-0.5",
-						"transition-[opacity,transform] duration-[var(--duration-base)] ease-[var(--ease-smooth)]",
-						open ? "scale-100 opacity-100 shadow-[var(--shadow-popover)]" : "pointer-events-none scale-[0.98] opacity-0",
-					].join(" ")}
+					className={["absolute top-0 left-0 z-40 h-8 w-max rounded-[9px] bg-[var(--sunken)] transition-[clip-path]", motion].join(" ")}
+					style={{ clipPath: open ? "inset(0 0 0 0 round 9px)" : "inset(0 calc(100% - var(--fold-w)) 0 0 round 9px)" }}
 				>
+					<div
+						ref={strip}
+						className={["relative flex h-8 items-center gap-0.5 p-0.5 transition-transform", motion].join(" ")}
+						style={{ transform: open ? "translateX(0)" : "translateX(calc(-1 * var(--fold-x)))" }}
+					>
 					<span
 						ref={pill}
 						aria-hidden
-						className="pointer-events-none absolute top-0.5 left-0 h-7 rounded-[7px] bg-[var(--surface)] shadow-[var(--shadow-pill)] ring-1 ring-[var(--line)] transition-transform duration-[var(--duration-quick)] ease-[var(--ease-smooth)]"
+						className={[
+							"pointer-events-none absolute top-0.5 left-0 h-7 rounded-[7px] bg-[var(--surface)] shadow-[var(--shadow-pill)] ring-1 ring-[var(--line)] transition-transform",
+							motion,
+						].join(" ")}
 					/>
 					{MODES.map((mode) => {
 						const place = carried ? DROP_PLACES[mode.id] : undefined;
@@ -240,6 +279,20 @@ export function ModeSwitcher({ current, onPage, onSelect }: ModeSwitcherProps) {
 							</Tooltip>
 						);
 					})}
+					{/* After the last mode the first one peeks, so the folded row always shows there is more. */}
+					<span aria-hidden className="pointer-events-none absolute top-0.5 left-full flex h-7 items-center pl-3 text-[var(--ink-muted)]">
+						<Icon name={MODES[0]!.icon} size={16} />
+					</span>
+					</div>
+					<span
+						aria-hidden
+						className={[
+							"pointer-events-none absolute inset-y-0 left-0 w-6 bg-linear-to-r from-transparent to-[var(--sunken)] transition-[opacity,transform]",
+							motion,
+							open ? "opacity-0" : "opacity-100",
+						].join(" ")}
+						style={{ transform: open ? "translateX(calc(var(--full-w) - 100%))" : "translateX(calc(var(--fold-w) - 100%))" }}
+					/>
 				</nav>
 			</div>
 			{dropOpen && carried ? (
@@ -253,26 +306,5 @@ export function ModeSwitcher({ current, onPage, onSelect }: ModeSwitcherProps) {
 			) : null}
 			{notice ? <Toast message={notice} onDismiss={() => setNotice(null)} /> : null}
 		</>
-	);
-}
-
-type ModePillProps = {
-	icon: (typeof MODES)[number]["icon"];
-	label: string | null;
-	selected: boolean;
-};
-
-/** The folded mode: the same white pill the open row draws, so opening does not change it. */
-function ModePill({ icon, label, selected }: ModePillProps) {
-	return (
-		<span
-			className={[
-				"flex h-7 flex-none items-center gap-1.5 rounded-[7px] bg-[var(--surface)] text-dense font-[var(--weight-medium)] whitespace-nowrap text-[var(--ink)] shadow-[var(--shadow-pill)] ring-1 ring-[var(--line)]",
-				label ? "px-3" : "w-[38px] justify-center",
-			].join(" ")}
-		>
-			<Icon name={icon} size={16} className={selected ? "text-[var(--accent)]" : undefined} />
-			{label ? <span>{label}</span> : null}
-		</span>
 	);
 }

@@ -35,7 +35,6 @@ let pending: Request | null = null;
  * over whatever is showing, and the screen refreshes when it saves.
  */
 const WINDOWED: Partial<Record<ScreenId, NewRecordKind>> = {
-	overview: "reminder",
 	reminders: "reminder",
 	calendar: "event",
 	clients: "client",

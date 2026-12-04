@@ -9,11 +9,9 @@ import { CalendarScreen } from "../features/calendar/CalendarScreen";
 import { ClientsScreen } from "../features/clients/ClientsScreen";
 import { DocumentCover } from "../features/documents/DocumentCover";
 import { MailScreen } from "../features/mail/MailScreen";
-import { NotesScreen } from "../features/notes/NotesScreen";
 import { Walkthrough } from "../features/onboarding/Walkthrough";
 import { ProjectsScreen } from "../features/projects/ProjectsScreen";
 import { RemindersScreen } from "../features/reminders/RemindersScreen";
-import { OverviewScreen } from "../features/overview/OverviewScreen";
 import { FilesScreen } from "../features/files/FilesScreen";
 import { onOpenClientRequest } from "../lib/open-client";
 import { offerDraft } from "../lib/open-draft";
@@ -27,9 +25,9 @@ import { CommandPalette } from "./CommandPalette";
 import { DocumentDropLayer } from "./DocumentDropLayer";
 import { BreadcrumbProvider } from "./breadcrumb";
 import { useBreadcrumbTrail } from "./breadcrumb-context";
-import { NEW_ON, SCREEN_LABELS, SIDEBAR_ENTRY, type ScreenId } from "./screens";
+import { NEW_ON, SCREEN_LABELS, isMode, lastMode, rememberMode, type ModeId, type ScreenId } from "./screens";
 import { ShortcutsDialog } from "./ShortcutsDialog";
-import { Sidebar } from "./Sidebar";
+import { StatusBar } from "./StatusBar";
 import { TitleBar } from "./TitleBar";
 import { TitleBarSlotContext, type TitleBarSlots } from "./titlebar-slot-context";
 import { useShortcuts } from "./use-shortcuts";
@@ -133,9 +131,20 @@ type MainShellProps = {
 	onWalkthroughClosed: () => void;
 };
 
-/** The application proper: title bar, sidebar and the current screen. */
+/** The application proper: title bar, the current screen and the status bar. */
 function MainShell({ lock, walkthroughOpen, onWalkthroughClosed }: MainShellProps) {
-	const [screen, setScreen] = useState<ScreenId>("overview");
+	// Juno opens in the mode used last (decision 92).
+	const [screen, setScreenState] = useState<ScreenId>(lastMode);
+	// The mode lit in the switcher. A screen that is not a mode (the agent,
+	// reminders) keeps the one it was opened from.
+	const [mode, setMode] = useState<ModeId>(lastMode);
+	const setScreen = useCallback((id: ScreenId) => {
+		setScreenState(id);
+		if (isMode(id)) {
+			setMode(id);
+			rememberMode(id);
+		}
+	}, []);
 	// Bumped when the entry for the screen already open is chosen again, which
 	// remounts it and so returns it to its overview.
 	const [visit, setVisit] = useState(0);
@@ -165,7 +174,7 @@ function MainShell({ lock, walkthroughOpen, onWalkthroughClosed }: MainShellProp
 	// A document asked for from another screen is drawn over it, with that
 	// screen kept underneath, so closing the preview goes back to the same tab,
 	// scroll and row. `visit` mounts the cover fresh for each request. The
-	// sidebar and New still belong to the screen underneath.
+	// modes and New still belong to the screen underneath.
 	const [cover, setCover] = useState<(CameFrom<HTMLElement> & { visit: number; documentId: string }) | null>(null);
 	const [coverHost, setCoverHost] = useState<HTMLElement | null>(null);
 	const shown: ScreenId = cover ? cover.screen : screen;
@@ -263,7 +272,7 @@ function MainShell({ lock, walkthroughOpen, onWalkthroughClosed }: MainShellProp
 				setCover(null);
 				setScreen(request.screen);
 			}),
-		[],
+		[setScreen],
 	);
 
 	// Another screen asked for a client to be shown. The request is read by the
@@ -276,7 +285,7 @@ function MainShell({ lock, walkthroughOpen, onWalkthroughClosed }: MainShellProp
 				setCover(null);
 				setScreen("clients");
 			}),
-		[],
+		[setScreen],
 	);
 
 	// The screen on show, for a request that has to know where it lands.
@@ -320,7 +329,7 @@ function MainShell({ lock, walkthroughOpen, onWalkthroughClosed }: MainShellProp
 				setVisit((count) => count + 1);
 				setScreen(screenFor(target));
 			}),
-		[],
+		[setScreen],
 	);
 
 	// A toast or the tray asked for something. The main process only holds a
@@ -335,7 +344,7 @@ function MainShell({ lock, walkthroughOpen, onWalkthroughClosed }: MainShellProp
 				.then((request) => {
 					if (cancelled || !request) return;
 					if (request.kind === "agent") requestOpen({ kind: "screen", screen: "agent" });
-					else requestScreenAction("notes", "new");
+					else requestScreenAction("files", "new");
 				})
 				.catch(() => undefined);
 		};
@@ -356,7 +365,7 @@ function MainShell({ lock, walkthroughOpen, onWalkthroughClosed }: MainShellProp
 				setCover(null);
 				setScreen("mail");
 			}),
-		[],
+		[setScreen],
 	);
 
 	return (
@@ -364,39 +373,29 @@ function MainShell({ lock, walkthroughOpen, onWalkthroughClosed }: MainShellProp
 			<ContentHostContext.Provider value={cover ? coverHost : contentHost}>
 			<div className="flex h-full flex-col bg-[var(--paper)]">
 				<TitleBar
+					mode={mode}
+					onMode={navigate}
 					back={back}
-					title={trail[trail.length - 1]?.label ?? (shown === "calendar" ? "" : SCREEN_LABELS[shown])}
+					title={trail[trail.length - 1]?.label ?? SCREEN_LABELS[shown]}
 					screen={shown}
-					documentOpen={cover !== null}
 					onOpenPalette={() => setPaletteOpen(true)}
 					recentOpen={recentOpen}
 					onRecentOpenChange={setRecentOpen}
 					remindersActive={shown === "reminders"}
 					onOpenReminders={() => navigate("reminders")}
 					onNew={startNew}
-					agentActive={shown === "agent"}
-					agentPending={agentPending}
-					onOpenAgent={() => navigate("agent")}
 					slotRef={setSlot}
 					rightSlotRef={setRightSlot}
 					overflowSlotRef={setOverflowSlot}
 					newHidden={newHidden > 0}
 				/>
 				<div className="relative flex min-h-0 flex-1">
-					<Sidebar
-						current={SIDEBAR_ENTRY[shown]}
-						onNavigate={navigate}
-						onOpenSettings={() => void window.juno.window.openSettings()}
-					/>
-
 					{/* Hidden while a preview covers it: its state stays, its effects stop, and its title bar controls go. */}
 					<Activity mode={cover ? "hidden" : "visible"}>
 					<TitleBarSlotContext.Provider value={cover ? NO_SLOTS : { left: slot, right: rightSlot, overflow: overflowSlot, hideNew }}>
 					<ContentHostContext.Provider value={contentHost}>
-					<main ref={setContentHost} key={`${screen}:${visit}`} className={SHEET}>
-						{screen === "overview" ? (
-							<OverviewScreen />
-						) : screen === "clients" ? (
+					<main ref={setContentHost} key={`${screen}:${visit}`} className={screen === "mail" ? BARE_SHEET : SHEET}>
+						{screen === "clients" ? (
 							<ClientsScreen />
 						) : screen === "projects" ? (
 							<ProjectsScreen />
@@ -404,16 +403,12 @@ function MainShell({ lock, walkthroughOpen, onWalkthroughClosed }: MainShellProp
 							<RemindersScreen />
 						) : screen === "mail" ? (
 							<MailScreen />
-						) : screen === "notes" ? (
-							<NotesScreen />
 						) : screen === "calendar" ? (
 							<CalendarScreen />
 						) : screen === "files" ? (
 							<FilesScreen />
-						) : screen === "agent" ? (
-							<AgentScreen />
 						) : (
-							<Placeholder title={SCREEN_LABELS[screen]} />
+							<AgentScreen />
 						)}
 					</main>
 					</ContentHostContext.Provider>
@@ -426,6 +421,7 @@ function MainShell({ lock, walkthroughOpen, onWalkthroughClosed }: MainShellProp
 						</main>
 					) : null}
 				</div>
+				<StatusBar agentPending={agentPending} onOpenAgent={() => navigate("agent")} />
 
 				<DocumentDropLayer />
 				<AgentNotices />
@@ -449,19 +445,14 @@ function MainShell({ lock, walkthroughOpen, onWalkthroughClosed }: MainShellProp
 	);
 }
 
-/** The sheet a screen is drawn on. */
-const SHEET = "animate-screen relative mr-2 mb-2 min-w-0 flex-1 overflow-hidden rounded-[var(--radius-lg)] border border-[var(--line)] bg-[var(--surface)]";
+/** The sheet a screen is drawn on, between the title bar and the status bar. */
+const SHEET = "animate-screen relative mx-2 min-w-0 flex-1 overflow-hidden rounded-[var(--radius-lg)] border border-[var(--line)] bg-[var(--surface)]";
+/**
+ * Mail draws its own sheet: its folders sit on the page colour beside it, as
+ * a sidebar of its own, and only the list and the conversation are on the sheet.
+ */
+const BARE_SHEET = "animate-screen relative mr-2 min-w-0 flex-1 overflow-hidden";
 
 /** What a screen hidden under a preview may draw into the title bar: nothing. */
 const NO_SLOTS: TitleBarSlots = { left: null, right: null, overflow: null, hideNew: () => () => undefined };
 
-function Placeholder({ title }: { title: string }) {
-	return (
-		<div className="p-8">
-			<h1 className="text-h1">{title}</h1>
-			<p className="mt-3 max-w-[60ch] text-[var(--ink-muted)]">
-				Not built yet.
-			</p>
-		</div>
-	);
-}

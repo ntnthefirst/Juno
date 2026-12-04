@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { ComposeBlock, ComposeBlockKind } from "@shared/types";
 import { CheckIcon } from "@heroicons/react/24/outline";
+import { softStroke } from "../../../components/icon-stroke";
 import { Tooltip } from "../../../components/Tooltip";
 import { TOOLBAR_BUTTON } from "../../../components/toolbar-styles";
 import { contextMenuFor } from "../../../lib/native-menu";
@@ -115,7 +116,7 @@ export function BlockMenu({ kind, blocks, activeId, onPick, onManage }: BlockMen
 							className="flex h-8 w-full items-center gap-2 rounded-[var(--radius-md)] pr-2.5 pl-2 text-left text-base transition-colors duration-[var(--duration-fast)] ease-[var(--ease)] hover:bg-[var(--accent-soft)] focus-visible:bg-[var(--accent-soft)]"
 						>
 							<span className="flex w-4 flex-none justify-center text-[var(--accent)]">
-								{block.id === activeId ? <CheckIcon width={14} height={14} strokeWidth={2.2} aria-hidden /> : null}
+								{block.id === activeId ? <CheckIcon width={14} height={14} strokeWidth={softStroke(14)} aria-hidden /> : null}
 							</span>
 							<span className="min-w-0 flex-1 truncate">{block.name}</span>
 							<span className="flex-none text-sm text-[var(--ink-muted)]">{RULE_SHORT[block.rule]}</span>

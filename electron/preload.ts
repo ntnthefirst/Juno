@@ -173,20 +173,6 @@ const api: JunoApi = {
 		},
 	},
 
-	notes: {
-		list: (query) => call("notes.list", query),
-		get: (id) => call("notes.get", id),
-		search: (term, query) => call("notes.search", term, query),
-		create: (input) => call("notes.create", input),
-		update: (id, patch) => call("notes.update", id, patch),
-		duplicate: (id) => call("notes.duplicate", id),
-		remove: (id) => call("notes.remove", id),
-		restore: (id) => call("notes.restore", id),
-		duplicateMany: (ids) => call("notes.duplicateMany", ids),
-		removeMany: (ids) => call("notes.removeMany", ids),
-		restoreMany: (ids) => call("notes.restoreMany", ids),
-	},
-
 	pages: {
 		get: (id) => call("pages.get", id),
 		create: (input) => call("pages.create", input),

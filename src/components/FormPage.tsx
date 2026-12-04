@@ -1,5 +1,6 @@
 import { useEffect, type ReactNode } from "react";
 import { CheckIcon, ChevronLeftIcon } from "@heroicons/react/24/outline";
+import { softStroke } from "./icon-stroke";
 
 export type FormStep = {
 	/** Shown in the rail. Two words at most: it is a label, not a sentence. */
@@ -95,7 +96,7 @@ export function FormPage({
 							onClick={onBack}
 							className="-ml-1 inline-flex min-h-[32px] items-center gap-1 rounded-[var(--radius-md)] px-1 text-base text-[var(--ink-muted)] transition-colors duration-[var(--duration-fast)] ease-[var(--ease)] hover:text-[var(--ink)]"
 						>
-							<ChevronLeftIcon width={14} height={14} strokeWidth={2} aria-hidden />
+							<ChevronLeftIcon width={14} height={14} strokeWidth={softStroke(14)} aria-hidden />
 							{backLabel}
 						</button>
 						<h1 className="min-w-0 text-h2">{title}</h1>
@@ -161,7 +162,7 @@ function StepRail({ steps, step, onStep, ahead }: StepRailProps) {
 									current ? "bg-[var(--accent)] text-[var(--accent-ink)]" : "bg-[var(--ok-soft)] text-[var(--ok)]",
 								].join(" ")}
 							>
-								{current ? index + 1 : <CheckIcon width={14} height={14} strokeWidth={2.2} />}
+								{current ? index + 1 : <CheckIcon width={14} height={14} strokeWidth={softStroke(14)} />}
 							</span>
 							{entry.label}
 						</button>

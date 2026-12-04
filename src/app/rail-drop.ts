@@ -3,15 +3,15 @@ import { THREAD_DRAG_TYPE } from "../features/mail/drag";
 
 /**
  * Dropping conversations or documents onto a client or a project from the
- * rail (decision 90). The rules are kept here, apart from the pointer, so
+ * modes (decisions 90 and 92). The rules are kept here, apart from the pointer, so
  * they can be tested without a drag: what a drag carries, what a drop hands
  * over, and the sentence that says what happened.
  */
 
-/** What is being dragged, as far as the rail cares. */
+/** What is being dragged, as far as the modes care. */
 export type Carried = "threads" | "documents";
 
-/** The two rail entries that take a drop. */
+/** The two modes that take a drop. */
 export type DropPlace = "client" | "project";
 
 export type DropPayload = { kind: Carried; ids: string[] };
@@ -60,7 +60,7 @@ export function dropMessage(kind: Carried, count: number, name: string): string 
 	return count === 1 ? `Moved to ${name}.` : `${count} documents moved to ${name}.`;
 }
 
-/** The heading of the list beside the rail. */
+/** The heading of the list under the mode. */
 export function dropHeading(place: DropPlace): string {
 	return place === "client" ? "File under a client" : "File under a project";
 }

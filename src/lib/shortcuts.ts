@@ -77,16 +77,14 @@ export function formatCombo(combo: string, mac: boolean = detectMac()): string[]
 	return keys;
 }
 
-/** The shortcut for each place the sidebar goes. The digits follow the sidebar from the top. */
+/** The shortcut for each mode, in the order the title bar draws them, and the agent after them. */
 export const SCREEN_COMBOS: Partial<Record<ScreenId, string>> = {
-	overview: "mod+1",
+	mail: "mod+1",
 	calendar: "mod+2",
 	clients: "mod+3",
 	projects: "mod+4",
-	mail: "mod+5",
-	notes: "mod+6",
-	files: "mod+7",
-	agent: "mod+8",
+	files: "mod+5",
+	agent: "mod+6",
 };
 
 export const COMBOS = {
@@ -151,14 +149,12 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
 	{
 		title: "Go to",
 		rows: [
-			{ combos: ["mod+1"], label: "Overview" },
+			{ combos: ["mod+1"], label: "Mail" },
 			{ combos: ["mod+2"], label: "Calendar" },
 			{ combos: ["mod+3"], label: "Clients" },
 			{ combos: ["mod+4"], label: "Projects" },
-			{ combos: ["mod+5"], label: "Mail" },
-			{ combos: ["mod+6"], label: "Notes" },
-			{ combos: ["mod+7"], label: "Files" },
-			{ combos: ["mod+8"], label: "Agent" },
+			{ combos: ["mod+5"], label: "Files" },
+			{ combos: ["mod+6"], label: "Agent" },
 		],
 	},
 	{

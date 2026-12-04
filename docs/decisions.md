@@ -3362,3 +3362,106 @@ window gains a channel for the second one so several move in one go.
 **What would reverse this:** a drop that files in the wrong place more often
 than Move to does, for which the answer is a confirmation in the toast with
 Undo, not taking the drop away.
+
+## 91. Notes become pages
+
+The owner took Notes off the rail to make the app simpler. A page already does
+everything a note did: it has a title, it is written in blocks (text, headings,
+bullets, checklists, tables, pictures), it saves as it is typed, and it belongs
+to a client, a project or nothing like any other document (decision 62). Two
+places to write the same thing was the cost, and the second one had less in it.
+
+- **Every note is written again as a page, once, on launch** (`services/notes-to-pages.ts`,
+  called in `main.ts` after the migrations and the seed). Each live note becomes
+  a page through `pages.create`, in one transaction, and the note is soft
+  deleted. A note linked to a project lands on that project's Documents tab and
+  brings the project's client along, as any document does (decision 48). A note
+  linked to a client lands on that client's Documents tab. A note with neither
+  lands in Files. A note whose client or project has since gone is kept in
+  Files rather than dropped. A second launch finds no live note and changes
+  nothing.
+- **The words come across, and so do the dates.** The title, `created_at` and
+  `updated_at` carry over. A checklist line becomes a to-do block, a heading, a
+  bullet and a pipe table become theirs, bold, italic and a safe link keep
+  their marks, and anything blocks cannot express (a numbered item, a quote, a
+  line of code) stays a text block with its words. A title that is already
+  taken in that place gets "(2)", as a document does, and a note with no title
+  is called "Untitled note". Pinning is dropped: pages have no pin.
+- **The `notes` table and its migration stay.** Rows are soft deleted, so the
+  schema did not change and no migration was needed. Nothing reads the table
+  but the conversion.
+- **`notes.*` is gone from the agent surface.** An agent writes and reads what
+  used to be a note with `pages.create`, `pages.get` and `pages.update`, and
+  finds, copies, moves and deletes it with `documents.*`, which already had the
+  rows and the confirmation rules. Recent no longer keeps a note, the palette
+  has no Notes tab, and the Note right-click menu is the file menu of a page.
+- **The rail is six places and Settings** (Overview, Calendar, Clients,
+  Projects, Mail, Files). Files is Ctrl or Cmd 6 and the Agent 7. The tray and
+  the global shortcut that made a note now make a page in Files, and the
+  setting keeps its stored name so nothing has to be migrated.
+- **A project opens on its Documents tab.** The tab that was called Notes held
+  more than the notes (the project's own text, its details, links and
+  commands), so it stays, called Overview, and the project's own text field is
+  unchanged.
+
+**What would reverse this:** owners who miss a place for something short and
+loose, for which a page with no title opened from a keystroke is the answer
+before a screen is.
+
+## 92. Modes in the title bar, a status bar at the foot, and one click opens
+
+The owner asked for Juno to feel like a calm desktop app: clear, simple views,
+motion that is felt rather than watched, and every function kept. The design
+was drawn first, on the Figma page "Redesign 2026-12", and approved before it
+was built. It replaces the rail of decisions 61, 81 and 82 and amends the last
+two points of decision 91.
+
+- **Five modes, at the top left of the title bar** (`app/ModeSwitcher.tsx`):
+  Mail, Calendar, Clients, Projects and Files. At rest only the mode on show
+  is drawn, as a white pill, with the next one peeking behind it under a fade.
+  Under the pointer, on focus or while something is dragged, all five open
+  over the bar and the pill slides to the one picked. Labels show from 1280px,
+  icons alone below. Ctrl or Cmd 1 to 5 switch, the Agent is 6, and Juno opens
+  in the mode used last, Mail the first time.
+- **Overview is removed, and so is the rail.** What it counted is in the
+  status bar and behind the bell, Recent is under search (Ctrl or Cmd E), and
+  `briefing.overview` stays for an agent, which still finds the counts useful.
+  Reminders are reached from the bell and from Calendar.
+- **The title bar's right side** is search (Ctrl or Cmd K), the reminders
+  bell, New for the mode as the one accent button, and a record's "...". On a
+  client or a project New gives way, because the record's own actions are in
+  its header. In Mail, New asks: a plain message or a styled mail.
+- **A 30px status bar along the foot** (`app/StatusBar.tsx`) says what Juno is
+  doing: Settings and each mail account's sync at the left, the running timer,
+  the agent and a waiting update at the right. Each item opens its panel
+  upward. Below 1280px the details go (a failure still says so), and below
+  760px only dots, glyphs and counts stay.
+- **Lists carry their own bar.** A segmented filter at the left (statuses for
+  Clients and Projects, All, Unread and Flagged for Mail), a search that
+  unfolds from its icon (Ctrl or Cmd F) and the funnel for the rest. The title
+  bar no longer holds a list's search.
+- **Mail keeps a sidebar of its own,** on the page colour beside the sheet: a
+  group for all accounts, then one per account with its sync state. Below
+  1280px it folds behind a button in the title bar, and below 900px the list
+  takes the width and a conversation opens over it.
+- **A record has a flat header** with its own actions and pill tabs. A client
+  opens on Activity, with its details and contacts in a column beside every
+  tab from 1280px and as a Details tab below. A project's tabs are Activity,
+  Documents, Mail, Time and Calendar; its details, links, commands and its
+  own text are on Activity above the timeline.
+- **One click opens.** A plain click on a client or a project opens it; Ctrl,
+  Cmd and Shift still only select, and Enter still opens. A file's single
+  click is still its preview.
+- **Motion has three springs** (quick 250ms, smooth 400ms, bouncy 450ms), and
+  what arrives leaves in 60% of its time. Changing mode crossfades in 150ms,
+  opening a record pushes it 24px in from the right, and under reduced motion
+  every movement becomes a 120ms fade.
+- **Icons are a softer outline,** 1.25px at 16 to 18px and 1.5px at 24px.
+- **Settings stays a modal window** (decision 26), opened from the status bar.
+
+Nothing here adds or removes a capability for an agent. Every service, IPC
+channel and tool is unchanged.
+
+**What would reverse this:** the modes being missed under the pointer often
+enough that a person reaches for the keys to find them, for which the answer
+is the labels shown at every width before a rail comes back.

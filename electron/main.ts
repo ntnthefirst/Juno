@@ -69,6 +69,7 @@ import { ensureMailBlocksSeeded } from "./main/services/mail-blocks";
 import { adoptRecordValues, create as createSavedDesign, ensureMailTemplatesSeeded } from "./main/services/mail-templates";
 import { configureMailTransport } from "./main/services/mail-transport";
 import { configureMailThreads } from "./main/services/mail-threads";
+import { convertNotesToPages } from "./main/services/notes-to-pages";
 import { ensureSeeded } from "./main/services/seed";
 import * as settings from "./main/services/settings";
 import { configureBackground, launchedHidden, runsInBackground, syncBackground } from "./main/background";
@@ -265,6 +266,10 @@ if (!app.requestSingleInstanceLock()) {
 		if (reminderSeed.created) {
 			console.log(`Reminders: ${reminderSeed.created} created`);
 		}
+
+		// Notes are no longer a place (decision 91): each one becomes a page.
+		const notesConverted = await convertNotesToPages(db);
+		if (notesConverted.converted) console.log(`Notes: ${notesConverted.converted} turned into pages`);
 
 		// Housekeeping on the log, not on data anything is built from. A failure
 		// here is a launch with a longer log, not a broken one, so it never stops
@@ -463,18 +468,16 @@ if (!app.requestSingleInstanceLock()) {
 
 							// A first run with no data is the first thing a new owner sees, so each
 							// screen that has an empty state is looked at before anything is seeded:
-							// Overview with "Start here" (frame 25:358), Clients (29:1426), and the
-							// others against Empty State (21:572).
+							// Clients (29:1426) and the others against Empty State (21:572).
+							// There is no overview any more: Juno opens in Mail.
 							if (process.env.JUNO_SMOKE_SHOT) {
 								const { mkdirSync, writeFileSync } = await import("node:fs");
 								const { join: joinPath } = await import("node:path");
 								mkdirSync(process.env.JUNO_SMOKE_SHOT, { recursive: true });
 								const emptyChecks: { name: string; nav: string | null; text: string[] }[] = [
-									{ name: "overview", nav: "overview", text: ["Start here", "Add your first client", "Add a reminder", "Connect a mail account"] },
 									{ name: "clients", nav: "clients", text: ["No clients yet", "Add client"] },
 									{ name: "projects", nav: "projects", text: ["No projects yet"] },
 									{ name: "reminders", nav: null, text: [] },
-									{ name: "notes", nav: "notes", text: ["No notes yet"] },
 									{ name: "files", nav: "files", text: ["No files yet", "Add files"] },
 									{ name: "mail", nav: "mail", text: ["No mail accounts yet"] },
 								];
@@ -501,20 +504,7 @@ if (!app.requestSingleInstanceLock()) {
 									const shown = (await window.webContents.executeJavaScript(
 										`document.querySelector("main")?.textContent ?? ""`,
 									)) as string;
-									// What the overview says while nothing is in Juno depends on the
-									// day. It is "Start here" unless a reminder is due, and Juno seeds
-									// reminders of its own: the monthly backup check is due on the 1st,
-									// so on the last day of a month the agenda shows that instead
-									// (`fresh` in OverviewScreen.tsx). Either is right; which one is
-									// asked of the service the screen asks.
-									let expected = step.text;
-									if (step.name === "overview") {
-										const due = (await window.webContents.executeJavaScript(
-											`window.juno.reminders.list({ actionableOnly: true }).then((rows) => rows.map((row) => row.title))`,
-										)) as string[];
-										if (due.length > 0) expected = ["Coming up", ...due.slice(0, 1)];
-									}
-									for (const text of expected) {
+									for (const text of step.text) {
 										if (!shown.includes(text)) throw new Error(`Smoke: the empty ${step.name} screen does not say "${text}"`);
 									}
 									for (const theme of ["light", "dark"] as const) {
@@ -537,7 +527,7 @@ if (!app.requestSingleInstanceLock()) {
 								}
 								nativeTheme.themeSource = "system";
 								await window.webContents.executeJavaScript(
-									`document.documentElement.removeAttribute("data-theme"); document.querySelector("nav button[data-nav=overview]")?.click()`,
+									`document.documentElement.removeAttribute("data-theme"); document.querySelector("nav button[data-nav=mail]")?.click()`,
 								);
 								console.log("SMOKE_DEMO empty states=ok");
 							}
@@ -590,10 +580,6 @@ if (!app.requestSingleInstanceLock()) {
 								const running = ps.items.find((i) => i.key === "active") ?? ps.items[0];
 								await b.projects.create({ clientId: made[0].id, name: "Ontwikkelovereenkomst site", statusId: running.id, dueOn: "2026-11-14", agreedValueCents: 210000 });
 								await b.projects.create({ clientId: made[1].id, name: "Project scope", statusId: running.id, dueOn: "2026-10-03", agreedValueCents: 125000 });
-								await b.notes.create({ title: "Delivery planning", body: "Oak for the Peeters table arrives on Friday morning." });
-								await b.notes.create({ title: "Prices for the autumn", body: "Hourly rate, materials and the new delivery costs." });
-								await b.notes.create({ title: "Ideas for the stand at the fair", body: "A small stool in ash, a tray, the cutting boards." });
-								await b.notes.create({ title: "Workshop checklist", body: ["- [x] Sharpen the chisels", "- [x] Check the dust extractor", "- [ ] Order screws and glue", "- [ ] Call De Smet about the delivery", "- [ ] Clean the bench", "Remember: the oak for the Peeters table arrives on Friday. Leave space in the workshop for the planks to settle."].join("\\n") });
 								const quotePage = await b.pages.create({ title: "Oak dining table, quote", clientId: made[0].id, blocks: [
 									{ type: "heading", text: "The job" },
 									{ type: "text", text: "A solid oak dining table for six, 200 by 90 cm, with a hardwax oil finish. Delivery and fitting in the dining room are included. See the <a href='https://www.example.com/oak'>oak supplier</a>." },
@@ -1070,12 +1056,11 @@ if (!app.requestSingleInstanceLock()) {
 								window.webContents.once("did-finish-load", () => setTimeout(r, 900));
 							});
 							// Selects a row, so the screenshot covers the detail pane as well as
-							// the list. A click selects a row and a double click opens it, so
-							// this is the double click a person makes.
+							// the list. One click on a row opens it, as a person's does.
 							await window.webContents.executeJavaScript(
 								`(() => { const b = [...document.querySelectorAll("tbody tr[data-list-row]")]
 									.find((el) => [...el.querySelectorAll("td span")].some((part) => part.textContent.trim() === "obet"));
-									if (b) b.dispatchEvent(new MouseEvent("dblclick", { bubbles: true })); return Boolean(b); })()`,
+									if (b) b.click(); return Boolean(b); })()`,
 							);
 							await new Promise((r) => setTimeout(r, 900));
 						}
@@ -1299,14 +1284,14 @@ if (!app.requestSingleInstanceLock()) {
 									) as Promise<string>;
 
 								const firstStop = await cardTitle();
-								if (firstStop !== "Overview") {
-									throw new Error(`Smoke: the walkthrough opened on "${firstStop}", not Overview`);
+								if (firstStop !== "Mail") {
+									throw new Error(`Smoke: the walkthrough opened on "${firstStop}", not Mail`);
 								}
 
 								// Two stops forward, checking the card actually changed each time
 								// rather than only that a click landed: a tour stuck on the first
 								// card would still answer every one of these clicks.
-								for (const expected of ["Calendar", "Clients"]) {
+								for (const expected of ["Styled mail", "Calendar"]) {
 									const advanced = (await window.webContents.executeJavaScript(
 										`(() => {
 											const card = document.querySelector("[role=dialog][aria-modal=true]");
@@ -1352,7 +1337,6 @@ if (!app.requestSingleInstanceLock()) {
 								? []
 								: process.env.JUNO_SMOKE_DEMO
 								? [
-										"Overview",
 										"Reminders",
 										"Clients",
 										"Client record",
@@ -1364,7 +1348,6 @@ if (!app.requestSingleInstanceLock()) {
 										"Event form",
 										"Mail",
 										"Drafts",
-										"Notes",
 										"Client documents",
 										"Project documents",
 										"Files",
@@ -1380,9 +1363,9 @@ if (!app.requestSingleInstanceLock()) {
 									`document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`,
 								);
 								// Drafts is a view inside Mail; Week and the event form live inside
-								// Calendar. Reminders are reached from the overview, Styled mail from
-								// Mail, and a client's documents and a page from a client's Documents
-								// tab (decision 81). None of them is a sidebar entry; Files is.
+								// Calendar. Reminders are reached from the bell in the title bar, Styled
+								// mail from Mail's New menu, and a client's documents and a page from a
+								// client's Documents tab (decision 81). None of them is a mode; Files is.
 								const sidebarEntry =
 									screen === "Client record" || screen === "Client documents" || screen === "Page"
 										? "Clients"
@@ -1392,46 +1375,43 @@ if (!app.requestSingleInstanceLock()) {
 											? "Projects"
 											: screen === "Drafts" || screen === "Styled mail"
 												? "Mail"
-												: screen === "Reminders"
-														? "Overview"
-														: screen === "Week" || screen === "Event form"
-															? "Calendar"
-															: screen === "Agent log"
-																? "Agent"
-																: screen;
-								// Matched on data-nav, never on the label: the rail renders icons only.
+												: screen === "Week" || screen === "Event form"
+													? "Calendar"
+													: screen === "Agent log"
+														? "Agent"
+														: screen;
+								// Matched on data-nav, never on the label: a mode's name is drawn
+								// only while the switcher is open. Reminders are the bell, and the
+								// agent is in the status bar.
 								const navId = sidebarEntry.toLowerCase();
 								const click = () =>
 									window.webContents.executeJavaScript(
-										`(async () => { const b = document.querySelector("nav button[data-nav=" + JSON.stringify(${JSON.stringify(navId)}) + "]");
+										`(async () => {
+											const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+											if (${JSON.stringify(navId)} === "reminders") {
+												// The bell lists what is due, and its foot opens the screen.
+												const bell = document.querySelector("header button[aria-label=Reminders]");
+												if (!bell) return false;
+												bell.click();
+												await wait(500);
+												const foot = [...document.querySelectorAll("[role=dialog][aria-label=Reminders] button")].find((el) => el.textContent.trim() === "Open reminders");
+												if (!foot) return false;
+												foot.click();
+												return true;
+											}
+											const b = document.querySelector("button[data-nav=" + JSON.stringify(${JSON.stringify(navId)}) + "]");
 											if (!b) return false;
 											b.click();
-											// The agent button opens what is waiting, and its foot opens the screen.
-											await new Promise((r) => setTimeout(r, 400));
+											// The agent item opens what is waiting, and its foot opens the screen.
+											await wait(400);
 											const open = [...document.querySelectorAll("[role=dialog][aria-label=Agent] button")].find((el) => el.textContent.trim() === "Open agent");
 											if (open) open.click();
 											return true; })()`,
 									) as Promise<boolean>;
-								// A press on a button in the page by its visible text, for the switch at
-								// the top of Mail and Documents and the link to every reminder.
-								const pressText = (text: string) =>
-									window.webContents.executeJavaScript(
-										`(async () => {
-											const b = [...document.querySelectorAll("main button")].find((el) => el.textContent.trim() === ${JSON.stringify(text)});
-											if (!b) return false;
-											b.click();
-											await new Promise((r) => setTimeout(r, 600));
-											return true;
-										})()`,
-									) as Promise<boolean>;
 
 								const clicked = await click();
-								if (!clicked) throw new Error(`Smoke: no sidebar entry for ${screen}`);
+								if (!clicked) throw new Error(`Smoke: no way to reach ${screen} from the shell`);
 								await new Promise((r) => setTimeout(r, 800));
-								const inPage: Record<string, string> = {
-									"Reminders": "Reminders",
-								};
-								const route = inPage[screen];
 								// A record's Documents tab: the client obet's, or its project's.
 								const openRecordDocuments = (kind: "client" | "project") =>
 									window.webContents.executeJavaScript(
@@ -1448,14 +1428,14 @@ if (!app.requestSingleInstanceLock()) {
 											if (${JSON.stringify(kind)} === "client") {
 												const row = await until(() => [...document.querySelectorAll("main table tbody tr[data-list-row]")].find((el) => [...el.querySelectorAll("td span")].some((part) => part.textContent.trim() === "obet")));
 												if (!row) return "no row for the client obet";
-												row.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+												row.click();
 											} else {
 												const group = document.querySelector("[role=group][aria-label=Layout]");
 												const cards = group ? [...group.querySelectorAll("button")].find((el) => el.getAttribute("aria-label") === "Cards") : null;
 												if (cards) { cards.click(); await wait(400); }
 												const card = await until(() => [...document.querySelectorAll("main ul > li > [data-list-row]")].find((el) => el.textContent.includes("Ontwikkelovereenkomst site")));
 												if (!card) return "no card for the project Ontwikkelovereenkomst site";
-												card.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+												card.click();
 											}
 											const tab = await until(() => [...document.querySelectorAll("main [role=tab]")].find((el) => el.textContent.trim().startsWith("Documents")));
 											if (!tab) return "the record has no Documents tab";
@@ -1484,10 +1464,11 @@ if (!app.requestSingleInstanceLock()) {
 											if (!section) return "no Files section";
 											const heading = section.querySelector("h3");
 											if (!heading || heading.textContent.trim() !== "Files") return "the heading is not Files";
-											for (const label of ["New", "Add files"]) {
-												if (![...section.querySelectorAll("button")].some((el) => el.textContent.trim() === label)) return "no " + label + " in the bar";
-											}
-											if (!document.querySelector("header input[aria-label='Search files']")) return "no search in the title bar";
+											// New and Add files are in the title bar, and the search is
+											// a glyph over the list until it is wanted.
+											if (!document.querySelector("header button[data-new]")) return "no New in the title bar";
+											if (![...document.querySelectorAll("header button")].some((el) => el.textContent.trim() === "Add files")) return "no Add files in the title bar";
+											if (!section.querySelector("button[aria-label='Search files']")) return "no search over the list";
 											// The selection is an explorer's: Ctrl A, then the bar counts it.
 											rows()[0].focus();
 											rows()[0].dispatchEvent(new KeyboardEvent("keydown", { key: "a", code: "KeyA", ctrlKey: true, bubbles: true }));
@@ -1501,19 +1482,21 @@ if (!app.requestSingleInstanceLock()) {
 									)) as string;
 									if (opened !== "ok") throw new Error(`Smoke: Files: ${opened}`);
 								}
-								if (route && !(await pressText(route)))
-									throw new Error(`Smoke: no "${route}" to press on the way to ${screen}`);
 								if (screen === "Styled mail") {
-									// Styled mail is a column beside the mailbox, opened from the
-									// title bar: what a new styled mail can start from (decision 85).
+									// Styled mail is a column beside the mailbox, opened from Mail's
+									// New menu: what a new styled mail can start from (decision 85).
 									// The two saved designs are the example a first install is given
 									// and the hand-written one the walk made.
 									const pane = (await window.webContents.executeJavaScript(
 										`(async () => {
 											const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-											const toggle = [...document.querySelectorAll("header button")].find((el) => el.textContent.trim() === "Styled mail");
-											if (!toggle) return "no styled mail button in the title bar";
-											if (toggle.getAttribute("aria-pressed") !== "true") toggle.click();
+											const plus = document.querySelector("header button[data-new]");
+											if (!plus) return "no New in the title bar";
+											plus.click();
+											await wait(300);
+											const item = [...document.querySelectorAll("[role=menuitem]")].find((el) => el.textContent.trim().startsWith("Styled mail"));
+											if (!item) return "no Styled mail in Mail's New menu";
+											item.click();
 											await wait(900);
 											const aside = document.querySelector("aside[aria-label='Styled mail']");
 											if (!aside) return "the styled mail column did not open";
@@ -1533,24 +1516,6 @@ if (!app.requestSingleInstanceLock()) {
 									)) as string;
 									if (pane !== "ok") throw new Error(`Smoke: styled mail column ${pane}`);
 									writeFileSync(joinPath(shotDir, `mail-styled-pane.png`), (await capture(window.webContents)).toPNG());
-								}
-								if (screen === "Notes") {
-									// The first note opens beside the list, and ticking a line saves it.
-									const shown = (await window.webContents.executeJavaScript(
-										`(async () => {
-											await new Promise((r) => setTimeout(r, 500));
-											const main = document.querySelector("main");
-											if (!main.textContent.includes("Workshop checklist")) return "the note is not listed";
-											if (!main.querySelector("input[aria-label=Title]")) return "no note is open";
-											const boxes = main.querySelectorAll("section[aria-label=Note] input[type=checkbox]");
-											if (boxes.length < 5) return "the checklist has " + boxes.length + " boxes";
-											// The search is in the title bar, where Ctrl F finds it.
-											const search = document.querySelector("header input[aria-label='Search notes']");
-											if (!search) return "no search field in the title bar";
-											return "ok";
-										})()`,
-									)) as string;
-									if (shown !== "ok") throw new Error(`Smoke: notes ${shown}`);
 								}
 								if (screen === "Page") {
 									// A page opens from its client's Documents tab, with its table, and a
@@ -1703,21 +1668,27 @@ if (!app.requestSingleInstanceLock()) {
 											if (cards) { cards.click(); await wait(400); }
 											const own = [...document.querySelectorAll("main ul > li > [data-list-row]")].find((el) => el.textContent.includes("Juno"));
 											if (!own) return "no card for the project with no client";
-											own.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+											own.click();
 											await wait(800);
 											const main = document.querySelector("main");
+											// A project opens on Activity: the details, links, commands and
+											// notes, then the timeline under them.
+											const first = main.querySelector("[role=tab]");
+											if (!first || first.textContent.trim() !== "Activity") return "the project does not open on Activity";
+											if (first.getAttribute("aria-selected") !== "true") return "Activity is not the open tab";
 											if (!main.textContent.includes("Repository")) return "the links are not shown";
 											if (!main.textContent.includes("npm run dev")) return "the commands are not shown";
 											const tab = (name) => [...main.querySelectorAll("[role=tab]")].find((el) => el.textContent.trim().replace(/\\d+$/, "") === name);
-											for (const name of ["Notes", "Documents", "Mail", "Timeline", "Time", "Calendar"]) {
+											for (const name of ["Activity", "Documents", "Mail", "Time", "Calendar"]) {
 												if (!tab(name)) return "no " + name + " tab";
 											}
+											if (tab("Overview") || tab("Timeline")) return "the project still has an Overview or a Timeline tab";
 											if (!main.querySelector("button[aria-label='Add to this project']")) return "no Add menu";
 											const notes = main.querySelector("[aria-label='Project notes']");
 											if (!notes) return "no notes editor on the project";
 											if (!notes.textContent.includes("Release notes")) return "the notes editor does not show the stored notes";
 											if (!main.textContent.includes("Details")) return "no details column";
-											if (main.querySelector("section[aria-label='Project files']")) return "the project files are still on the Notes tab";
+											if (main.querySelector("section[aria-label='Project files']")) return "the project files are still on the Activity tab";
 											if (!main.textContent.includes("Repository")) return "the links are not shown";
 											if (!main.textContent.includes("npm run dev")) return "the commands are not shown";
 											if (main.textContent.includes("Dates and reminders")) return "the old dates section is still on the first tab";
@@ -1736,8 +1707,8 @@ if (!app.requestSingleInstanceLock()) {
 											if (!main.textContent.includes("Delivery and fitting")) return "the time entries are not listed";
 											if (![...main.querySelectorAll("button")].find((el) => el.textContent.trim() === "Start timer")) return "no start timer button";
 
-											// The Timeline tab reads the records back.
-											tab("Timeline").click();
+											// The timeline under the details on Activity reads the records back.
+											tab("Activity").click();
 											await wait(700);
 											if (!main.textContent.includes("Project created")) return "no created line on the timeline";
 											if (!main.textContent.includes("Time entry:")) return "no time entry on the timeline";
@@ -1811,10 +1782,9 @@ if (!app.requestSingleInstanceLock()) {
 										};
 										const clickTab = (label: string) =>
 											`const t = [...document.querySelectorAll("main [role=tab]")].find((el) => el.textContent.trim().replace(/\\d+$/, "") === ${JSON.stringify(label)}); t.click(); await new Promise((r) => setTimeout(r, 500));`;
-										await shoot("notes", clickTab("Notes"));
+										await shoot("activity", clickTab("Activity"));
 										await shoot("documents", clickTab("Documents"));
 										await shoot("mail", clickTab("Mail"));
-										await shoot("timeline", clickTab("Timeline"));
 										await shoot("calendar", clickTab("Calendar"));
 										await timeService.start(ownProject.id, "Smoke timer");
 										await shoot("time", clickTab("Time"));
@@ -1870,7 +1840,7 @@ if (!app.requestSingleInstanceLock()) {
 												if (!row) await new Promise((r) => setTimeout(r, 250));
 											}
 											if (!row) return "no client rows";
-											row.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+											row.click();
 											// The record reads its details first, which a busy machine takes a while over.
 											for (let waited = 0; waited < 5000 && !document.querySelector("main [role=tablist]"); waited += 250) await new Promise((r) => setTimeout(r, 250));
 											const main = document.querySelector("main");
@@ -1878,6 +1848,18 @@ if (!app.requestSingleInstanceLock()) {
 											// Dates and reminders belong to the client too: the section is
 											// there, and adding one opens a page, not a dialog, and back
 											// returns to the client.
+											// The record opens on Activity. From 1280px the details and the
+											// dates are in a column beside every tab; narrower, they are a tab.
+											const firstTab = main.querySelector("[role=tab]");
+											if (!firstTab || firstTab.textContent.trim() !== "Activity" || firstTab.getAttribute("aria-selected") !== "true") return "the client does not open on Activity";
+											if (window.innerWidth >= 1280) {
+												if (!main.querySelector("aside[aria-label=Details]")) return "no details column beside the client's tabs";
+											} else {
+												const details = [...main.querySelectorAll("[role=tab]")].find((el) => el.textContent.trim() === "Details");
+												if (!details) return "no Details tab on a narrow window";
+												details.click();
+												await new Promise((r) => setTimeout(r, 500));
+											}
 											if (!main.textContent.includes("Dates and reminders")) return "no dates section on the client";
 											// One Add beside the heading, and the menu says which.
 											const add = [...main.querySelectorAll("section")]
@@ -1895,8 +1877,8 @@ if (!app.requestSingleInstanceLock()) {
 											await window.juno.window.closeNewRecord(false);
 											await new Promise((r) => setTimeout(r, 400));
 											if (!document.querySelector("main [role=tablist]")) return "the client did not stay after adding a reminder";
-											const timeline = [...main.querySelectorAll("[role=tab]")].find((el) => el.textContent.trim().startsWith("Timeline"));
-											if (!timeline) return "no timeline tab";
+											const timeline = [...main.querySelectorAll("[role=tab]")].find((el) => el.textContent.trim() === "Activity");
+											if (!timeline) return "no activity tab";
 											timeline.click();
 											await new Promise((r) => setTimeout(r, 700));
 
@@ -1921,9 +1903,9 @@ if (!app.requestSingleInstanceLock()) {
 									);
 									if (opened !== "ok") throw new Error(`Smoke: client record ${opened}`);
 									await expectNewRecordWindow("reminder", "Add reminder on a client", "clientId=");
-									// The other four tabs of the record (frames 90:8345, 90:8591, 90:8822
-									// and 90:9064), then back to the timeline, which the shot below shows.
-									for (const tab of ["Overview", "Projects", "Documents", "Mail", "Timeline"]) {
+									// The other tabs of the record (frames 90:8345, 90:8591, 90:8822
+									// and 90:9064), then back to Activity, which the shot below shows.
+									for (const tab of ["Projects", "Documents", "Mail", "Activity"]) {
 										const switched = await window.webContents.executeJavaScript(
 											`(async () => {
 												const el = [...document.querySelectorAll("main [role=tab]")].find((t) => t.textContent.trim().startsWith(${JSON.stringify(tab)}));
@@ -1934,7 +1916,7 @@ if (!app.requestSingleInstanceLock()) {
 											})()`,
 										);
 										if (!switched) throw new Error(`Smoke: client record has no ${tab} tab`);
-										if (tab === "Timeline") break;
+										if (tab === "Activity") break;
 										for (const theme of ["light", "dark"] as const) {
 											nativeTheme.themeSource = theme;
 											await window.webContents.executeJavaScript(
@@ -2093,7 +2075,7 @@ if (!app.requestSingleInstanceLock()) {
 											await wait(900);
 											const row = [...document.querySelectorAll("main table tbody tr[data-list-row]")].find((el) => el.textContent.includes("Notes smoke"));
 											if (!row) return "no client row";
-											row.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+											row.click();
 											await wait(700);
 											const actions = document.querySelector("button[aria-label$=' actions']");
 											if (!actions) return "no client actions menu";
@@ -2535,8 +2517,8 @@ if (!app.requestSingleInstanceLock()) {
 											if (!badge || badge.textContent.trim() !== "Styled") return "its row has no Styled badge";
 											const plain = [...document.querySelectorAll("li[data-draft-kind=outbox]")].find((el) => el.textContent.includes("Met logo"));
 											if (plain && plain.querySelector("[data-styled-badge]")) return "a plain draft carries the Styled badge";
-											// A click shows a draft beside the list, and a double click opens it to edit.
-											row.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+											// A click on an unsent message opens it in its editor.
+											row.click();
 											const fields = await until(() => document.querySelector("[data-styled-fields]"));
 											if (!fields) return "the draft did not reopen in the styled editor";
 											if (document.querySelector("[contenteditable][aria-label=Message]")) return "the draft opened in the plain composer";
@@ -4168,9 +4150,9 @@ if (!app.requestSingleInstanceLock()) {
 									if (deleted !== "ok") throw new Error(`Smoke: calendar reminder actions ${deleted}`);
 								}
 								if (screen === "Week") {
-									// The timer pill is in the title bar on every screen, and its stop
-									// button is the same call as the Time tab's. It is started through the
-									// service, found here on the calendar, and stopped by pressing it.
+									// The running timer is in the status bar on every screen, and the
+									// Stop in its panel is the same call as the Time tab's. It is started
+									// through the service, found here on the calendar, and stopped there.
 									{
 										const timers = await import("./main/services/time-entries");
 										const [anyProject] = await window.webContents.executeJavaScript(`window.juno.projects.list()`);
@@ -4179,11 +4161,17 @@ if (!app.requestSingleInstanceLock()) {
 										await new Promise((r) => setTimeout(r, 600));
 										const stopped = await window.webContents.executeJavaScript(
 											`(async () => {
-												const stop = document.querySelector("header button[aria-label='Stop timer']");
-												if (!stop) return "no pill on the calendar while a timer runs";
+												const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+												const item = () => document.querySelector("footer[aria-label=Status] button[aria-label^='Timer running on']");
+												const shown = item();
+												if (!shown) return "no timer in the status bar while one runs";
+												shown.click();
+												await wait(400);
+												const stop = [...document.querySelectorAll("[role=dialog][aria-label=Timer] button")].find((el) => el.textContent.trim() === "Stop");
+												if (!stop) return "the timer's panel has no Stop";
 												stop.click();
-												await new Promise((r) => setTimeout(r, 600));
-												if (document.querySelector("header button[aria-label='Stop timer']")) return "the pill stayed after stopping";
+												await wait(600);
+												if (item()) return "the timer stayed in the status bar after stopping";
 												return "ok";
 											})()`,
 										);
@@ -4248,8 +4236,8 @@ if (!app.requestSingleInstanceLock()) {
 											if (!kinds.has("thread")) return "no server draft in the list";
 											const row = [...document.querySelectorAll("main ul li[data-draft-kind]")].find((el) => el.textContent.includes("Met logo"));
 											if (!row) return "no draft with a picture";
-											// A click shows a draft beside the list, and a double click opens it to edit.
-											row.click(); if (row.getAttribute("data-draft-kind") === "outbox") row.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+											// A click on an unsent message opens it in its editor.
+											row.click();
 											await new Promise((r) => setTimeout(r, 600));
 											await new Promise((r) => setTimeout(r, 900));
 											const host = document.querySelector("[contenteditable][aria-label=Message]");
@@ -4337,7 +4325,7 @@ if (!app.requestSingleInstanceLock()) {
 											await new Promise((r) => setTimeout(r, 600));
 											const row = document.querySelector("main ul li[data-draft-kind]");
 											if (!row) return "no rows";
-											row.click(); if (row.getAttribute("data-draft-kind") === "outbox") row.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+											row.click();
 											await new Promise((r) => setTimeout(r, 600));
 											return "ok";
 										})()`,
@@ -4374,7 +4362,7 @@ if (!app.requestSingleInstanceLock()) {
 											boxes[0].click();
 											boxes[1].click();
 											await new Promise((r) => setTimeout(r, 300));
-											document.querySelector("li[data-draft-kind=outbox]")?.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+											document.querySelector("li[data-draft-kind=outbox]")?.click();
 											await new Promise((r) => setTimeout(r, 1200));
 											if (!document.querySelector("[contenteditable][aria-label=Message]")) return "the draft did not open";
 											nav("Inbox")?.click();
@@ -4705,15 +4693,15 @@ if (!app.requestSingleInstanceLock()) {
 											// Writing is an item in Mail's own New menu, which is New at
 											// the right of the title bar. It offers what Mail starts and
 											// nothing that belongs to another screen.
-											const plus = document.querySelector("button[aria-label='New']");
+											const plus = document.querySelector("header button[data-new]");
 											if (!plus) return "no new button";
 											plus.click();
 											await new Promise((r) => setTimeout(r, 300));
 											const labels = [...document.querySelectorAll("[role=menuitem]")].map((el) => el.textContent.trim());
 											if (!labels.some((label) => label.startsWith("Styled mail"))) return "no Styled mail in Mail's New menu";
 											if (labels.some((label) => label.startsWith("New client"))) return "Mail's New menu still offers a new client";
-											const open = [...document.querySelectorAll("[role=menuitem]")].find((el) => el.textContent.trim().startsWith("New message"));
-											if (!open) return "no new message item";
+											const open = [...document.querySelectorAll("[role=menuitem]")].find((el) => el.textContent.trim().startsWith("Message"));
+											if (!open) return "no Message item";
 											open.click();
 											await new Promise((r) => setTimeout(r, 700));
 											return document.querySelector("input[role=combobox]") ? "ok" : "no composer";
@@ -4808,7 +4796,9 @@ if (!app.requestSingleInstanceLock()) {
 									await shoot("mail-blocks");
 									const backToCompose = await window.webContents.executeJavaScript(
 										`(async () => {
-											const back = [...document.querySelectorAll("button")].find((el) => el.textContent.trim() === "Mail");
+											// The way back is in the title bar. The mode named Mail is a
+											// button with the same text, and it is not the way back.
+											const back = [...document.querySelectorAll("header button")].find((el) => el.textContent.trim() === "Mail" && !el.closest("[data-modes]"));
 											if (!back) return "no back link";
 											back.click();
 											await new Promise((r) => setTimeout(r, 700));
@@ -5661,38 +5651,66 @@ if (!app.requestSingleInstanceLock()) {
 								console.log(`SMOKE_DEMO settings pages=${pages.length}`);
 								closeSettingsWindow();
 
-								// The sidebar is a rail of icons and never opens. Eight entries (seven
-								// places and settings; the agent is in the title bar), no text of its
-								// own, and a label in a tooltip that appears when the pointer rests on one.
+								// There is no sidebar. The five modes are in the title bar and open
+								// under the pointer, and the status bar holds Settings, the accounts,
+								// the running timer, the agent and the update.
 								await new Promise((r) => setTimeout(r, 400));
+								// The switcher is opened by focus below, and an element only takes
+								// focus in a window the system has focused. The pointer cannot be
+								// relied on: the real cursor may rest over the window, and Chromium
+								// sends its own pointer-out when the layout under it changes.
+								window.focus();
+								window.webContents.focus();
 								const rail = (await window.webContents.executeJavaScript(
 									`(async () => {
-										const nav = document.querySelector("nav[data-sidebar]");
-										if (!nav) return "no sidebar";
-										const entries = nav.querySelectorAll("button[data-nav]").length;
-										if (entries !== 8) return "the sidebar has " + entries + " entries, not 8";
-										if (!document.querySelector("header button[data-nav=agent]")) return "the agent is not in the title bar";
-										if (nav.textContent.trim() !== "") return "the sidebar draws text: " + nav.textContent.trim();
-										const width = Math.round(nav.getBoundingClientRect().width);
-										if (width > 64) return "the sidebar is " + width + "px wide";
-										// Back on the overview, so the picture shows the tooltip over the
-										// page the app opens on.
-										nav.querySelector("button[data-nav=overview]").click();
-										await new Promise((r) => setTimeout(r, 900));
-										const button = nav.querySelector("button[data-nav=clients]");
-										button.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }));
-										await new Promise((r) => setTimeout(r, 700));
-										const tip = [...document.body.children].find((el) => el.tagName === "SPAN" && el.textContent.trim().startsWith("Clients"));
-										return tip ? "ok" : "no tooltip on hover";
+										const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+										if (document.querySelector("nav[data-sidebar]")) return "the sidebar is back";
+										const modes = document.querySelector("[data-modes]");
+										if (!modes) return "no mode switcher in the title bar";
+										if (!document.querySelector("header [data-modes]")) return "the modes are not in the title bar";
+										const ids = [...modes.querySelectorAll("nav[aria-label=Modes] button[data-nav]")].map((el) => el.getAttribute("data-nav"));
+										if (ids.join(",") !== "mail,calendar,clients,projects,files") return "the modes are " + ids.join(",");
+										const bar = document.querySelector("footer[aria-label=Status]");
+										if (!bar) return "no status bar";
+										if (Math.round(bar.getBoundingClientRect().height) !== 30) return "the status bar is " + Math.round(bar.getBoundingClientRect().height) + "px tall";
+										for (const id of ["settings", "agent"]) {
+											if (!bar.querySelector("button[data-nav=" + id + "]")) return "no " + id + " in the status bar";
+										}
+										if (document.querySelector("header button[data-nav=agent]")) return "the agent is still in the title bar";
+										if (document.querySelector("button[data-nav=overview], button[data-nav=notes]")) return "the overview or notes entry is back";
+										// Back on Mail, the place Juno opens on, with the switcher open
+										// under the pointer so the picture shows all five.
+										modes.querySelector("button[data-nav=mail]").click();
+										await wait(900);
+										document.activeElement?.blur?.();
+										await wait(500);
+										modes.querySelector("button[data-nav=mail]").focus();
+										await wait(700);
+										if (!modes.contains(document.activeElement)) return "the mode button did not take focus (window focused: " + document.hasFocus() + ")";
+										const shown = getComputedStyle(modes.querySelector("nav[aria-label=Modes]")).opacity;
+										if (shown !== "1") return "the modes did not open on focus: opacity " + shown;
+										return "ok";
 									})()`,
 								)) as string;
-								if (rail !== "ok") throw new Error(`Smoke: sidebar ${rail}`);
+								if (rail !== "ok") throw new Error(`Smoke: shell ${rail}`);
 								const tooltipImage = await capture(window.webContents);
-								writeFileSync(joinPath(shotDir, `sidebar-tooltip.png`), tooltipImage.toPNG());
+								writeFileSync(joinPath(shotDir, `modes-open.png`), tooltipImage.toPNG());
 								await window.webContents.executeJavaScript(
-									`document.querySelector("nav[data-sidebar] button[data-nav=clients]").dispatchEvent(new PointerEvent("pointerout", { bubbles: true }))`,
+									`(() => { const m = document.querySelector("[data-modes]"); m.dispatchEvent(new PointerEvent("pointerout", { bubbles: true, pointerType: "mouse" })); document.activeElement?.blur?.(); })()`,
 								);
-								console.log("SMOKE_DEMO sidebar rail=ok");
+								await new Promise((r) => setTimeout(r, 400));
+								// Every status item in both themes, since the bar is on every screen.
+								for (const theme of ["light", "dark"] as const) {
+									nativeTheme.themeSource = theme;
+									await window.webContents.executeJavaScript(
+										`document.documentElement.setAttribute("data-theme", ${JSON.stringify(theme)})`,
+									);
+									await new Promise((r) => setTimeout(r, 300));
+									writeFileSync(joinPath(shotDir, `status-bar-${theme}.png`), (await capture(window.webContents)).toPNG());
+								}
+								nativeTheme.themeSource = "light";
+								await window.webContents.executeJavaScript(`document.documentElement.setAttribute("data-theme", "light")`);
+								console.log("SMOKE_DEMO shell modes and status bar=ok");
 
 								// JUNO_SMOKE_MANY=1: 500 clients through the same service the form
 								// uses, then how long the list takes to show them and how a scroll
@@ -5707,7 +5725,7 @@ if (!app.requestSingleInstanceLock()) {
 												const made = await window.juno.clients.create({ name: "Bulk client " + String(i).padStart(3, "0") });
 												ids.push(made.id);
 											}
-											document.querySelector("nav button[data-nav=overview]").click();
+											document.querySelector("nav button[data-nav=mail]").click();
 											await wait(600);
 											const fetched = performance.now();
 											const fetchedRows = (await window.juno.clients.list({ limit: 1000 })).length;
@@ -5740,7 +5758,7 @@ if (!app.requestSingleInstanceLock()) {
 											const mean = frames.length ? Math.round(frames.reduce((a, b) => a + b, 0) / frames.length) : -1;
 											const rowHeight = document.querySelector("main tbody tr td")?.getBoundingClientRect().height ?? 0;
 											for (const id of ids) await window.juno.clients.remove(id);
-											document.querySelector("nav button[data-nav=overview]").click();
+											document.querySelector("nav button[data-nav=mail]").click();
 											await wait(600);
 											return { rows, firstMs, toRows, worst, mean, rowHeight, fetchMs, fetchedRows };
 										})()`,
@@ -5768,9 +5786,9 @@ if (!app.requestSingleInstanceLock()) {
 										if (!header) return "no title bar";
 										if (header.textContent.includes("Juno")) return "the title bar still carries the name";
 										if (!header.querySelector("button[aria-label='Search']")) return "no search in the title bar";
-										for (const name of ["Recent", "Reminders"]) {
-											if (!header.querySelector("button[aria-label='" + name + "']")) return "no " + name + " in the title bar";
-										}
+										if (!header.querySelector("button[aria-label='Reminders']")) return "no Reminders in the title bar";
+										if (!header.querySelector("button[data-new]")) return "no New in the title bar";
+										if (header.querySelector("input")) return "a search field is in the title bar";
 										if (header.querySelector("button[aria-label='Lock Juno']")) return "the lock is back in the title bar";
 										press({ mod: true, key: "k", code: "KeyK" });
 										await wait(500);
@@ -5830,7 +5848,7 @@ if (!app.requestSingleInstanceLock()) {
 
 										press({ mod: true, key: "3", code: "Digit3" });
 										await wait(700);
-										const lit = document.querySelector("nav[data-sidebar] button[data-nav=clients]");
+										const lit = document.querySelector("button[data-nav=clients]");
 										if (lit?.getAttribute("aria-current") !== "page") return "the digit did not go to Clients";
 
 										press({ mod: true, key: "n", code: "KeyN" });
@@ -5850,18 +5868,22 @@ if (!app.requestSingleInstanceLock()) {
 								if (keyed !== "ok") throw new Error(`Smoke: shortcuts ${keyed}`);
 								await expectNewRecordWindow("client", "Ctrl N on Clients");
 
-								// A list's search is in the title bar and Ctrl F reaches it; Ctrl
+								// A list's search is over the list and Ctrl F reaches it; Ctrl
 								// Shift F is the palette. The bell and the agent open dropdowns,
 								// drawn in both themes because they are surfaces of their own.
 								const titleBar = (await window.webContents.executeJavaScript(
 									`(async () => {
 										${helpers}
-										const search = document.querySelector("header input[aria-label='Search clients']");
-										if (!search) return "no client search in the title bar";
+										// The list has a bar of its own, with the search folded to a glyph
+										// until Ctrl F or a click unfolds it into a field.
+										if (!document.querySelector("main button[aria-label='Search clients']")) return "no search glyph over the clients list";
 										press({ mod: true, key: "f", code: "KeyF" });
-										await wait(300);
-										if (document.activeElement !== search) return "Ctrl F did not reach the title bar search";
+										await wait(400);
+										const search = document.querySelector("main input[aria-label='Search clients']");
+										if (!search) return "Ctrl F did not unfold the search over the list";
+										if (document.activeElement !== search) return "Ctrl F did not put the cursor in the search";
 										search.blur();
+										await wait(300);
 										press({ mod: true, shift: true, key: "F", code: "KeyF" });
 										await wait(500);
 										if (!document.querySelector("[data-palette] input")) return "Ctrl Shift F did not open the palette";
@@ -5874,7 +5896,7 @@ if (!app.requestSingleInstanceLock()) {
 								for (const [label, file] of [["Reminders", "reminders-menu"], ["Agent", "agent-menu"]] as const) {
 									const menuOpen = (await window.webContents.executeJavaScript(
 										`(async () => {
-											const button = document.querySelector(${JSON.stringify(`header button[aria-label^="${label}"]`)});
+											const button = document.querySelector(${JSON.stringify(label === "Agent" ? `footer button[aria-label^="${label}"]` : `header button[aria-label^="${label}"]`)});
 											if (!button) return "no ${label} button";
 											button.click();
 											await new Promise((r) => setTimeout(r, 700));

@@ -57,7 +57,7 @@ export function syncTray(wanted: boolean, isDev: boolean): void {
 	tray.setContextMenu(
 		Menu.buildFromTemplate([
 			{ label: "Open Juno", click: () => openJuno(isDev) },
-			{ label: "New note", click: () => void desktop.newNote() },
+			{ label: "New page", click: () => void desktop.newPage() },
 			{ type: "separator" },
 			// Quits for real: the keep-running setting only decides what closing the
 			// window does, and this is not closing the window.

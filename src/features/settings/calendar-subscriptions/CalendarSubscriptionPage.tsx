@@ -213,7 +213,7 @@ export function CalendarSubscriptionPage({ subscription, onClose, onSaved }: Cal
 					) : check.status === "found" ? (
 						<p className="flex items-center gap-2 text-sm text-[var(--ink-muted)]">
 							<span className="inline-flex h-5 w-5 flex-none items-center justify-center rounded-[var(--radius-full)] bg-[var(--ok-soft)] text-[var(--ok)]">
-								<Icon name="check" size={12} strokeWidth={2} />
+								<Icon name="check" size={12} />
 							</span>
 							<span className="tabular">{foundLine(check.preview)}</span>
 						</p>

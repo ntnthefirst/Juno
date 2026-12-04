@@ -35,7 +35,7 @@ export function DetailRow({ label, empty, children, add }: DetailRowProps) {
 				data-opens-panel={add.onOpen ? "" : undefined}
 				className="flex h-8 items-center gap-1.5 rounded-[var(--radius-sm)] px-2 text-dense whitespace-nowrap text-[var(--ink-muted)] transition-colors duration-[var(--duration-fast)] ease-[var(--ease)] hover:bg-[var(--hover)] hover:text-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
 			>
-				<Icon name="add" size={14} strokeWidth={2} />
+				<Icon name="add" size={14} />
 				{add.label}
 			</button>
 		) : null;
@@ -67,8 +67,10 @@ export function DetailRow({ label, empty, children, add }: DetailRowProps) {
 	}
 
 	return (
-		<div className="group/row flex gap-4 border-b border-[var(--line)] py-2">
-			<div className="flex h-9 w-[120px] flex-none items-center text-base text-[var(--ink-muted)]">{label}</div>
+		// In a narrow column (a client's details beside its tabs) the label sits
+		// above the value, so the value keeps the width; from 28rem it sits beside.
+		<div className="group/row flex flex-col border-b border-[var(--line)] py-2 @md:flex-row @md:gap-4">
+			<div className="flex h-7 flex-none items-center px-2 text-base text-[var(--ink-muted)] @md:h-9 @md:w-[120px] @md:px-0">{label}</div>
 			<div className="min-w-0 flex-1">
 				{children}
 				{foot}

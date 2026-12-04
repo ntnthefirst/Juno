@@ -2,6 +2,7 @@ import { useCallback, useEffect, useImperativeHandle, useRef, useState, type Rea
 import type { ComposeBlockKind, ComposeBlockVariable } from "@shared/types";
 import { chipHtml, VARIABLE_ATTRIBUTE, VARIABLE_NAMES } from "@shared/mail-variables";
 import { BoldIcon, ItalicIcon, LinkIcon, ListBulletIcon, NumberedListIcon, UnderlineIcon } from "@heroicons/react/24/outline";
+import { softStroke } from "../../components/icon-stroke";
 import { Button } from "../../components/Button";
 import { EmojiPicker } from "../../components/EmojiPicker";
 import { Field } from "../../components/Field";
@@ -378,7 +379,7 @@ export default function MessageEditor({ text, html, onChange, toolbarStart, ref 
 					onClick={() => exec("bold")}
 					className={`${TOOLBAR_BUTTON}${activeFormats.has("bold") ? ` ${TOOLBAR_BUTTON_ACTIVE}` : ""}`}
 				>
-					<BoldIcon width={16} height={16} strokeWidth={1.8} aria-hidden />
+					<BoldIcon width={16} height={16} strokeWidth={softStroke(16)} aria-hidden />
 				</button>
 				<button
 					type="button"
@@ -388,7 +389,7 @@ export default function MessageEditor({ text, html, onChange, toolbarStart, ref 
 					onClick={() => exec("italic")}
 					className={`${TOOLBAR_BUTTON}${activeFormats.has("italic") ? ` ${TOOLBAR_BUTTON_ACTIVE}` : ""}`}
 				>
-					<ItalicIcon width={16} height={16} strokeWidth={1.8} aria-hidden />
+					<ItalicIcon width={16} height={16} strokeWidth={softStroke(16)} aria-hidden />
 				</button>
 				<button
 					type="button"
@@ -398,7 +399,7 @@ export default function MessageEditor({ text, html, onChange, toolbarStart, ref 
 					onClick={() => exec("underline")}
 					className={`${TOOLBAR_BUTTON}${activeFormats.has("underline") ? ` ${TOOLBAR_BUTTON_ACTIVE}` : ""}`}
 				>
-					<UnderlineIcon width={16} height={16} strokeWidth={1.8} aria-hidden />
+					<UnderlineIcon width={16} height={16} strokeWidth={softStroke(16)} aria-hidden />
 				</button>
 
 				<span aria-hidden className="mx-1 h-5 w-px bg-[var(--line-strong)]" />
@@ -411,7 +412,7 @@ export default function MessageEditor({ text, html, onChange, toolbarStart, ref 
 					onClick={() => exec("insertUnorderedList")}
 					className={`${TOOLBAR_BUTTON}${activeFormats.has("ul") ? ` ${TOOLBAR_BUTTON_ACTIVE}` : ""}`}
 				>
-					<ListBulletIcon width={16} height={16} strokeWidth={1.8} aria-hidden />
+					<ListBulletIcon width={16} height={16} strokeWidth={softStroke(16)} aria-hidden />
 				</button>
 				<button
 					type="button"
@@ -421,7 +422,7 @@ export default function MessageEditor({ text, html, onChange, toolbarStart, ref 
 					onClick={() => exec("insertOrderedList")}
 					className={`${TOOLBAR_BUTTON}${activeFormats.has("ol") ? ` ${TOOLBAR_BUTTON_ACTIVE}` : ""}`}
 				>
-					<NumberedListIcon width={16} height={16} strokeWidth={1.8} aria-hidden />
+					<NumberedListIcon width={16} height={16} strokeWidth={softStroke(16)} aria-hidden />
 				</button>
 
 				<span aria-hidden className="mx-1 h-5 w-px bg-[var(--line-strong)]" />
@@ -435,7 +436,7 @@ export default function MessageEditor({ text, html, onChange, toolbarStart, ref 
 						onClick={openLink}
 						className={`${TOOLBAR_BUTTON}${linkOpen || activeFormats.has("link") ? ` ${TOOLBAR_BUTTON_ACTIVE}` : ""}`}
 					>
-						<LinkIcon width={16} height={16} strokeWidth={1.8} aria-hidden />
+						<LinkIcon width={16} height={16} strokeWidth={softStroke(16)} aria-hidden />
 					</button>
 					{linkOpen ? (
 						<div

@@ -22,7 +22,10 @@ export type ListSelectionOptions = {
 	ordered: readonly string[];
 	/** How many tiles a grid has across. One, or left out, for a list. */
 	columns?: number;
-	/** A double click or Enter. */
+	/**
+	 * A plain click on a row, or Enter (decision 92: one click opens). A click
+	 * with Ctrl, Cmd or Shift only selects, so a selection can still be built.
+	 */
 	onOpen?: (id: string) => void;
 	/**
 	 * One row became the whole selection, for a list that shows its row beside
@@ -63,7 +66,6 @@ export type ListRowProps = {
 	"aria-selected": boolean;
 	onMouseDown: (event: ReactMouseEvent<HTMLElement>) => void;
 	onClick: (event: ReactMouseEvent<HTMLElement>) => void;
-	onDoubleClick: (event: ReactMouseEvent<HTMLElement>) => void;
 };
 
 export type ListSelectionApi = {
@@ -288,22 +290,21 @@ export function useListSelection(options: ListSelectionOptions): ListSelectionAp
 			},
 			onClick: (event) => {
 				if (onControl(event)) return;
-				if (pressed.current === id) {
-					pressed.current = null;
-					return;
-				}
 				const { options: now, state: current } = latest.current;
 				const toggle = event.ctrlKey || event.metaKey;
 				const range = event.shiftKey;
-				const next = clickSelection(current, now.ordered, id, { toggle, range });
-				setRaw(next);
-				// One row left is one row to show, however the selection got there.
-				if (next.selected.length === 1) show(next.selected[0]!, "click");
-				else if (next.selected.length === 0) show(null, "click");
-			},
-			onDoubleClick: (event) => {
-				if (onControl(event) || event.ctrlKey || event.metaKey || event.shiftKey) return;
-				latest.current.options.onOpen?.(id);
+				if (pressed.current === id) {
+					pressed.current = null;
+				} else {
+					const next = clickSelection(current, now.ordered, id, { toggle, range });
+					setRaw(next);
+					// One row left is one row to show, however the selection got there.
+					if (next.selected.length === 1) show(next.selected[0]!, "click");
+					else if (next.selected.length === 0) show(null, "click");
+				}
+				// A plain click opens what it lands on. A drag of the selection
+				// never gets here, because a drag ends without a click.
+				if (!toggle && !range) now.onOpen?.(id);
 			},
 		}),
 		[held, stop, show],

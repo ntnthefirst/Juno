@@ -29,7 +29,6 @@ import * as documents from "./documents";
 import * as mailDocuments from "./document-mail";
 import * as outbox from "./mail-outbox";
 import * as mailTemplates from "./mail-templates";
-import * as notes from "./notes";
 import * as threads from "./mail-threads";
 import * as commands from "./project-commands";
 import * as runner from "./project-runner";
@@ -44,7 +43,6 @@ const OWN_NEW: Record<BlankArea, MenuEntry | null> = {
 	clients: { id: "new-client", label: "New client", icon: "clients" },
 	projects: { id: "new-project", label: "New project", icon: "projects" },
 	mail: { id: "new-message", label: "New message", icon: "mail" },
-	notes: { id: "new-note", label: "New note", icon: "note" },
 	documents: { id: "new-page", label: "New page", icon: "documents" },
 };
 
@@ -58,10 +56,6 @@ const EVERYWHERE: MenuEntry[] = [
 function blank(area: string, context: MenuRequest["context"]): MenuEntry[] {
 	if (!(BLANK_AREAS as readonly string[]).includes(area)) return [];
 	// The mail list has things to do to a list that no other screen has.
-	if (area === "notes") {
-		const [first, ...rest] = EVERYWHERE;
-		return [{ id: "new-note", label: "New note", icon: "note" }, ...(first ? [{ ...first, separatorBefore: true }] : []), ...rest];
-	}
 	if (area === "mail") {
 		return [
 			{ id: "new-message", label: "New message", icon: "mail" },
@@ -361,26 +355,6 @@ export async function entriesFor(request: MenuRequest, db: Db = getDb()): Promis
 				{ id: "add-time", label: "Add time entry", icon: "play" },
 				{ id: "add-event", label: "Add calendar event", icon: "calendar" },
 				{ id: "add-file", label: "Add file", icon: "attachment" },
-				{ id: "add-note", label: "Add note", icon: "note" },
-			];
-		}
-
-		case "note": {
-			const note = await notes.get(id, db);
-			if (!note) return [];
-			if (context === "several") {
-				return [
-					{ id: "duplicate", label: "Duplicate", icon: "copy", accelerator: "CommandOrControl+D" },
-					{ ...REMOVE, accelerator: "Delete" },
-				];
-			}
-			return [
-				note.pinnedAt
-					? { id: "unpin-note", label: "Unpin from the top", icon: "flag" }
-					: { id: "pin-note", label: "Pin to the top", icon: "flag" },
-				{ id: "duplicate-note", label: "Duplicate", icon: "copy", accelerator: "CommandOrControl+D" },
-				{ id: "move-to-project", label: "Move to a project", icon: "projects" },
-				{ ...REMOVE, accelerator: "Delete" },
 			];
 		}
 

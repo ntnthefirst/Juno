@@ -20,6 +20,8 @@ export type MenuItem = {
 	separatorBefore?: boolean;
 	/** Right-aligned and dim: a shortcut, a count, a state. Under 12 characters. */
 	hint?: string;
+	/** A second line under the label, saying what the item is. Under 40 characters. */
+	description?: string;
 };
 
 type Point = { x: number; y: number };
@@ -201,7 +203,9 @@ function MenuSurface({ at, items, onClose, ariaLabel, anchor = "top-left", minWi
 								item.onSelect();
 							}}
 							className={[
-								"flex h-8 w-full shrink-0 items-center gap-2 rounded-[var(--radius-sm)] px-2 text-left text-base",
+								item.description
+									? "flex min-h-12 w-full shrink-0 items-center gap-2.5 rounded-[var(--radius-md)] px-2.5 py-1.5 text-left text-base"
+									: "flex h-8 w-full shrink-0 items-center gap-2 rounded-[var(--radius-sm)] px-2 text-left text-base",
 								"focus:outline-none disabled:pointer-events-none disabled:opacity-40",
 								item.danger
 									? "text-[var(--risk)] hover:bg-[var(--risk-soft)]"
@@ -218,7 +222,14 @@ function MenuSurface({ at, items, onClose, ariaLabel, anchor = "top-left", minWi
 							) : (
 								<span className="w-4 shrink-0" aria-hidden />
 							)}
-							<span className="min-w-0 flex-1 truncate">{item.label}</span>
+							{item.description ? (
+								<span className="flex min-w-0 flex-1 flex-col">
+									<span className="truncate font-[var(--weight-medium)]">{item.label}</span>
+									<span className="truncate text-sm text-[var(--ink-muted)]">{item.description}</span>
+								</span>
+							) : (
+								<span className="min-w-0 flex-1 truncate">{item.label}</span>
+							)}
 							{item.hint ? (
 								<span className="shrink-0 font-mono text-micro font-[var(--weight-medium)] text-[var(--ink-faint)]">
 									{item.hint}
@@ -323,8 +334,9 @@ type ContextMenuProps = {
 	ariaLabel: string;
 	/** Which corner of the menu sits at `at`. Top left, like a right-click menu, unless said. */
 	anchor?: "top-left" | "top-right" | "bottom-right";
+	minWidth?: number;
 };
 
-export function ContextMenu({ at, items, onClose, ariaLabel, anchor }: ContextMenuProps) {
-	return <MenuSurface at={at} items={items} onClose={onClose} ariaLabel={ariaLabel} anchor={anchor} />;
+export function ContextMenu({ at, items, onClose, ariaLabel, anchor, minWidth }: ContextMenuProps) {
+	return <MenuSurface at={at} items={items} onClose={onClose} ariaLabel={ariaLabel} anchor={anchor} minWidth={minWidth} />;
 }

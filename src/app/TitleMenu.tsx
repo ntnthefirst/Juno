@@ -2,8 +2,12 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
 type TitleMenuProps = {
-	/** The corner under the button the menu hangs from. */
+	/**
+	 * The corner under the button the menu hangs from, or, with `above`, the
+	 * corner over a status bar item it rises from.
+	 */
 	at: { x: number; y: number };
+	above?: boolean;
 	/** The menu's accessible name, "Reminders". */
 	label: string;
 	width: number;
@@ -14,11 +18,11 @@ type TitleMenuProps = {
 };
 
 /**
- * A dropdown that hangs from a title bar button: Reminders and the agent, the
- * same surface Recent uses. It closes on a click outside, on Escape and on Tab,
+ * A dropdown that hangs from a title bar button (Reminders, Recent) or rises
+ * from a status bar item (the agent, an account, the update). It closes on a click outside, on Escape and on Tab,
  * and is held inside the window however close to the edge its button is.
  */
-export function TitleMenu({ at, label, width, footer, onClose, children }: TitleMenuProps) {
+export function TitleMenu({ at, above = false, label, width, footer, onClose, children }: TitleMenuProps) {
 	const surface = useRef<HTMLDivElement>(null);
 	// The width is fixed, so the menu is held inside the window without measuring it.
 	const left = Math.max(8, Math.min(at.x, window.innerWidth - 8 - width));
@@ -64,8 +68,8 @@ export function TitleMenu({ at, label, width, footer, onClose, children }: Title
 				data-palette
 				aria-label={label}
 				tabIndex={-1}
-				className="animate-scale fixed z-[61] flex focus:outline-none max-h-[min(560px,calc(100vh-64px))] flex-col rounded-[var(--radius-lg)] border border-[var(--line)] bg-[var(--surface)] p-1.5"
-				style={{ left, top: at.y, width, boxShadow: "var(--shadow-popover)" }}
+				className="animate-scale fixed z-[61] flex focus:outline-none max-h-[min(560px,calc(100vh-80px))] flex-col rounded-[var(--radius-lg)] border border-[var(--line)] bg-[var(--surface)] p-1.5"
+				style={{ left, width, boxShadow: "var(--shadow-popover)", ...(above ? { bottom: window.innerHeight - at.y } : { top: at.y }) }}
 			>
 				<div className="min-h-0 flex-1 overflow-y-auto">{children}</div>
 				<div className="mt-1 border-t border-[var(--line)] pt-1">

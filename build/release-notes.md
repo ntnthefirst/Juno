@@ -2,6 +2,30 @@
 
 Newest first. The rules for writing an entry are in `.claude/rules/release-notes.md`.
 
+## 1.4.8
+Released: 2026-12-04
+
+Juno has a new look: modes at the top, a status bar at the foot, and one click to open.
+
+### New
+- Mail, Calendar, Clients, Projects and Files are modes at the top left, opened on hover and switched with Ctrl 1 to 5.
+- A status bar along the foot shows Settings, each mail account's sync, the timer, the agent and a waiting update.
+- Juno opens in the mode you used last.
+- New in Mail asks whether you want a plain message or a styled mail.
+- Clients and Projects have a status switch over the list, and Mail has All, Unread and Flagged.
+
+### Improvements
+- Each note became a page, on its client's or project's Documents tab, or in Files when it belongs to neither.
+- Overview is gone: mail sync and agent requests are in the status bar, and reminders that are due are behind the bell.
+- Recent is under the search icon, and Ctrl E opens it.
+- One click opens a client or a project.
+- A client opens on Activity, with its details beside every tab when the window is wide enough.
+- A project's tabs are Activity, Documents, Mail, Time and Calendar, with its details, links and commands on Activity.
+- Mail's folders sit beside the list and fold behind a button in a narrower window.
+- Search in a list unfolds from the icon over the list, and Ctrl F still opens it.
+- Icons are drawn with a lighter line, and screens change with a short crossfade.
+- With reduced motion turned on in Windows, everything that moved fades instead.
+
 ## 1.4.7
 Released: 2026-12-03
 

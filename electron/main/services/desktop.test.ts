@@ -43,15 +43,15 @@ beforeEach(() => {
 	});
 });
 
-describe("a new note from the tray or the shortcut", () => {
+describe("a new page from the tray or the shortcut", () => {
 	it("is asked of the window while unlocked", () => {
-		expect(desktop.newNote()).toBe("requested");
-		expect(requests).toEqual([{ kind: "new-note" }]);
+		expect(desktop.newPage()).toBe("requested");
+		expect(requests).toEqual([{ kind: "new-page" }]);
 	});
 
 	it("only shows the lock screen while locked, and makes nothing", () => {
 		locked = true;
-		expect(desktop.newNote()).toBe("locked");
+		expect(desktop.newPage()).toBe("locked");
 		expect(requests).toEqual([]);
 		expect(focused).toBe(1);
 	});
@@ -65,12 +65,12 @@ describe("the global shortcut", () => {
 		expect(registered.size).toBe(0);
 	});
 
-	it("is taken when turned on, and runs a new note when pressed", async () => {
+	it("is taken when turned on, and runs a new page when pressed", async () => {
 		const view = await desktop.update({ newNoteShortcut: { enabled: true } });
 		expect(view.shortcut).toEqual({ registered: true, problem: null });
 		expect([...registered.keys()]).toEqual(["Ctrl+Alt+N"]);
 		registered.get("Ctrl+Alt+N")!();
-		expect(requests).toEqual([{ kind: "new-note" }]);
+		expect(requests).toEqual([{ kind: "new-page" }]);
 		expect(synced).toBe(1);
 	});
 

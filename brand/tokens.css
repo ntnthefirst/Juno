@@ -136,6 +136,8 @@
 
 	/* ---- Elevation: borders do the work. Shadow only for things that float. ---- */
 	--shadow-popover: 0 4px 16px -2px rgb(22 22 29 / 0.1), 0 2px 4px -2px rgb(22 22 29 / 0.06);
+	/* The white pill of a segmented control: the mode on show, the filter picked. */
+	--shadow-pill: 0 1px 2px rgb(22 22 29 / 0.08);
 	--shadow-modal: 0 16px 48px -8px rgb(22 22 29 / 0.18);
 
 	/* ---- Scrollbars ----
@@ -168,6 +170,14 @@
 	--ease-smooth: cubic-bezier(0.22, 1, 0.36, 1);
 	/* A hair of overshoot, for something small that should feel like it landed. */
 	--ease-spring: cubic-bezier(0.34, 1.35, 0.64, 1);
+	/* The three springs of the redesign (decision 92). Quick for a menu or a
+	 * dialog, smooth for a panel or a record, bouncy for a toast. What arrives
+	 * also leaves, in 60% of its time. */
+	--duration-quick: 250ms;
+	--duration-smooth: 400ms;
+	--duration-bouncy: 450ms;
+	/* Changing mode: the pill slides and the content crossfades, no further. */
+	--duration-mode: 150ms;
 
 	/* ---- Layout ---- */
 	--sidebar-width: 248px;
@@ -264,6 +274,7 @@
 		--focus: #9a8bf2;
 
 		--shadow-popover: 0 4px 16px -2px rgb(0 0 0 / 0.5), 0 2px 4px -2px rgb(0 0 0 / 0.4);
+		--shadow-pill: 0 1px 2px rgb(0 0 0 / 0.4);
 		--shadow-modal: 0 16px 48px -8px rgb(0 0 0 / 0.6);
 
 		--scrollbar-thumb: #3a3a49;
@@ -323,6 +334,7 @@
 	--focus: #9a8bf2;
 
 	--shadow-popover: 0 4px 16px -2px rgb(0 0 0 / 0.5), 0 2px 4px -2px rgb(0 0 0 / 0.4);
+	--shadow-pill: 0 1px 2px rgb(0 0 0 / 0.4);
 	--shadow-modal: 0 16px 48px -8px rgb(0 0 0 / 0.6);
 
 	--scrollbar-thumb: #3a3a49;
@@ -382,7 +394,7 @@
  * global.css cuts every one of them to nothing.
  *
  * rise    a card or a row, from just below
- * screen  a whole screen, a shorter step than a card so a click is not a ride
+ * screen  a whole screen, which only crossfades (it uses juno-fade)
  * scale   a dialog or a palette, from a little smaller
  * slide   a side panel, from the edge it lives on
  * lift    a toast, from below with a hint of scale */
@@ -393,16 +405,25 @@
 	}
 }
 
-@keyframes juno-screen {
+@keyframes juno-scale {
 	from {
-		transform: translateY(6px);
+		transform: scale(0.965);
 		opacity: 0;
 	}
 }
 
-@keyframes juno-scale {
+/* A record opening from its list: it comes in 24px from the right, the way
+ * a page is pushed onto a stack. */
+@keyframes juno-push {
 	from {
-		transform: scale(0.965);
+		transform: translateX(24px);
+		opacity: 0;
+	}
+}
+
+/* Leaving, under reduced motion: no movement, only the fade. */
+@keyframes juno-fade-out {
+	to {
 		opacity: 0;
 	}
 }
@@ -564,16 +585,21 @@
 	--animate-page-back: juno-page-back var(--duration-base) var(--ease);
 	--animate-pop: juno-pop var(--duration-fast) var(--ease);
 	--animate-rise: juno-rise var(--duration-slow) var(--ease-smooth) backwards;
-	--animate-screen: juno-screen 300ms var(--ease-smooth) backwards;
-	--animate-scale: juno-scale 260ms var(--ease-smooth) backwards;
-	--animate-slide: juno-slide 340ms var(--ease-smooth) backwards;
-	--animate-lift: juno-lift 320ms var(--ease-spring) backwards;
-	--animate-sink: juno-sink var(--duration-fast) var(--ease) forwards;
+	--animate-screen: juno-fade var(--duration-mode) var(--ease) backwards;
+	--animate-push: juno-push var(--duration-smooth) var(--ease-smooth) backwards;
+	--animate-scale: juno-scale var(--duration-quick) var(--ease-smooth) backwards;
+	--animate-slide: juno-slide var(--duration-smooth) var(--ease-smooth) backwards;
+	--animate-lift: juno-lift var(--duration-bouncy) var(--ease-spring) backwards;
+	--animate-sink: juno-sink 270ms var(--ease) forwards;
 	--animate-fade: juno-fade var(--duration-base) var(--ease);
 	--animate-skeleton: juno-skeleton 1600ms var(--ease) infinite;
 	--duration-fast: var(--duration-fast);
 	--duration-base: var(--duration-base);
 	--duration-slow: var(--duration-slow);
+	--duration-quick: var(--duration-quick);
+	--duration-smooth: var(--duration-smooth);
+	--duration-bouncy: var(--duration-bouncy);
+	--duration-mode: var(--duration-mode);
 	--ease-smooth: var(--ease-smooth);
 	--ease-spring: var(--ease-spring);
 }

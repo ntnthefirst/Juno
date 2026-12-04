@@ -25,7 +25,6 @@ import {
 	mailMessages,
 	mailSuggestionStates,
 	mailThreads,
-	notes,
 	projectStatusChanges,
 	projects,
 	referenceItems,
@@ -233,13 +232,6 @@ function lastActivity(db: Db, ids: string[], own: Map<string, string>): Map<stri
 		.from(documents)
 		.where(and(inArray(documents.projectId, ids), isNull(documents.deletedAt)))
 		.groupBy(documents.projectId)
-		.all())
-		bump(row.id, row.at);
-	for (const row of db
-		.select({ id: notes.projectId, at: max(notes.updatedAt) })
-		.from(notes)
-		.where(and(inArray(notes.projectId, ids), isNull(notes.deletedAt)))
-		.groupBy(notes.projectId)
 		.all())
 		bump(row.id, row.at);
 	for (const row of db

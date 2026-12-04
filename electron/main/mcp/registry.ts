@@ -24,7 +24,6 @@ import { mailTools } from "./mail";
 import { mailBlockTools } from "./mail-blocks";
 import { mailOutboxTools } from "./mail-outbox";
 import { mailRuleTools } from "./mail-rules";
-import { noteTools } from "./notes";
 import { pageTools } from "./pages";
 import { projectTools } from "./projects";
 import { referenceTools } from "./reference";
@@ -48,7 +47,6 @@ const lists: ToolDescriptor[][] = [
 	contactTools,
 	projectTools,
 	timeTools,
-	noteTools,
 	pageTools,
 	searchTools,
 	recentTools,

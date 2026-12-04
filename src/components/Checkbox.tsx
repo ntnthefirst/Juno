@@ -35,7 +35,7 @@ export function Checkbox({ shape = "square", indeterminate = false, className = 
 					"peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[var(--focus)] peer-disabled:opacity-50",
 				].join(" ")}
 			>
-				<Icon name={indeterminate ? "minus" : "check"} size={round ? 16 : 12} strokeWidth={2.5} />
+				<Icon name={indeterminate ? "minus" : "check"} size={round ? 16 : 12} />
 			</span>
 		</span>
 	);

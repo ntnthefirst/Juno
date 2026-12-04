@@ -1,7 +1,6 @@
 import { useCallback, useState } from "react";
 import type { DocumentRecord } from "@shared/types";
 import { usePublishBreadcrumb } from "../../app/breadcrumb-context";
-import { TitleSearch } from "../../app/TitleSearch";
 import { Toast } from "../../components/Toast";
 import { messageOf } from "../../lib/errors";
 import { announceDocumentsChanged } from "../../lib/pdf-drop";
@@ -14,8 +13,8 @@ import { takeoverLabel, type DocumentTakeoverRequest } from "../documents/takeov
  * The seventh place (decision 82): the owner's own files, the ones that
  * belong to no client and no project. A spreadsheet, the terms and
  * conditions, a logo, a checklist page. It is a client's Documents tab with
- * no client: the same list, the same keys, and New, Add files and a paste
- * keep what they make here.
+ * no client: the same list, the same keys, and New page and Add files in
+ * the title bar and a paste keep what they make here.
  */
 export function FilesScreen() {
 	const [takeover, setTakeover] = useState<DocumentTakeoverRequest | null>(null);
@@ -61,13 +60,13 @@ export function FilesScreen() {
 
 	return (
 		<div className="relative h-full overflow-y-auto">
-			<TitleSearch value={search} onChange={setSearch} placeholder="Search files" />
-			<div className="flex w-full flex-col p-8">
+			<div className="flex w-full flex-col px-6 pt-4 pb-8">
 				<DocumentsPanel
 					key={version}
 					scope={{ files: true }}
 					name="Files"
 					search={search}
+					onSearch={setSearch}
 					onChanged={() => undefined}
 					onTakeOver={setTakeover}
 				/>

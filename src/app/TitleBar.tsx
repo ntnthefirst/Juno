@@ -3,25 +3,26 @@ import { ContextMenu, type MenuItem } from "../components/Menu";
 import { Icon, type IconName } from "../components/Icon";
 import { Tooltip } from "../components/Tooltip";
 import { overlayGutter } from "../lib/platform";
-import { COMBOS, SCREEN_COMBOS, formatCombo } from "../lib/shortcuts";
-import { AgentMenu } from "./AgentMenu";
+import { COMBOS, formatCombo } from "../lib/shortcuts";
+import { useWindowWidth } from "../lib/use-window-width";
+import type { ScreenAction } from "../lib/screen-actions";
+import { ModeSwitcher } from "./ModeSwitcher";
 import { RecentMenu } from "./RecentMenu";
 import { RemindersMenu } from "./RemindersMenu";
-import { TimerPill } from "./TimerPill";
-import type { ScreenAction } from "../lib/screen-actions";
-import { NEW_AT_RIGHT, NEW_MENU, NEW_MENUS, NEW_ON, NEW_OWN_ICON, type NewMenuEntry, type ScreenId } from "./screens";
+import { NEW_AT_RIGHT, NEW_MENU, NEW_MENUS, NEW_ON, NEW_OWN_ICON, isMode, type ModeId, type NewMenuEntry, type ScreenId } from "./screens";
 
 type TitleBarProps = {
-	/** A document is open over the screen: the text New goes and the plus comes back at the left. */
-	documentOpen: boolean;
+	/** The mode lit in the switcher: the screen on show, or the last mode for a screen that is not one. */
+	mode: ModeId;
+	onMode: (mode: ModeId) => void;
 	/**
 	 * Where back goes, when a record is open over its list: the name of that list
 	 * and the way there. Null at the top of a screen, where there is nowhere to go.
 	 */
 	back: { label: string; onSelect: () => void } | null;
-	/** The page title, at the left after the divider, or after the way back while a record is open. */
+	/** The record's name while one is open, or the name of a screen that is not a mode. */
 	title: string;
-	/** The screen on show, which decides what New offers and where it sits. */
+	/** The screen on show, which decides what New offers. */
 	screen: ScreenId;
 	onOpenPalette: () => void;
 	recentOpen: boolean;
@@ -31,19 +32,14 @@ type TitleBarProps = {
 	onOpenReminders: () => void;
 	/** Asks the screen that owns a record to open its new-record form. */
 	onNew: (screen: ScreenId, action?: ScreenAction) => void;
-	/** The agent screen is on show, so its button is lit. The button lists what waits and what happened lately. */
-	agentActive: boolean;
-	/** Requests waiting for a person. A dot when more than zero. */
-	agentPending: number;
-	onOpenAgent: () => void;
 	/** Where a screen draws its own controls beside the way back (TitleBarSlot). */
 	slotRef: (element: HTMLDivElement | null) => void;
-	/** Where a screen draws its own actions before the agent button (TitleBarSlot side="right"). */
+	/** Where a screen draws its own actions before search (TitleBarSlot side="right"). */
 	rightSlotRef: (element: HTMLDivElement | null) => void;
 	/** Where a record draws its "..." menu, after New (TitleBarSlot side="overflow"). */
 	overflowSlotRef: (element: HTMLDivElement | null) => void;
 	/**
-	 * A screen has put its own ways to start something in the right slot and
+	 * A screen has put its own ways to start something where it shows them and
 	 * asked for New to go (TitleBarSlot `replacesNew`), so the bar leaves it out.
 	 */
 	newHidden?: boolean;
@@ -77,16 +73,10 @@ function TitleButton({ icon, label, keys, active = false, expanded, onClick, but
 						: "text-[var(--ink-muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)]",
 				].join(" ")}
 			>
-				<Icon name={icon} size={16} strokeWidth={1.9} />
+				<Icon name={icon} size={18} />
 			</button>
 		</Tooltip>
 	);
-}
-
-const AGENT_MENU_WIDTH = 360;
-
-function Divider() {
-	return <span aria-hidden className="mx-1 h-4 w-px flex-none bg-[var(--line)]" />;
 }
 
 /**
@@ -95,96 +85,85 @@ function Divider() {
  * maximise buttons on top of it (main/windows/chrome.ts), so the gutters in
  * `overlayGutter` stay empty for them.
  *
- * Left to right: Search, Recent and Reminders, a divider, then the page title,
- * or the way back, a slash and the record's name, and whatever the screen puts
- * beside it. At the right are the screen's own actions (a list's search is the
- * first), New, the record's "...", a divider and the agent. A record that
- * draws its own actions there instead may ask for New to go (`newHidden`).
- * The lock has no button here: it is in the palette and has its shortcut.
+ * Left to right (decision 92): the modes, then while a record is open the way
+ * back, a slash and its name, and whatever the screen puts beside them. At the
+ * right are the screen's own actions, Search, the bell, New for the mode and
+ * the record's "...". Recent has no button of its own: Ctrl E opens it under
+ * Search. Settings, sync, the timer and the agent are in the status bar.
  *
  * Everything here is inside the drag region except the controls, which opt out
  * with `no-drag`. A button inside a drag region does not receive clicks.
  */
 export function TitleBar({
+	mode,
+	onMode,
 	back,
 	title,
 	screen,
-	documentOpen,
 	onOpenPalette,
 	recentOpen,
 	onRecentOpenChange,
 	remindersActive,
 	onOpenReminders,
 	onNew,
-	agentActive,
-	agentPending,
-	onOpenAgent,
 	slotRef,
 	rightSlotRef,
 	overflowSlotRef,
 	newHidden = false,
 }: TitleBarProps) {
-	const agentName = agentPending > 0 ? `Agent, ${agentPending} waiting for you` : "Agent";
-	const recentButton = useRef<HTMLButtonElement>(null);
+	const width = useWindowWidth();
+	const searchButton = useRef<HTMLButtonElement>(null);
 	const remindersButton = useRef<HTMLButtonElement>(null);
 	const newButton = useRef<HTMLButtonElement>(null);
 	const [recentAt, setRecentAt] = useState<{ x: number; y: number } | null>(null);
 	const [newAt, setNewAt] = useState<{ x: number; y: number } | null>(null);
 	const [remindersAt, setRemindersAt] = useState<{ x: number; y: number } | null>(null);
-	const [agentAt, setAgentAt] = useState<{ x: number; y: number } | null>(null);
-	const agentButton = useRef<HTMLButtonElement>(null);
 
-	function toggleReminders(button: HTMLElement | null) {
+	function toggleReminders() {
 		if (remindersAt) return setRemindersAt(null);
-		const box = button?.getBoundingClientRect();
-		if (box) setRemindersAt({ x: box.left, y: box.bottom + 4 });
+		const box = remindersButton.current?.getBoundingClientRect();
+		if (box) setRemindersAt({ x: box.right - 340, y: box.bottom + 4 });
 	}
 
-	function toggleAgent() {
-		if (agentAt) return setAgentAt(null);
-		const box = agentButton.current?.getBoundingClientRect();
-		// Hung from its right edge, since the button sits at the right of the window.
-		if (box) setAgentAt({ x: box.right - AGENT_MENU_WIDTH, y: box.bottom + 4 });
-	}
-
-	// Measured when the menu opens, whether the button or the shortcut did it.
+	// Measured when the menu opens. Recent hangs under Search, which is where it is looked for.
 	useLayoutEffect(() => {
 		if (!recentOpen) return;
-		const box = recentButton.current?.getBoundingClientRect();
-		if (box) setRecentAt({ x: box.left, y: box.bottom + 4 });
+		const box = searchButton.current?.getBoundingClientRect();
+		if (box) setRecentAt({ x: box.right - 360, y: box.bottom + 4 });
 	}, [recentOpen]);
 
 	const here = NEW_ON[screen];
-	// New is a text button at the right of every screen. Where the screen makes one
-	// kind of record it makes that at once; a screen that starts several things has
-	// a menu of its own, and anywhere else New opens the whole menu.
+	// New makes the screen's one kind of record at once; a screen that starts
+	// several things has a menu of its own, and anywhere else New opens the whole menu.
 	const ownMenu = NEW_MENUS[screen];
 	const newDirect = !ownMenu && here !== undefined && NEW_AT_RIGHT.includes(screen) ? here : null;
-	// With a document open the text New goes, as the design draws it, and the plus
-	// comes back at the left, which is where a page frame has it.
-	const openDocument = documentOpen;
+	const newLabel = here?.label ?? "New";
 
-	// What Ctrl N makes on the screen in view carries that shortcut. When the design's
-	// list has no entry for it (a message, a document, a reminder) the screen adds
-	// its own at the top, so writing mail is never further than the plus.
+	// What Ctrl N makes carries that shortcut. When the whole list has no entry
+	// for it (a reminder, a page) the screen's own goes at the top.
 	const own: NewMenuEntry[] =
 		here && !NEW_MENU.some((entry) => entry.label === here.label)
 			? [{ screen: here.screen, label: here.label, icon: NEW_OWN_ICON[here.label] ?? "add" }]
 			: [];
 	const entries = ownMenu ?? [...own, ...NEW_MENU];
-	const newItems: MenuItem[] = entries.map((entry) => ({
+	const newItems: MenuItem[] = entries.map((entry, index) => ({
 		id: entry.label,
 		label: entry.label,
 		icon: entry.icon,
+		description: entry.description,
 		separatorBefore: entry.separatorBefore,
-		hint: entry.screen === here?.screen && entry.label === here.label ? formatCombo(COMBOS.newItem).join(" ") : undefined,
+		// The first entry is the one Ctrl N makes.
+		hint: index === 0 && entry.screen === here?.screen ? formatCombo(COMBOS.newItem).join(" ") : undefined,
 		onSelect: () => onNew(entry.screen, entry.action),
 	}));
 
 	function openNewMenu() {
 		const box = newButton.current?.getBoundingClientRect();
-		if (box) setNewAt({ x: box.left, y: box.bottom + 4 });
+		if (box) setNewAt({ x: box.right, y: box.bottom + 4 });
 	}
+
+	const showTitle = Boolean(title) && (back !== null || !isMode(screen));
+	const compactNew = width === "tiny";
 
 	return (
 		<header
@@ -195,15 +174,40 @@ export function TitleBar({
 				paddingRight: overlayGutter.right,
 			}}
 		>
-			<div className="flex min-w-0 flex-1 items-center gap-0.5">
-				<TitleButton icon="search" label="Search" keys={formatCombo(COMBOS.palette)} onClick={onOpenPalette} />
+			<div className="flex min-w-0 flex-1 items-center gap-1">
+				<ModeSwitcher current={mode} onPage={isMode(screen)} onSelect={onMode} />
+
+				{back ? (
+					<Tooltip label="Back" keys={formatCombo(COMBOS.back)} side="bottom" className="no-drag ml-1 flex min-w-0 flex-none">
+						<button
+							type="button"
+							onClick={back.onSelect}
+							className="animate-fade inline-flex h-7 min-w-0 max-w-[200px] items-center gap-1 rounded-[var(--radius-md)] pr-2 pl-1 text-base text-[var(--ink-muted)] transition-[color,background-color,transform] duration-[var(--duration-fast)] ease-[var(--ease)] hover:bg-[var(--hover)] hover:text-[var(--ink)] active:scale-[0.97]"
+						>
+							<Icon name="chevron-left" size={16} className="flex-none" />
+							<span className="truncate">{back.label}</span>
+						</button>
+					</Tooltip>
+				) : null}
+				{back && showTitle ? (
+					<span aria-hidden className="flex-none text-base text-[var(--ink-faint)]">
+						/
+					</span>
+				) : null}
+				{showTitle ? (
+					<h1 className="animate-fade min-w-0 truncate px-1.5 text-base font-[var(--weight-semibold)] text-[var(--ink)]">{title}</h1>
+				) : null}
+				<div ref={slotRef} className="flex min-w-0 items-center" />
+			</div>
+
+			<nav aria-label="Window" className="flex flex-none items-center justify-end gap-1">
+				<div ref={rightSlotRef} className="flex min-w-0 items-center" />
 				<TitleButton
-					icon="recent"
-					label="Recent"
-					keys={formatCombo(COMBOS.recent)}
-					expanded={recentOpen}
-					buttonRef={recentButton}
-					onClick={() => onRecentOpenChange(!recentOpen)}
+					icon="search"
+					label="Search"
+					keys={formatCombo(COMBOS.palette)}
+					buttonRef={searchButton}
+					onClick={onOpenPalette}
 				/>
 				<TitleButton
 					icon="reminders"
@@ -212,97 +216,38 @@ export function TitleBar({
 					active={remindersActive}
 					expanded={remindersAt !== null}
 					buttonRef={remindersButton}
-					onClick={() => toggleReminders(remindersButton.current)}
+					onClick={toggleReminders}
 				/>
-				{openDocument ? (
-					<TitleButton
-						icon="add"
-						label="New"
-						keys={formatCombo(COMBOS.newItem)}
-						expanded={newAt !== null}
-						buttonRef={newButton}
-						onClick={openNewMenu}
-					/>
-				) : null}
-				<Divider />
-
-				{back ? (
-					<Tooltip label="Back" keys={formatCombo(COMBOS.back)} side="bottom" className="no-drag flex min-w-0 flex-none">
-						<button
-							type="button"
-							onClick={back.onSelect}
-							className="animate-fade inline-flex h-7 min-w-0 max-w-[200px] items-center gap-1 rounded-[var(--radius-md)] pr-2 pl-1 text-dense font-[var(--weight-medium)] text-[var(--ink-muted)] transition-[color,background-color,transform] duration-[var(--duration-fast)] ease-[var(--ease)] hover:bg-[var(--hover)] hover:text-[var(--ink)] active:scale-[0.97]"
-						>
-							<Icon name="chevron-left" size={16} strokeWidth={2} className="flex-none" />
-							<span className="truncate">{back.label}</span>
-						</button>
-					</Tooltip>
-				) : null}
-				{back && title ? (
-					<span aria-hidden className="flex-none text-dense text-[var(--ink-faint)]">
-						/
-					</span>
-				) : null}
-				{title ? (
-					<h1 className="min-w-0 truncate px-1.5 text-base font-[var(--weight-semibold)] text-[var(--ink)]">{title}</h1>
-				) : null}
-				<div ref={slotRef} className="flex min-w-0 items-center" />
-			</div>
-
-			<nav aria-label="Window" className="flex flex-none items-center justify-end gap-0.5">
-				<TimerPill />
-				<div ref={rightSlotRef} className="flex min-w-0 items-center" />
-				{openDocument || newHidden ? null : (
-					<Tooltip label={newDirect ? newDirect.label : "New"} keys={formatCombo(COMBOS.newItem)} side="bottom" className="no-drag flex">
+				{newHidden ? null : (
+					<Tooltip label={newDirect ? newDirect.label : newLabel} keys={formatCombo(COMBOS.newItem)} side="bottom" className="no-drag ml-1 flex">
 						<button
 							ref={newButton}
 							type="button"
+							data-new
 							onClick={newDirect ? () => onNew(newDirect.screen) : openNewMenu}
-							aria-label={newDirect ? newDirect.label : "New"}
+							aria-label={newLabel}
 							aria-haspopup={newDirect ? undefined : "menu"}
 							aria-expanded={newDirect ? undefined : newAt !== null}
-							className="inline-flex h-7 items-center gap-1.5 rounded-[var(--radius-md)] px-2 text-dense font-[var(--weight-medium)] whitespace-nowrap text-[var(--ink)] transition-[background-color,transform] duration-[var(--duration-fast)] ease-[var(--ease)] hover:bg-[var(--hover)] active:scale-[0.97]"
+							className={[
+								"inline-flex h-7 items-center gap-1.5 rounded-[var(--radius-md)] bg-[var(--accent)] text-dense font-[var(--weight-medium)] whitespace-nowrap text-[var(--accent-ink)]",
+								"transition-[background-color,transform] duration-[var(--duration-fast)] ease-[var(--ease)] hover:bg-[var(--accent-hover)] active:scale-[0.97]",
+								compactNew ? "w-8 justify-center" : "px-3",
+							].join(" ")}
 						>
-							<Icon name="add" size={14} strokeWidth={2} />
-							New
+							<Icon name="add" size={14} />
+							{compactNew ? null : newLabel}
 						</button>
 					</Tooltip>
 				)}
 				<div ref={overflowSlotRef} className="flex min-w-0 items-center" />
-				<Divider />
-				<Tooltip label={agentName} keys={SCREEN_COMBOS.agent ? formatCombo(SCREEN_COMBOS.agent) : undefined} side="bottom" className="no-drag flex">
-					<button
-						type="button"
-						ref={agentButton}
-						data-nav="agent"
-						onClick={toggleAgent}
-						aria-label={agentName}
-						aria-haspopup="dialog"
-						aria-expanded={agentAt !== null}
-						aria-current={agentActive ? "page" : undefined}
-						className={[
-							"relative flex h-8 w-8 flex-none items-center justify-center rounded-[var(--radius-md)] transition-[color,background-color,transform] duration-[var(--duration-fast)] ease-[var(--ease)] active:scale-90",
-							agentActive || agentAt ? "text-[var(--accent)]" : "text-[var(--ink-muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)]",
-						].join(" ")}
-					>
-						<Icon name="agent" size={18} strokeWidth={1.9} />
-						{agentPending > 0 ? (
-							<span
-								aria-hidden
-								className="absolute top-[6px] right-[6px] h-2 w-2 rounded-[var(--radius-full)] bg-[var(--warn)] ring-2 ring-[var(--paper)]"
-							/>
-						) : null}
-					</button>
-				</Tooltip>
 			</nav>
 
 			{recentOpen && recentAt ? <RecentMenu at={recentAt} onClose={() => onRecentOpenChange(false)} /> : null}
 			{remindersAt ? (
 				<RemindersMenu at={remindersAt} onClose={() => setRemindersAt(null)} onOpenScreen={onOpenReminders} />
 			) : null}
-			{agentAt ? <AgentMenu at={agentAt} onClose={() => setAgentAt(null)} onOpenScreen={onOpenAgent} /> : null}
 			{newAt ? (
-				<ContextMenu at={newAt} items={newItems} onClose={() => setNewAt(null)} ariaLabel="New" anchor="top-left" />
+				<ContextMenu at={newAt} items={newItems} onClose={() => setNewAt(null)} ariaLabel={newLabel} anchor="top-right" minWidth={ownMenu === NEW_MENUS.mail ? 280 : undefined} />
 			) : null}
 		</header>
 	);

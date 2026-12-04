@@ -306,7 +306,7 @@ function BlockEditor({ block, newKind, onSaved, onDeleted }: BlockEditorProps) {
 											: "border-[var(--line-strong)] bg-[var(--surface)] text-transparent",
 									].join(" ")}
 								>
-									<Icon name="check" size={16} strokeWidth={2.5} />
+									<Icon name="check" size={16} />
 								</span>
 								{choice.label}
 							</button>

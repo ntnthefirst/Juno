@@ -71,14 +71,14 @@ export function Segmented<Id extends string>({ options, value, onChange, label, 
 							if (!option.locked && !option.disabled) onChange(option.id);
 						}}
 						className={[
-							"flex items-center whitespace-nowrap font-[var(--weight-medium)] transition-colors duration-[var(--duration-fast)] ease-[var(--ease)]",
+							"flex items-center whitespace-nowrap font-[var(--weight-medium)] transition-[color,background-color,box-shadow] duration-[var(--duration-fast)] ease-[var(--ease)]",
 							fill ? "flex-1 justify-center" : "",
 							option.disabled ? "opacity-50" : "",
 							OPTION[size],
 							option.locked
 								? "gap-1 cursor-not-allowed text-[var(--ink-faint)]"
 								: active
-									? "bg-[var(--surface)] text-[var(--ink)]"
+									? "bg-[var(--surface)] text-[var(--ink)] shadow-[var(--shadow-pill)]"
 									: "text-[var(--ink-muted)] hover:text-[var(--ink)]",
 						].join(" ")}
 					>

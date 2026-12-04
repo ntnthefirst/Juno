@@ -1,4 +1,5 @@
 import type { ComposeBlockKind } from "@shared/types";
+import { softStroke } from "../../../components/icon-stroke";
 
 type BlockIconProps = {
 	kind: ComposeBlockKind;
@@ -17,7 +18,7 @@ export function BlockIcon({ kind, size = 18 }: BlockIconProps) {
 			viewBox="0 0 24 24"
 			fill="none"
 			stroke="currentColor"
-			strokeWidth={1.8}
+			strokeWidth={softStroke(size)}
 			strokeLinecap="round"
 			strokeLinejoin="round"
 			aria-hidden

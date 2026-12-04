@@ -31,7 +31,6 @@ import { editScheduleForm, type ScheduleForm } from "../calendar/schedule-form";
 import { scheduleRows, type ScheduleRow } from "../calendar/schedule-rows";
 import { DocumentsPanel } from "../documents/DocumentsPanel";
 import type { DocumentTakeoverRequest } from "../documents/DocumentTakeover";
-import { LinkedNotes } from "../notes/LinkedNotes";
 import { AssetList } from "./AssetList";
 import { FileQuickLook } from "../../components/FileQuickLook";
 import { fileTypeLabel } from "../../lib/file-type";
@@ -42,6 +41,7 @@ import { LinkPanel } from "./LinkPanel";
 import { ProjectCalendar } from "./ProjectCalendar";
 import { ProjectMail } from "./ProjectMail";
 import { ProjectNotes } from "./ProjectNotes";
+import { TitleBarSlot } from "../../app/TitleBarSlot";
 import { ProjectTime } from "./ProjectTime";
 import { ProjectTimeline } from "./ProjectTimeline";
 import { RunConsole } from "./RunConsole";
@@ -50,7 +50,7 @@ import { dayLabel, formatDuration } from "./time-format";
 import { listAllThreads } from "../../lib/list-all-threads";
 import { RecordSkeleton } from "../../components/RecordSkeleton";
 
-export type ProjectTab = "notes" | "documents" | "mail" | "timeline" | "time" | "calendar";
+export type ProjectTab = "activity" | "documents" | "mail" | "time" | "calendar";
 
 type ProjectDetailProps = {
 	projectId: string;
@@ -107,7 +107,7 @@ function typingIn(target: EventTarget | null): boolean {
  *
  * It takes the whole working area rather than sitting beside the list. The
  * header names it and offers Add and the "..." menu; six tabs hold the rest.
- * Notes is the first, with the details beside it and the links and commands
+ * Overview is the first, with the details beside it and the links and commands
  * below. Documents holds its documents and, under them, the project's own
  * files. The trail in the title bar says where you are and how to get back.
  */
@@ -345,12 +345,11 @@ export function ProjectDetail({
 	const nextEvent = upcoming.find((row): row is Extract<ScheduleRow, { kind: "event" }> => row.kind === "event") ?? null;
 
 	const tabs: TabItem<ProjectTab>[] = [
-		{ id: "notes", label: "Notes" },
+		{ id: "activity", label: "Activity" },
 		{ id: "documents", label: "Documents", count: documentCount > 0 ? documentCount : null },
-		{ id: "mail", label: "Mail", count: threadCount > 0 ? threadCount : null, countTone: "warn" },
-		{ id: "timeline", label: "Timeline" },
+		{ id: "mail", label: "Mail", count: threadCount > 0 ? threadCount : null },
 		{ id: "time", label: "Time" },
-		{ id: "calendar", label: "Calendar", count: upcoming.length > 0 ? upcoming.length : null, countTone: "warn" },
+		{ id: "calendar", label: "Calendar", count: upcoming.length > 0 ? upcoming.length : null },
 	];
 
 	// A new event belongs to this project and, when it has one, its client.
@@ -367,11 +366,6 @@ export function ProjectDetail({
 		"add-time": () => onTimeForm(null),
 		"add-event": () => addEvent(),
 		"add-file": () => void act(() => window.juno.projects.assets.choose(current.id, "managed"), true),
-		"add-note": () => {
-			onTabChange("notes");
-			// The editor is on the tab that is about to draw, so it is found a moment later.
-			window.setTimeout(() => document.querySelector<HTMLElement>("[aria-label='Project notes']")?.focus(), 60);
-		},
 	};
 
 	const moreHandlers: MenuHandlers = {
@@ -401,16 +395,16 @@ export function ProjectDetail({
 	const due = current.dueOn ? `due ${formatDate(current.dueOn)}` : null;
 
 	return (
-		<div className="relative h-full overflow-y-auto">
-			<div className="flex w-full flex-col gap-5 p-6">
-				<header className="flex items-center gap-4 rounded-[var(--radius-lg)] border border-[var(--line)] p-6">
-					<Avatar name={current.name} size={59} shape="square" />
+		<div className="relative h-full animate-push overflow-y-auto">
+			<div className="flex w-full flex-col gap-5 px-8 pt-7 pb-16">
+				<header className="flex items-start gap-4">
+					<Avatar name={current.name} size={50} shape="square" />
 					<div className="min-w-0 flex-1">
-						<div className="flex flex-wrap items-center gap-3">
-							<h1 className="text-h2">{current.name}</h1>
+						<div className="flex flex-wrap items-center gap-2">
+							<h1 data-selectable className="text-h2">{current.name}</h1>
 							{status ? <StatusBadge label={status.label} tone={status.tone} /> : null}
 						</div>
-						<p className="mt-1 text-base text-[var(--ink-muted)]">
+						<p className="mt-0.5 text-base text-[var(--ink-muted)]">
 							{client ? (
 								<RecordLink tone="quiet" onOpen={() => requestOpenClient(client.id, client.name)}>
 									{client.name}
@@ -418,18 +412,25 @@ export function ProjectDetail({
 							) : (
 								"Your own work"
 							)}
-							{due ? ` · ${due}` : null}
+							{due ? <span className="tabular"> · {due}</span> : null}
 						</p>
 					</div>
-					<div className="flex flex-none items-center gap-1">
+					<div className="flex flex-none items-center self-center">
 						<ActionMenu target={{ kind: "add", id: current.id }} handlers={addHandlers} ariaLabel="Add to this project" label="Add" icon="add" />
-						<ActionMenu
-							target={{ kind: "project", id: current.id, context: "detail" }}
-							handlers={moreHandlers}
-							ariaLabel="More project actions"
-						/>
 					</div>
 				</header>
+				{/* The project's menu is in the title bar, after search and the bell, and New gives way to Add. */}
+				<TitleBarSlot side="right" replacesNew>
+					{null}
+				</TitleBarSlot>
+				<TitleBarSlot side="overflow">
+					<ActionMenu
+						target={{ kind: "project", id: current.id, context: "detail" }}
+						handlers={moreHandlers}
+						ariaLabel="More project actions"
+						size="dense"
+					/>
+				</TitleBarSlot>
 
 				<Tabs tabs={tabs} value={tab} onChange={onTabChange} label="Project" />
 
@@ -440,13 +441,6 @@ export function ProjectDetail({
 						version={tick}
 						onLinkMail={() => setLinkMailOpen(true)}
 						onChanged={() => reload()}
-					/>
-				) : tab === "timeline" ? (
-					<ProjectTimeline
-						projectId={current.id}
-						version={tick}
-						onOpenTime={() => onTabChange("time")}
-						onOpenFolder={openFolder}
 					/>
 				) : tab === "time" ? (
 					<ProjectTime
@@ -615,8 +609,6 @@ export function ProjectDetail({
 								<MarkdownNotes text={current.description} />
 							</section>
 						) : null}
-
-						<LinkedNotes projectId={current.id} />
 
 				<section>
 					<SectionHeading
@@ -798,6 +790,15 @@ export function ProjectDetail({
 					)}
 				</section>
 
+						<section>
+							<SectionHeading>Activity</SectionHeading>
+							<ProjectTimeline
+								projectId={current.id}
+								version={tick}
+								onOpenTime={() => onTabChange("time")}
+								onOpenFolder={openFolder}
+							/>
+						</section>
 					</>
 				)}
 			</div>

@@ -46,7 +46,6 @@ const NOUNS: [prefix: string, noun: string][] = [
 	["calendar.", "event"],
 	["reminders.", "reminder"],
 	["time.", "time entry"],
-	["notes.", "note"],
 	["pages.", "page"],
 	["automations.", "automation"],
 	["reference.", "list item"],

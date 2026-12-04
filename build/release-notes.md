@@ -2,6 +2,22 @@
 
 Newest first. The rules for writing an entry are in `.claude/rules/release-notes.md`.
 
+## 1.4.9
+Released: 2026-12-04
+
+The modes stay open under the pointer, and more of Juno moves when you touch it.
+
+### Improvements
+- The modes unroll from the one on show and roll back around it.
+- The pill in a filter such as All, Unread and Flagged slides to the one you pick.
+- A mail account's folders slide open and closed, and so do a folder's own.
+- The status bar says Online or Offline for mail, with every account and Sync now in its panel.
+- With several conversations selected, the bar offers Mark unread once all of them are read.
+- Buttons, rows and links ease into their hover colour, and small icon buttons give when pressed.
+
+### Fixes
+- The modes used to close when the pointer moved right of the first one, and took no click there.
+
 ## 1.4.8
 Released: 2026-12-04
 

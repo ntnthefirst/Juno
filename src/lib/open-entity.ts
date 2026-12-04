@@ -36,7 +36,7 @@ export function screenFor(target: OpenTarget): ScreenId {
 			return "projects";
 		case "document":
 			// Never landed on: the shell draws a document over the screen in view.
-			return "overview";
+			return "files";
 		case "note":
 			return "notes";
 		case "thread":

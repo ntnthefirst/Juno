@@ -9,7 +9,7 @@ describe("coverOrigin", () => {
 		expect(coverOrigin(document, "projects")).toBe("projects");
 		expect(coverOrigin(document, "mail")).toBe("mail");
 		expect(coverOrigin(document, "agent")).toBe("agent");
-		expect(coverOrigin(document, "overview")).toBe("overview");
+		expect(coverOrigin(document, "files")).toBe("files");
 	});
 
 	it("lands every other request as a place of its own", () => {

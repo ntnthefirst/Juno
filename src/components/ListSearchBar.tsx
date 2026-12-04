@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Button } from "./Button";
-import { TitleSearch } from "../app/TitleSearch";
+import { ListSearch } from "./ListSearch";
 import { Icon, type IconName } from "./Icon";
 
 type ListSearchBarProps = {
+	/** What the bar holds at the left while nobody is searching: a segmented filter, or a heading. */
+	leading?: ReactNode;
 	search: string;
 	onSearch: (value: string) => void;
 	placeholder: string;
@@ -23,17 +25,18 @@ type ListSearchBarProps = {
 const POPOVER_WIDTH = 320;
 
 /**
- * A list's search and its filters, both in the title bar: the search
- * (`TitleSearch`), where Ctrl F finds it on every list screen, and the funnel
- * right after it, which opens a popover under itself and closes on a click
- * outside or Escape. The popover is drawn over the page, not inside the bar,
- * so the bar's drag region and height do not touch it.
+ * The bar over a list (decision 92): a segmented filter or a heading at the
+ * left, and at the right the list's search, a glyph until it is used, and the
+ * funnel, which opens a popover under itself and closes on a click outside
+ * or Escape. Ctrl F opens the search on every list screen. While a search is
+ * typed, the field takes the bar and the left side waits behind it.
  *
  * The mail list (`MailSearchBar.tsx`) had this shape first. Every list of
- * templates, documents or records that needs a search and a handful of
- * filters grows the same parts, so they live here once.
+ * documents or records that needs a search and a handful of filters grows the
+ * same parts, so they live here once.
  */
 export function ListSearchBar({
+	leading,
 	search,
 	onSearch,
 	placeholder,
@@ -82,56 +85,52 @@ export function ListSearchBar({
 	}
 
 	return (
-		<TitleSearch
-			value={search}
-			onChange={onSearch}
-			placeholder={label}
-			trailing={
-				filters ? (
-					<>
-						<button
-							ref={funnel}
-							type="button"
-							aria-label="Filters"
-							title="Filters"
-							aria-expanded={open}
-							onClick={toggle}
-							className={[
-								"inline-flex h-7 min-w-7 shrink-0 items-center justify-center gap-1 rounded-[var(--radius-md)] px-1.5",
-								filterCount > 0 || open
-									? "bg-[var(--accent-soft)] text-[var(--accent)]"
-									: "text-[var(--ink-muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)]",
-							].join(" ")}
-						>
-							<Icon name="filter" size={14} />
-							{filterCount > 0 ? <span className="tabular text-micro">{filterCount}</span> : null}
-						</button>
-						{at
-							? createPortal(
-									<div
-										ref={popover}
-										role="group"
-										aria-label={filtersAriaLabel ?? `${label} filters`}
-										className="animate-pop fixed z-[60] rounded-[var(--radius-md)] border border-[var(--line)] bg-[var(--surface)] p-3 shadow-[var(--shadow-popover)]"
-										style={{ top: at.top, left: at.left, width: POPOVER_WIDTH }}
-									>
-										{filters}
-										<div className="mt-3 flex justify-between">
-											<Button size="dense" disabled={filterCount === 0} onClick={() => onClearFilters?.()}>
-												Clear filters
-											</Button>
-											<Button size="dense" onClick={() => setAt(null)}>
-												Done
-											</Button>
-										</div>
-									</div>,
-									document.body,
-								)
-							: null}
-					</>
-				) : undefined
-			}
-		/>
+		<div className="flex h-12 flex-none items-center gap-1 px-4">
+			<ListSearch value={search} onChange={onSearch} placeholder={label} leading={leading} />
+			{filters ? (
+				<>
+					<button
+						ref={funnel}
+						type="button"
+						aria-label="Filters"
+						title="Filters"
+						aria-expanded={open}
+						onClick={toggle}
+						className={[
+							"inline-flex h-8 min-w-8 shrink-0 items-center justify-center gap-1 rounded-[var(--radius-md)] px-1.5 transition-[color,background-color,transform] duration-[var(--duration-fast)] ease-[var(--ease)] active:scale-90",
+							filterCount > 0 || open
+								? "bg-[var(--accent-soft)] text-[var(--accent)]"
+								: "text-[var(--ink-muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)]",
+						].join(" ")}
+					>
+						<Icon name="filter" size={18} />
+						{filterCount > 0 ? <span className="tabular text-micro">{filterCount}</span> : null}
+					</button>
+					{at
+						? createPortal(
+								<div
+									ref={popover}
+									role="group"
+									aria-label={filtersAriaLabel ?? `${label} filters`}
+									className="animate-pop fixed z-[60] rounded-[var(--radius-lg)] border border-[var(--line)] bg-[var(--surface)] p-3 shadow-[var(--shadow-popover)]"
+									style={{ top: at.top, left: at.left, width: POPOVER_WIDTH }}
+								>
+									{filters}
+									<div className="mt-3 flex justify-between">
+										<Button size="dense" disabled={filterCount === 0} onClick={() => onClearFilters?.()}>
+											Clear filters
+										</Button>
+										<Button size="dense" onClick={() => setAt(null)}>
+											Done
+										</Button>
+									</div>
+								</div>,
+								document.body,
+							)
+						: null}
+				</>
+			) : null}
+		</div>
 	);
 }
 

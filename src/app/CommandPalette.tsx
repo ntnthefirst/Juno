@@ -139,12 +139,11 @@ export function CommandPalette({ onClose, onNavigate, onNew, onSettings, onLock,
 		};
 
 		const goTo: PaletteItem[] = [
-			{ id: "go-overview", label: "Overview", icon: "overview", keys: comboKeys("overview"), keywords: "home dashboard today", run: go("overview") },
 			{ id: "go-calendar", label: "Calendar", icon: "calendar", keys: comboKeys("calendar"), keywords: "agenda events appointments", run: go("calendar") },
 			{ id: "go-clients", label: "Clients", icon: "clients", keys: comboKeys("clients"), keywords: "customers companies contacts", run: go("clients") },
 			{ id: "go-projects", label: "Projects", icon: "projects", keys: comboKeys("projects"), keywords: "work jobs", run: go("projects") },
 			{ id: "go-mail", label: "Mail", icon: "mail", keys: comboKeys("mail"), keywords: "inbox email messages", run: go("mail") },
-			{ id: "go-styled-mail", label: "Styled mail", icon: "templates", keywords: "mail templates email layouts designs start from copy", run: () => onNew("mail", "styled-mail") },
+			{ id: "go-styled-mail", label: "Styled mail", icon: "styled-mail", keywords: "mail templates email layouts designs start from copy", run: () => onNew("mail", "styled-mail") },
 			{ id: "go-notes", label: "Notes", icon: "note", keys: comboKeys("notes"), keywords: "jottings checklist write", run: go("notes") },
 			{ id: "go-files", label: "Files", icon: "documents", keys: comboKeys("files"), keywords: "own files documents terms logo spreadsheet no client", run: go("files") },
 			{ id: "go-reminders", label: "Reminders", icon: "reminders", keys: formatCombo(COMBOS.reminders), keywords: "tasks due todo", run: go("reminders") },
@@ -154,7 +153,7 @@ export function CommandPalette({ onClose, onNavigate, onNew, onSettings, onLock,
 
 		const create: PaletteItem[] = [
 			{ id: "new-note", label: "New note", icon: "add", keywords: "write jot checklist", run: () => onNew("notes") },
-			{ id: "new-reminder", label: "New reminder", icon: "add", keywords: "task due", run: () => onNew("overview") },
+			{ id: "new-reminder", label: "New reminder", icon: "add", keywords: "task due", run: () => onNew("reminders") },
 			{ id: "new-event", label: "New event", icon: "add", keywords: "appointment calendar", run: () => onNew("calendar") },
 			{ id: "new-client", label: "New client", icon: "add", keywords: "customer company", run: () => onNew("clients") },
 			{ id: "new-project", label: "New project", icon: "add", keywords: "work job", run: () => onNew("projects") },
@@ -427,11 +426,11 @@ export function CommandPalette({ onClose, onNavigate, onNew, onSettings, onLock,
 										>
 											{item.record ? (
 												<span className="flex h-8 w-8 flex-none items-center justify-center rounded-[var(--radius-md)] bg-[var(--sunken)] text-[var(--ink-muted)]">
-													<Icon name={item.record as IconName} size={16} strokeWidth={1.9} />
+													<Icon name={item.record as IconName} size={16} />
 												</span>
 											) : (
 												<span className={`flex h-6 w-6 flex-none items-center justify-center ${isActive ? "text-[var(--accent)]" : "text-[var(--ink-muted)]"}`}>
-													{item.icon ? <Icon name={item.icon} size={16} strokeWidth={1.9} /> : null}
+													{item.icon ? <Icon name={item.icon} size={16} /> : null}
 												</span>
 											)}
 											<span className="min-w-0 flex-1">

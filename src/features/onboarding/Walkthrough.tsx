@@ -8,8 +8,7 @@ type WalkthroughStop = {
 	body: string;
 	/**
 	 * The screen to bring up behind the card, when there is one. Left out for a
-	 * stop that points at something outside the screen switch, such as the
-	 * sidebar footer.
+	 * stop that points at something outside the modes, such as the status bar.
 	 */
 	screen?: ScreenId;
 	/**
@@ -21,65 +20,51 @@ type WalkthroughStop = {
 	target: string;
 };
 
-// Ordered to match the sidebar, top to bottom. Styled mail has no entry of
-// its own: it sits behind the switch at the top of Mail, so that stop points
-// at the switch instead.
+// Ordered to match the modes, left to right, then the status bar. The modes
+// fold to the one on show, so every mode stop points at the switcher as a
+// whole and brings its screen up behind the card.
 const STOPS: WalkthroughStop[] = [
 	{
-		id: "overview",
-		title: "Overview",
-		body: "Gathers what needs you: reminders due, appointments coming up, mail waiting and the documents you touched last.",
-		screen: "overview",
-		target: '[data-nav="overview"]',
+		id: "mail",
+		title: "Mail",
+		body: "Every mail account in one place, with a group per account. Nothing leaves this machine unless you send it.",
+		screen: "mail",
+		target: "[data-modes]",
+	},
+	{
+		id: "mail-templates",
+		title: "Styled mail",
+		body: "A mail laid out like a page. New message asks whether you want a plain one or a styled one, which starts as a copy of one you wrote before.",
+		screen: "mail",
+		target: "[data-new]",
 	},
 	{
 		id: "calendar",
 		title: "Calendar",
 		body: "Your appointments, and the dates tied to a project.",
 		screen: "calendar",
-		target: '[data-nav="calendar"]',
+		target: "[data-modes]",
 	},
 	{
 		id: "clients",
 		title: "Clients",
 		body: "Every business you work with, their contacts and the documents tied to them.",
 		screen: "clients",
-		target: '[data-nav="clients"]',
+		target: "[data-modes]",
 	},
 	{
 		id: "projects",
 		title: "Projects",
 		body: "A piece of work: its links, its files, the folder it is checked out into and the command that starts it.",
 		screen: "projects",
-		target: '[data-nav="projects"]',
-	},
-	{
-		id: "mail",
-		title: "Mail",
-		body: "Reads your IMAP accounts from here. Nothing leaves this machine unless you send it.",
-		screen: "mail",
-		target: '[data-nav="mail"]',
-	},
-	{
-		id: "mail-templates",
-		title: "Styled mail",
-		body: "A mail laid out like a page. Styled mail in the title bar of Mail lists the ones you wrote before, and a new one starts as a copy.",
-		screen: "mail",
-		target: "[data-styled-mail]",
-	},
-	{
-		id: "notes",
-		title: "Notes",
-		body: "Short notes and longer pages, kept on your own machine. Pin one, or tie it to a client or a project.",
-		screen: "notes",
-		target: '[data-nav="notes"]',
+		target: "[data-modes]",
 	},
 	{
 		id: "files",
 		title: "Files",
-		body: "Your own files, kept under no client and no project. Every client and project has a Documents tab that works the same way.",
+		body: "Your own files and pages, kept under no client and no project. Every client and project has a Documents tab that works the same way.",
 		screen: "files",
-		target: '[data-nav="files"]',
+		target: "[data-modes]",
 	},
 	{
 		id: "agent",
@@ -90,7 +75,7 @@ const STOPS: WalkthroughStop[] = [
 	{
 		id: "settings",
 		title: "Settings",
-		body: "Your business details, mail accounts, appearance and the lock. It opens in its own window.",
+		body: "Your business details, mail accounts, appearance and the lock. It opens in its own window, from the foot of Juno.",
 		target: '[data-nav="settings"]',
 	},
 ];

@@ -15,14 +15,15 @@ export type DropTarget = {
 type DropFlyoutProps = {
 	place: DropPlace;
 	carried: Carried;
-	/** The top of the rail entry it hangs beside, in the window's coordinates. */
-	anchorTop: number;
+	/** The corner under the mode it hangs from, in the window's coordinates. */
+	anchor: { x: number; y: number };
 	onDrop: (target: DropTarget, payload: DropPayload) => void;
 };
 
 /** The list's own height cap, so a long one scrolls instead of running off the window. */
 const LIST_MAX = 360;
 const MARGIN = 12;
+const WIDTH = 280;
 
 type Load = { status: "loading" } | { status: "ready"; targets: DropTarget[] } | { status: "error" };
 
@@ -41,18 +42,18 @@ async function readTargets(place: DropPlace): Promise<DropTarget[]> {
 }
 
 /**
- * The list beside the rail that a dragged conversation or document is let go
+ * The list under Clients or Projects that a dragged conversation or document is let go
  * of on (decision 90, frame "14 Mail / Dragging onto a client"). It opens
  * while the drag rests on Clients or Projects and stays while the pointer is
  * over it. The row under the pointer is the one it goes to, and the list
  * scrolls when the pointer rests at its top or bottom edge.
  */
-export function DropFlyout({ place, carried, anchorTop, onDrop }: DropFlyoutProps) {
+export function DropFlyout({ place, carried, anchor, onDrop }: DropFlyoutProps) {
 	const [load, setLoad] = useState<Load>({ status: "loading" });
 	const [over, setOver] = useState<string | null>(null);
 	const scroller = useRef<HTMLUListElement>(null);
 
-	// The rail keys this by place, so another place is a fresh list and nothing here is reset.
+	// The modes key this by place, so another place is a fresh list and nothing here is reset.
 	useEffect(() => {
 		let cancelled = false;
 		readTargets(place)
@@ -67,8 +68,9 @@ export function DropFlyout({ place, carried, anchorTop, onDrop }: DropFlyoutProp
 		};
 	}, [place]);
 
-	// Kept on screen: it starts level with the entry and moves up when the window is short.
-	const top = Math.max(MARGIN, Math.min(anchorTop - 8, window.innerHeight - LIST_MAX - 56 - MARGIN));
+	// Kept on screen: it hangs under the mode and moves in from the edge of a narrow window.
+	const top = Math.max(MARGIN, Math.min(anchor.y, window.innerHeight - LIST_MAX - 56 - MARGIN));
+	const left = Math.max(MARGIN, Math.min(anchor.x, window.innerWidth - WIDTH - MARGIN));
 	const noun = place === "client" ? "clients" : "projects";
 
 	function scrollAtEdge(pointerY: number) {
@@ -84,8 +86,8 @@ export function DropFlyout({ place, carried, anchorTop, onDrop }: DropFlyoutProp
 			data-drop-list={place}
 			role="group"
 			aria-label={dropHeading(place)}
-			style={{ top, left: "calc(var(--sidebar-rail-width) + 4px)" }}
-			className="animate-scale fixed z-50 w-[280px] overflow-hidden rounded-[var(--radius-lg)] border border-[var(--line)] bg-[var(--surface)] shadow-[var(--shadow-popover)]"
+			style={{ top, left, width: WIDTH }}
+			className="animate-scale fixed z-50 overflow-hidden rounded-[var(--radius-lg)] border border-[var(--line)] bg-[var(--surface)] shadow-[var(--shadow-popover)]"
 			onDragOver={(event) => scrollAtEdge(event.clientY)}
 			onDragLeave={(event) => {
 				if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOver(null);

@@ -11,6 +11,8 @@ import { RowsSkeleton } from "../components/RowsSkeleton";
 
 type AgentMenuProps = {
 	at: { x: number; y: number };
+	/** Rises from the status bar rather than hanging from a button. */
+	above?: boolean;
 	onClose: () => void;
 	/** The Agent screen, for the foot of the menu and for a request that needs reading in full. */
 	onOpenScreen: () => void;
@@ -60,7 +62,7 @@ async function fetchMenu(): Promise<Load> {
  * the service decides which is which (`review` on the request's words), and
  * approving still goes through the same gate either way.
  */
-export function AgentMenu({ at, onClose, onOpenScreen }: AgentMenuProps) {
+export function AgentMenu({ at, above = false, onClose, onOpenScreen }: AgentMenuProps) {
 	const [load, setLoad] = useState<Load | null>(null);
 	const [error, setError] = useState<string | null>(null);
 	// Kept apart from a read's error, because the read that follows every answer would clear it.
@@ -112,7 +114,7 @@ export function AgentMenu({ at, onClose, onOpenScreen }: AgentMenuProps) {
 	}
 
 	return (
-		<TitleMenu at={at} label="Agent" width={360} onClose={onClose} footer={{ label: "Open agent", onSelect: onOpenScreen }}>
+		<TitleMenu at={at} above={above} label="Agent" width={360} onClose={onClose} footer={{ label: "Open agent", onSelect: onOpenScreen }}>
 			{answerError ?? error ? (
 				<p data-selectable className="px-2.5 py-3 text-dense text-[var(--risk)]">
 					{answerError ?? error}

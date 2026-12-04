@@ -1,8 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { openedNotice } from "@shared/opened";
 import type { DocumentRecord } from "@shared/types";
+import { TitleBarAction } from "../../app/TitleBarAction";
+import { TitleBarSlot } from "../../app/TitleBarSlot";
 import { BulkBar } from "../../components/BulkBar";
 import { Button } from "../../components/Button";
+import { ListSearch } from "../../components/ListSearch";
 import { MenuButton } from "../../components/Menu";
 import { RowsSkeleton } from "../../components/RowsSkeleton";
 import { Segmented } from "../../components/Segmented";
@@ -44,8 +47,10 @@ type DocumentsPanelProps = {
 	scope: DocumentsScope;
 	/** The client's or project's name, or Files, for "Drop to add to ..." and the way back from a preview. */
 	name: string;
-	/** Words from the title bar's search: only the rows that have all of them are listed. */
+	/** Words from the list's search: only the rows that have all of them are listed. */
 	search?: string;
+	/** Given where the list has its own search (Files): the field sits in the bar over it. */
+	onSearch?: (value: string) => void;
 	/** A document asked for from elsewhere, previewed once the list is in. */
 	openDocumentId?: string | null;
 	/** Told once that document is shown, so coming back to the tab later does not show it again. */
@@ -83,7 +88,7 @@ const plural = (count: number, one: string, many: string) => `${count} ${count =
  * a column of its own. The documents kept under neither are the Files place
  * (decision 82), drawn by this same list with Files as its heading.
  */
-export function DocumentsPanel({ scope, name, search = "", openDocumentId = null, onOpenedDocument, onChanged, onTakeOver, children }: DocumentsPanelProps) {
+export function DocumentsPanel({ scope, name, search = "", onSearch, openDocumentId = null, onOpenedDocument, onChanged, onTakeOver, children }: DocumentsPanelProps) {
 	const [prefs] = useState(readPrefs);
 	const { load, reload, changedOutside } = useRecordDocuments(scope);
 	const [view, setView] = useState(prefs.view);
@@ -459,6 +464,15 @@ export function DocumentsPanel({ scope, name, search = "", openDocumentId = null
 
 	const previewItem = preview ? byKey.get(documentKey(preview.id)) : undefined;
 
+	const heading = (
+		<div className="flex min-w-0 items-baseline gap-2.5">
+			<h3 className="text-h3">{files ? "Files" : "Documents"}</h3>
+			<span aria-live="polite" className="tabular text-sm text-[var(--ink-muted)]">
+				{count}
+			</span>
+		</div>
+	);
+
 	return (
 		<>
 			<section
@@ -466,46 +480,52 @@ export function DocumentsPanel({ scope, name, search = "", openDocumentId = null
 				aria-label={files ? "Files" : `Documents of ${name}`}
 				className={`relative rounded-[var(--radius-lg)] ${drop.dragging ? "outline-2 outline-dashed outline-offset-4 outline-[var(--accent)]" : ""}`}
 			>
+				{files ? (
+					// Files makes one thing, a page, with New in the title bar; Add files sits beside it.
+					<TitleBarSlot side="right">
+						<TitleBarAction icon="import" label="Add files" onClick={() => void choose()} />
+					</TitleBarSlot>
+				) : null}
 				<div className="mb-3 flex min-h-[40px] flex-wrap items-center justify-between gap-x-4 gap-y-2">
-					<div className="flex min-w-0 items-baseline gap-2.5">
-						<h3 className="text-h3">{files ? "Files" : "Documents"}</h3>
-						<span aria-live="polite" className="tabular text-sm text-[var(--ink-muted)]">
-							{count}
-						</span>
-					</div>
+					{onSearch ? (
+						<div className="flex min-w-0 flex-1 items-center gap-1">
+							<ListSearch value={search} onChange={onSearch} placeholder="Search files" leading={heading} />
+						</div>
+					) : (
+						heading
+					)}
 					<div className="flex flex-none items-center gap-1">
 						<Segmented size="icons-compact" label="Layout" value={view} onChange={setView} options={VIEW_OPTIONS} />
-						<span aria-hidden className="mx-1 h-5 w-px bg-[var(--line)]" />
-						{files ? (
-							// Files has one thing to make, a page. Bringing an existing document here is Move to.
-							<ToolbarButton icon="add" label="New" onClick={() => void newPage()} />
-						) : (
-							<MenuButton
-								size="dense"
-								ariaLabel="New document"
-								label="New"
-								icon="add"
-								items={[
-									{
-										id: "page",
-										label: "Page",
-										icon: "note",
-										onSelect: () => void newPage(),
-									},
-									{
-										id: "existing",
-										label: "An existing document",
-										icon: "link",
-										separatorBefore: true,
-										onSelect: () => {
-											setNotice(null);
-											setAddingExisting(true);
+						{files ? null : (
+							<>
+								<span aria-hidden className="mx-1 h-5 w-px bg-[var(--line)]" />
+								<MenuButton
+									size="dense"
+									ariaLabel="New document"
+									label="New"
+									icon="add"
+									items={[
+										{
+											id: "page",
+											label: "Page",
+											icon: "note",
+											onSelect: () => void newPage(),
 										},
-									},
-								]}
-							/>
+										{
+											id: "existing",
+											label: "An existing document",
+											icon: "link",
+											separatorBefore: true,
+											onSelect: () => {
+												setNotice(null);
+												setAddingExisting(true);
+											},
+										},
+									]}
+								/>
+								<ToolbarButton icon="import" label="Add files" onClick={() => void choose()} />
+							</>
 						)}
-						<ToolbarButton icon="import" label="Add files" onClick={() => void choose()} />
 					</div>
 				</div>
 

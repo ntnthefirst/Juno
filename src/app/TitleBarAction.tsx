@@ -20,7 +20,7 @@ export function TitleBarAction({ icon, label, opensPanel = false, onClick }: Tit
 			data-opens-panel={opensPanel ? "" : undefined}
 			className="inline-flex h-8 items-center gap-1.5 rounded-[var(--radius-md)] px-2.5 text-dense font-[var(--weight-medium)] whitespace-nowrap text-[var(--ink)] transition-[background-color,transform] duration-[var(--duration-fast)] ease-[var(--ease)] hover:bg-[var(--hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus active:scale-[0.97]"
 		>
-			<Icon name={icon} size={14} strokeWidth={2} />
+			<Icon name={icon} size={14} />
 			{label}
 		</button>
 	);

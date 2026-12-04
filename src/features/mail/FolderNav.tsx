@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { MailAccount, MailFolder, MailSpecialUse, MailSyncStatus } from "@shared/types";
+import { Collapse } from "../../components/Collapse";
 import { Icon } from "../../components/Icon";
 import { ContextMenu, type MenuItem } from "../../components/Menu";
 import { useContextMenu } from "../../lib/use-context-menu";
@@ -65,6 +66,9 @@ function draggedThreads(event: React.DragEvent): string[] | null {
 		return null;
 	}
 }
+
+/** A chevron points right while closed and turns down as its list opens. */
+const CHEVRON = "transition-transform duration-[var(--duration-base)] ease-[var(--ease-smooth)]";
 
 const HEADER_TEXT =
 	"min-w-0 truncate text-overline uppercase text-[var(--ink-muted)]";
@@ -334,10 +338,10 @@ export function FolderNav({
 						aria-label={options.expanded ? `Collapse ${label}` : `Expand ${label}`}
 						aria-expanded={options.expanded}
 						onClick={options.onToggleExpand}
-						className="absolute left-0 z-10 flex h-[32px] w-[16px] items-center justify-center text-[var(--ink-faint)] hover:text-[var(--ink)]"
+						className="absolute left-0 z-10 flex h-[32px] w-[16px] items-center justify-center text-[var(--ink-faint)] transition-colors duration-[var(--duration-fast)] ease-[var(--ease)] hover:text-[var(--ink)]"
 						style={{ marginLeft: `calc(var(--space-2) * ${depth})` }}
 					>
-						<Icon name={options.expanded ? "chevron-down" : "chevron-right"} size={12} />
+						<Icon name="chevron-right" size={12} className={`${CHEVRON} ${options.expanded ? "rotate-90" : ""}`} />
 					</button>
 				) : null}
 				<button
@@ -442,7 +446,13 @@ export function FolderNav({
 				expanded,
 				onToggleExpand: () => toggleFolder(node.folder.id),
 			});
-			return expanded ? [mine, ...nodeRows(node.children, accountId, depth + 1)] : [mine];
+			if (!hasChildren) return [mine];
+			return [
+				mine,
+				<Collapse key={`${node.folder.id}:children`} open={expanded}>
+					<div className="flex flex-col gap-px">{nodeRows(node.children, accountId, depth + 1)}</div>
+				</Collapse>,
+			];
 		});
 	}
 
@@ -455,17 +465,17 @@ export function FolderNav({
 						onClick={() => setAllClosed((value) => !value)}
 						onContextMenu={(event) => openMenu({ kind: "all" }, event)}
 						aria-expanded={!allClosed}
-						className="flex w-full items-center gap-2 rounded-[var(--radius-md)] px-3 text-left hover:bg-[var(--hover)]"
+						className="flex w-full items-center gap-2 rounded-[var(--radius-md)] px-3 text-left transition-colors duration-[var(--duration-fast)] ease-[var(--ease)] hover:bg-[var(--hover)]"
 						style={{ height: "var(--row-height)" }}
 					>
 						<span className={`${HEADER_TEXT} flex-1`}>All accounts</span>
 						<Icon
-							name={allClosed ? "chevron-right" : "chevron-down"}
+							name="chevron-right"
 							size={12}
-							className="flex-none text-[var(--ink-faint)]"
+							className={`flex-none text-[var(--ink-faint)] ${CHEVRON} ${allClosed ? "" : "rotate-90"}`}
 						/>
 					</button>
-					{allClosed ? null : (
+					<Collapse open={!allClosed}>
 						<div className="flex flex-col gap-px">
 							{withOutbox(
 								SPECIAL_ORDER.filter((use) =>
@@ -495,7 +505,7 @@ export function FolderNav({
 								outboxRow(null),
 							)}
 						</div>
-					)}
+					</Collapse>
 				</div>
 			) : null}
 			{accounts.map((account) => {
@@ -523,7 +533,7 @@ export function FolderNav({
 							does, and when it last heard from the server sits beside it.
 						*/}
 						<div
-							className="group/account flex items-center gap-1 rounded-[var(--radius-md)] pr-1 hover:bg-[var(--hover)]"
+							className="group/account flex items-center gap-1 rounded-[var(--radius-md)] pr-1 transition-colors duration-[var(--duration-fast)] ease-[var(--ease)] hover:bg-[var(--hover)]"
 							style={{ height: "var(--row-height)" }}
 							onContextMenu={(event) => openMenu({ kind: "account", account }, event)}
 						>
@@ -537,9 +547,9 @@ export function FolderNav({
 							>
 								<span className={HEADER_TEXT}>{account.label}</span>
 								<Icon
-									name={open ? "chevron-down" : "chevron-right"}
+									name="chevron-right"
 									size={12}
-									className="flex-none text-[var(--ink-faint)]"
+									className={`flex-none text-[var(--ink-faint)] ${CHEVRON} ${open ? "rotate-90" : ""}`}
 								/>
 							</button>
 							<button
@@ -549,7 +559,7 @@ export function FolderNav({
 								title={failed ? line : `${line}. Sync this account now`}
 								className={[
 									"flex shrink-0 items-center gap-1 rounded-[var(--radius-sm)] px-1.5 py-0.5 text-micro",
-									"hover:bg-[var(--hover)] disabled:hover:bg-transparent",
+									"transition-colors duration-[var(--duration-fast)] ease-[var(--ease)] hover:bg-[var(--hover)] disabled:hover:bg-transparent",
 									failed ? "text-[var(--risk)]" : "text-[var(--ink-muted)] hover:text-[var(--ink)]",
 								].join(" ")}
 							>
@@ -558,7 +568,8 @@ export function FolderNav({
 							</button>
 						</div>
 
-						{!open ? null : list.length === 0 ? (
+						<Collapse open={open}>
+						{list.length === 0 ? (
 							<p className="px-3 py-2 text-sm text-[var(--ink-muted)]">
 								No folders yet. Sync to list them.
 							</p>
@@ -576,18 +587,17 @@ export function FolderNav({
 							</div>
 						)}
 
-						{open ? (
 							<button
 								type="button"
 								onClick={() => onNewFolder(account.id)}
 								onContextMenu={(event) => openMenu({ kind: "account", account }, event)}
 								style={{ height: "var(--row-height)" }}
-								className="mt-px flex w-full items-center gap-2 rounded-[var(--radius-md)] px-3 text-left text-dense text-[var(--ink-muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)]"
+								className="mt-px flex w-full items-center gap-2 rounded-[var(--radius-md)] px-3 text-left text-dense text-[var(--ink-muted)] transition-colors duration-[var(--duration-fast)] ease-[var(--ease)] hover:bg-[var(--hover)] hover:text-[var(--ink)]"
 							>
 								<Icon name="add" size={14} />
 								<span>New folder</span>
 							</button>
-						) : null}
+						</Collapse>
 					</div>
 				);
 			})}

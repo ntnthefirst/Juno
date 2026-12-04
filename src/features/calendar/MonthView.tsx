@@ -177,7 +177,7 @@ export function MonthView({
 									onClick={() => onOpenDay(date)}
 									aria-label={`Open ${date}`}
 									className={[
-										"tabular inline-flex h-[26px] min-w-[26px] items-center justify-center rounded-[var(--radius-full)] text-base",
+										"tabular inline-flex h-[26px] min-w-[26px] items-center justify-center rounded-[var(--radius-full)] text-base transition-colors duration-[var(--duration-fast)] ease-[var(--ease)]",
 										isToday
 											? "bg-[var(--accent)] text-[var(--accent-ink)]"
 											: inMonth
@@ -212,7 +212,7 @@ export function MonthView({
 									<button
 										type="button"
 										onClick={() => onOpenDay(date)}
-										className="tabular h-6 shrink-0 truncate rounded-[var(--radius-sm)] px-2 text-left text-dense text-[var(--ink-muted)] hover:bg-[var(--hover)]"
+										className="tabular h-6 shrink-0 truncate rounded-[var(--radius-sm)] px-2 text-left text-dense text-[var(--ink-muted)] transition-colors duration-[var(--duration-fast)] ease-[var(--ease)] hover:bg-[var(--hover)]"
 									>
 										{overflow} more
 									</button>

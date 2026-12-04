@@ -162,7 +162,9 @@ they drift from `--paper` and `--ink-muted`.
 Decision 92. The main window draws its own title bar and status bar in the
 page colour (`--paper`) with no rule under or over them. The content is one
 `--surface` sheet with a `--radius-lg` corner, a hairline `--line` border and
-an 8px margin at either side (`SHEET` in `App.tsx`). Mail is the one screen
+an 8px margin at either side (`SHEET` in `app/ScreenSheet.tsx`). Every mode
+that has been opened keeps its sheet, all of them filling the same box, and
+only the one on show is drawn (decision 94). Mail is the one screen
 that draws its own sheet (`BARE_SHEET`), because its folders sit on the page
 colour beside it. A screen never paints its own `--paper` background or its
 own border at its edge: sticky headers and side columns inside the sheet use
@@ -371,16 +373,24 @@ nothing moves while you are reading it. The tokens are in
 | `--duration-fast` 120ms, `--duration-base` 180ms | A hover, a colour, a press |
 | `--duration-slow` 360ms | Something arriving: a card, a screen, a panel |
 | `--ease` | Colour and the quickest changes |
-| `--ease-smooth` | Arrivals. A strong decelerate: fast off the mark, long settle |
-| `--ease-spring` | A small thing that should feel like it landed, with a hair of overshoot |
+| `--ease-smooth` | A spring that does not pass its target. A clip, a collapse, a card, a page of the calendar |
+| `--ease-snappy` | A spring that passes it by under 1%. A record or a side panel arriving |
+| `--ease-spring` | The bouncy one, about 5% past and back. The pill of a rail, a menu, a dialog, a toast |
 | `--duration-quick` 250ms, `--duration-smooth` 400ms, `--duration-bouncy` 450ms | The three springs (decision 92): a menu or a dialog, a panel or a record, a toast. What arrives leaves in 60% of its time |
 | `--duration-mode` 150ms | Changing mode: the content crossfades and nothing else moves |
+
+The three curves are springs written as `linear()` stops (decision 94), and
+`scripts/make-springs.mjs` writes them: change a bounce there, never a stop by
+hand. A bouncy curve goes with `--duration-bouncy` or `--duration-smooth`,
+because a spring is at its target a third of the way in and spends the rest
+settling. Nothing that is read while it moves, and nothing wider than a
+panel, takes the bouncy one.
 
 The animations are utilities, not keyframes written at the call site:
 
 | Utility | For |
 | --- | --- |
-| `animate-screen` | A whole screen, on the `main` that is re-keyed per navigation. A crossfade, no movement |
+| `animate-screen` | A whole screen, on its `main`, each time it is shown. A crossfade, no movement |
 | `animate-push` | A record opening from its list, 24px in from the right |
 | `animate-rise` | A card, a tile, a row. Stagger a list with `stagger(index)` from `lib/motion.ts`: a 36ms step, and nothing past the tenth |
 | `animate-scale` | A dialog, a menu, the palette |

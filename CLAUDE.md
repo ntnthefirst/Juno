@@ -156,6 +156,13 @@ are. Document templates no longer exist. **A styled mail is a mail** (decision
 85): laid out on the canvas, saved to Drafts and sent like any other, and
 started from Mail's New menu. A sixth mode is a decision, not an edit.
 
+**A mode is kept as it was left** (decision 94). The shell hides the modes
+not on show and does not unmount them, so going back finds the open record,
+the scroll and the search where they were, and choosing the mode already on
+show goes back to its overview. A screen reads again each time it is shown,
+behind what it is showing. What that asks of a screen is in
+[.claude/rules/architecture.md](.claude/rules/architecture.md) section 5.
+
 ## Windows
 
 One main window, ever. `electron/main/windows/index.ts` is the only file that

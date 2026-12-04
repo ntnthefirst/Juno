@@ -3536,3 +3536,82 @@ actions.
 meant, often enough to be noticed, for which the answer is a longer travel
 before a step and not a setting; or a row swiped to the trash by accident,
 for which the answer is resting open only.
+
+## 94. A mode is kept as it was left, and what moves is a spring
+
+Amends decision 92. The owner found changing mode slow: every change built
+the screen again from nothing, and the screen then waited on the main process
+for rows it had shown a moment before. Measured on a seeded business (500
+clients, 150 projects, 400 conversations), a change of mode took 50 to 265ms
+to show anything, with one stretch of up to 290ms in which the window
+answered nothing.
+
+- **A mode that has been opened stays built.** The shell holds one sheet per
+  mode (`app/ScreenSheet.tsx`) and hides the ones not on show, with React's
+  `Activity`. Going back to a mode finds it as it was left: the record that
+  was open, the scroll, the search, the tab, the selection. Decision 92
+  brought a mode up fresh on every visit, and that is what this takes back.
+- **A kept sheet stays laid out.** React hides what is in a hidden `Activity`
+  with `display: none`, and the browser forgets the layout of what is not
+  displayed: showing Clients again cost 300ms of laying out rows that had not
+  changed, which was the whole of the wait once nothing was rebuilt. The
+  sheets carry a mark that makes that one write a no-op
+  (`app/kept-sheet.ts`) and hide themselves with `content-visibility: hidden`
+  instead, which is as far out of sight and reach and keeps the layout. All
+  the sheets fill the same box, one over the other. The sheet's own element
+  is outside the `Activity`, because what is inside a hidden one is drawn
+  late, and a sheet that hid itself from in there stayed over its successor
+  for a tenth of a second.
+- **Choosing the mode already on show goes back to its overview.** That is
+  the way out of a record without the back button, and it is what a link, a
+  shortcut for New and a command from the palette do too: they bring their
+  screen up fresh, as before.
+- **A screen reads again each time it is shown, behind what it is showing.**
+  Hiding a sheet stops its effects and showing it runs them again, so every
+  read a screen makes on mounting it makes on being shown. What comes back
+  goes through `keepSame` (`lib/keep-same.ts`), which hands back the rows that
+  did not change, so a read that found nothing new draws nothing.
+- **A first visit starts from what was read last.** `lib/warm.ts` keeps the
+  last answer to each screen's first read, and a screen that mounts starts
+  with it and reads again. It is never the truth, it holds 48 values at most,
+  and **locking empties it** and keeps it shut until Juno is unlocked,
+  because a locked window holds no record (decision 15).
+- **The other modes are built while nothing is happening.** Once the window
+  is idle the shell reads each mode's first page (`app/warm-up.ts`) and then
+  builds the modes one per idle moment, hidden, and lets the browser lay each
+  one out once before it is skipped, so the first visit to each is a visit
+  to something that is there. Nothing is read that the mode would not read
+  on being opened, through the same bridge.
+- **Mail reads its accounts side by side.** Folders, draft counts and unsent
+  counts were asked for one account after another.
+- **What a hidden sheet holds is not on the page as far as a guard can
+  tell.** A check that looks for an open dialog or a full preview goes
+  through `findShown` (`lib/shown.ts`), which passes over anything not drawn.
+  `document.querySelector` would find the one in a mode that is kept.
+- **Motion is three springs, drawn as springs.** `--ease-smooth`,
+  `--ease-snappy` and `--ease-spring` are the step response of a damped
+  spring, written as `linear()` stops by `scripts/make-springs.mjs`: bounce
+  0, 0.15 and 0.3, the three presets Apple's interface uses. Smooth does not
+  pass its target and is for clips, collapses and the calendar's pages.
+  Snappy is a record and a side panel arriving. Bouncy is the pill of a rail,
+  a menu or a dialog landing, and a toast. Decision 92 named three springs
+  and drew them as beziers, which cannot pass a target and come back. The
+  brand notes said no bounce and no spring; the owner asked for both.
+
+Nothing here adds or removes a capability for an agent. Every service, IPC
+channel and tool is unchanged, and nothing new is kept on disk.
+
+On the same seeded business a mode now comes back in 23 to 31ms and is first
+visited in 17 to 50ms, with no stretch over 50ms in which the window answers
+nothing. The timing run prints it (`return.clients`, and the `screen.again`
+lines) and fails when a mode comes back without its scroll or its open
+record.
+
+**What would reverse this:** five built screens holding more memory than the
+machine it runs on can spare, for which the answer is to keep fewer (the
+modes used last) and not to go back to building on every visit; or a kept
+screen showing something stale for long enough to be acted on, for which the
+answer is to find the read it is missing on being shown. A version of React
+that hides its children some other way does not reverse it: the sheets are
+then hidden twice and slow to come back, which `screen.again` shows, and the
+mark in `kept-sheet.ts` is what to look at.

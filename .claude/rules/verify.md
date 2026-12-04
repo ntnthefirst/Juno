@@ -48,8 +48,12 @@ to show them and how a scroll holds up. `JUNO_SMOKE_PERF=1` is the timing run
 notes, 400 events, 60 pages, 202 files (40 of them in Files) and 400 mail conversations through the bridge, then
 prints `SMOKE_PERF` lines for the boot, each of the seven places twice, opening
 each kind of record (a file and a page opened from a client's Documents tab), the 500-row list, the IPC time spent in the main process,
-and a theme change from the main window and from settings. It fails the run
-when a screen is still changing after nine seconds, which is a render loop, and when it cannot find a record to open, which means the walk no longer matches the screen.
+and a theme change from the main window and from settings. `warm` is how long
+the window took to build the modes not on show once it was idle, `screen.first`
+is the first visit to each and `screen.again` a return to it, and
+`return.clients` leaves Clients for Mail and comes back, once from a scrolled
+list and once from an open client. It fails the run
+when a screen is still changing after nine seconds, which is a render loop, when it cannot find a record to open, which means the walk no longer matches the screen, and when a mode comes back without its scroll or its open record.
 Compare two runs line by line before and after a change that should be faster. Add
 `JUNO_SMOKE_FRONT=1` to keep the window above every other window for the run;
 without it, a window somebody covers produces stale captures (see the
@@ -177,6 +181,13 @@ A clean typecheck is not proof a screen works.
   `JUNO_SMOKE_FRONT=1`, which puts it there and keeps it there. Two captures of
   the same screen in the same state are identical too; check which ones repeat
   before calling them stale.
+- **A smoke step that asks the page for an element gets the one on show.**
+  The modes not on show are still in the page, hidden (decision 94), so a
+  bare `document.querySelector` in a walk would find a row in a mode nobody
+  is looking at. `electron/main/smoke-shown.ts` hands every script a
+  `document` that passes over what is hidden, and the walks ask for
+  `main[data-shown]`. A mode clicked a second time comes up fresh, which is
+  what a step that needs an empty screen does.
 - **`tsBuildInfoFile` without `"incremental": true` does nothing at all.** tsc
   writes no build info and recompiles the whole program on every run, including
   the first pass of a `--watch`. It looks configured and is not.

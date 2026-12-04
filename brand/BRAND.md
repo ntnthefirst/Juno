@@ -173,8 +173,12 @@ Space is the layout tool, so it has to be deliberate rather than whatever
 
 ### Motion
 
-- **Fast and unshowy.** 120ms to 180ms, ease out. Animate opacity and transform,
-  nothing else. No bounce, no spring, no page transition.
+- **Fast, and it lands.** A hover or a colour takes 120ms to 180ms. What
+  arrives or slides moves on a spring (decision 94): three curves in
+  `tokens.css`, of which only the bouncy one passes its target far enough to
+  be seen, and that one is for small things, the pill of a switch, a menu, a
+  toast. Animate opacity, transform and a clip, nothing that lays the page
+  out again.
 - A theme change is instant. Crossfading the whole window looks broken.
 - Respect `prefers-reduced-motion` by dropping to an instant state change.
 

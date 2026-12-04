@@ -11,6 +11,7 @@ import {
 	type ListSelection,
 	type Step,
 } from "./list-selection";
+import { findShown } from "./shown";
 
 /** How many rows Page Up and Page Down go. */
 const PAGE_ROWS = 10;
@@ -162,7 +163,7 @@ export function useListSelection(options: ListSelectionOptions): ListSelectionAp
 	useEffect(() => {
 		if (!moved.current || !state.focus) return;
 		moved.current = false;
-		const row = document.querySelector<HTMLElement>(`[data-list="${listId}"] [data-list-row="${state.focus}"]`);
+		const row = findShown<HTMLElement>(`[data-list="${listId}"] [data-list-row="${state.focus}"]`);
 		row?.focus({ preventScroll: true });
 		row?.scrollIntoView({ block: "nearest" });
 	}, [state.focus, listId]);
@@ -172,13 +173,13 @@ export function useListSelection(options: ListSelectionOptions): ListSelectionAp
 			const { options: now, state: current } = latest.current;
 			if (now.active === false || event.defaultPrevented || event.isComposing) return;
 			if (isEditable(event.target)) return;
-			const holder = document.querySelector(`[data-list="${listId}"]`);
+			const holder = findShown(`[data-list="${listId}"]`);
 			if (!holder) return;
 			const target = event.target instanceof Node ? event.target : null;
 			const inList = target !== null && holder.contains(target);
 			const nowhere = target === document.body || target === document.documentElement;
 			if (!inList && !nowhere) return;
-			if (document.querySelector("[role='dialog'], [role='menu'], [data-full-preview], [data-add-files]")) return;
+			if (findShown("[role='dialog'], [role='menu'], [data-full-preview], [data-add-files]")) return;
 
 			const ids = [...current.selected];
 			const go = (step: Step, extend: boolean) => {

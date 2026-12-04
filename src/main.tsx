@@ -6,6 +6,7 @@ import { SettingsWindow } from "./app/SettingsWindow";
 import { NewRecordWindow } from "./app/NewRecordWindow";
 import { SetupWindow } from "./app/SetupWindow";
 import { viewFromHash } from "./lib/window-view";
+import { keepSheetsLaidOut } from "./app/kept-sheet";
 import "./styles/global.css";
 
 const root = document.getElementById("root");
@@ -20,6 +21,9 @@ if (!root) throw new Error("index.html is missing #root");
  * application still knows what it is drawing.
  */
 const view = viewFromHash(window.location.hash);
+
+// Before anything is rendered, so the first sheet React hides stays laid out.
+keepSheetsLaidOut();
 
 createRoot(root).render(
 	<StrictMode>

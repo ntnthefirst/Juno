@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import type { DocumentRecord, Project, ProjectSummary, ProjectsView, ReferenceItem, TimeEntry } from "@shared/types";
+import type { DocumentRecord, Project, ProjectSummary, ProjectsView, TimeEntry } from "@shared/types";
 import { usePublishBreadcrumb } from "../../app/breadcrumb-context";
 import { blankMenuFor } from "../../lib/blank-menu";
 import { openNewRecord, useRecordsChanged } from "../../lib/new-record";
@@ -24,12 +24,13 @@ import { ProjectTable } from "./ProjectTable";
 import { TimeEntryFormPage } from "./TimeEntryFormPage";
 import { ViewControls } from "./ViewControls";
 import { RowsSkeleton } from "../../components/RowsSkeleton";
-
-type Rows = { projects: ProjectSummary[]; statuses: ReferenceItem[] };
+import { projectRows, projectsView, readProjectRows, readProjectsView, type ProjectRows } from "./project-rows";
+import { findShown } from "../../lib/shown";
+import { keepSame } from "../../lib/keep-same";
 
 type Load =
 	| { status: "loading" }
-	| { status: "ready"; rows: Rows }
+	| { status: "ready"; rows: ProjectRows }
 	| { status: "error"; message: string };
 
 /** Sorting is a view concern, so it happens here rather than in the service. */
@@ -69,8 +70,12 @@ function matches(row: ProjectSummary, needle: string): boolean {
 }
 
 export function ProjectsScreen() {
-	const [load, setLoad] = useState<Load>({ status: "loading" });
-	const [view, setView] = useState<ProjectsView | null>(null);
+	// What the list last read is there on the first frame, and the read below replaces it.
+	const [load, setLoad] = useState<Load>(() => {
+		const rows = projectRows.read();
+		return rows ? { status: "ready", rows } : { status: "loading" };
+	});
+	const [view, setView] = useState<ProjectsView | null>(() => projectsView.read() ?? null);
 	const [term, setTerm] = useState("");
 	const [statusFilter, setStatusFilter] = useState<string>("");
 	const [selectedId, setSelectedId] = useState<string | null>(() => peekPending("project")?.id ?? null);
@@ -99,21 +104,15 @@ export function ProjectsScreen() {
 	const [deleted, setDeleted] = useState<ProjectSummary | null>(null);
 	const [notice, setNotice] = useState<string | null>(null);
 
-	const fetchRows = useCallback(async (): Promise<Rows> => {
-		const [projects, statusSet] = await Promise.all([
-			window.juno.projects.list(),
-			window.juno.reference.getSet("project_status"),
-		]);
-		return { projects, statuses: statusSet ? statusSet.items : [] };
-	}, []);
+	const fetchRows = readProjectRows;
 
 	useEffect(() => {
 		let cancelled = false;
-		Promise.all([fetchRows(), window.juno.settings.getProjectsView()])
+		Promise.all([fetchRows(), readProjectsView()])
 			.then(([rows, stored]) => {
 				if (cancelled) return;
-				setView(stored);
-				setLoad({ status: "ready", rows });
+				setView((before) => keepSame(before, stored));
+				setLoad((before) => keepSame<Load>(before, { status: "ready", rows }));
 			})
 			.catch((cause: unknown) => {
 				if (!cancelled) setLoad({ status: "error", message: messageOf(cause) });
@@ -125,7 +124,7 @@ export function ProjectsScreen() {
 
 	const refreshList = useCallback(() => {
 		fetchRows()
-			.then((rows) => setLoad({ status: "ready", rows }))
+			.then((rows) => setLoad((before) => keepSame<Load>(before, { status: "ready", rows })))
 			.catch((cause: unknown) => setLoad({ status: "error", message: messageOf(cause) }));
 	}, [fetchRows]);
 
@@ -147,7 +146,10 @@ export function ProjectsScreen() {
 		setView((current) => (current ? { ...current, ...patch } : current));
 		void window.juno.settings
 			.setProjectsView(patch)
-			.then(setView)
+			.then((stored) => {
+				projectsView.keep(stored);
+				setView(stored);
+			})
 			.catch((cause: unknown) => setNotice(messageOf(cause)));
 	}
 
@@ -199,7 +201,7 @@ export function ProjectsScreen() {
 			if (event.key !== "Escape" || event.defaultPrevented) return;
 			// A side panel or a file preview inside the record closes first. Their
 			// own listeners are added after this one, so they cannot stop it.
-			if (document.querySelector("[role='dialog'], [data-side-panel], [data-full-preview]")) return;
+			if (findShown("[role='dialog'], [data-side-panel], [data-full-preview]")) return;
 			clearSelection();
 		}
 		window.addEventListener("keydown", onKey);

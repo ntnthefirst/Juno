@@ -40,6 +40,7 @@ import { ExplorerView } from "./ExplorerView";
 import { placeKeyOf, type PlaceOption } from "./place-options";
 import { RecordPickerDialog } from "./RecordPickerDialog";
 import { useRecordDocuments, type DocumentsScope } from "./use-record-documents";
+import { findShown } from "../../lib/shown";
 
 export type { DocumentsScope } from "./use-record-documents";
 
@@ -185,7 +186,7 @@ export function DocumentsPanel({ scope, name, search = "", onSearch, openDocumen
 		setPreview(null);
 		if (!key) return;
 		window.requestAnimationFrame(() => {
-			const row = document.querySelector<HTMLElement>(`[data-explorer-item="${CSS.escape(key)}"]`);
+			const row = findShown<HTMLElement>(`[data-explorer-item="${CSS.escape(key)}"]`);
 			row?.focus({ preventScroll: true });
 			row?.scrollIntoView({ block: "nearest" });
 		});

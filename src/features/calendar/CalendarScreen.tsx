@@ -48,7 +48,9 @@ import { placeItems } from "./format";
 import { MonthView } from "./MonthView";
 import { PageSlide } from "./PageSlide";
 import { ScopeDialog } from "./ScopeDialog";
+import { calendarMonth } from "./calendar-start";
 import { WeekView } from "./WeekView";
+import { keepSame } from "../../lib/keep-same";
 
 type Load =
 	| { status: "loading" }
@@ -87,7 +89,9 @@ function minuteNow(): number {
 }
 
 export function CalendarScreen() {
-	const [today, setToday] = useState<string | null>(null);
+	// Read once as the screen is built, so it has a month to draw before its
+	// first effect, and kept current by the minute below.
+	const [today, setToday] = useState<string | null>(() => todayIso());
 	const [nowMinute, setNowMinute] = useState<number | null>(null);
 	const [view, setView] = useState<ViewKind>("month");
 	// An event pressed somewhere else (the overview, a client's timeline, an
@@ -104,12 +108,19 @@ export function CalendarScreen() {
 	const focus = useRef<{ id: string; date: string | null } | null>(
 		requested ? { id: requested.id, date: requested.date ?? null } : null,
 	);
-	const [anchor, setAnchor] = useState<string | null>(() => requested?.date ?? null);
+	const [anchor, setAnchor] = useState<string | null>(() => requested?.date ?? (requested ? null : todayIso()));
 	const [showReminders, setShowReminders] = useState(true);
 	const [showDeadlines, setShowDeadlines] = useState(true);
 	// The calendars Juno subscribes to, for the layers in the "..." menu.
 	const [subscriptions, setSubscriptions] = useState<CalendarSubscription[]>([]);
-	const [load, setLoad] = useState<Load>({ status: "loading" });
+	// The month last drawn is there on the first frame when the calendar opens
+	// on it again, and the read below replaces it.
+	const [load, setLoad] = useState<Load>(() => {
+		const last = calendarMonth.read();
+		return anchor && last && last.anchor.slice(0, 7) === anchor.slice(0, 7)
+			? { status: "ready", items: last.items, view: "month", anchor, dates: last.dates }
+			: { status: "loading" };
+	});
 	const [version, setVersion] = useState(0);
 	const [form, setForm] = useState<FormState | null>(null);
 	const [detail, setDetail] = useState<CalendarItem | null>(null);
@@ -186,7 +197,8 @@ export function CalendarScreen() {
 		fetchItems()
 			.then((items) => {
 				if (cancelled) return;
-				setLoad({ status: "ready", items, view, anchor, dates });
+				setLoad((before) => keepSame<Load>(before, { status: "ready", items, view, anchor, dates }));
+				if (view === "month" && showReminders && showDeadlines) calendarMonth.keep({ anchor, dates, items });
 				// The event asked for, once a range that holds its day has been read.
 				const wanted = focus.current;
 				if (wanted?.date && dates.includes(wanted.date)) {
@@ -204,7 +216,7 @@ export function CalendarScreen() {
 		return () => {
 			cancelled = true;
 		};
-	}, [fetchItems, from, version, view, anchor, dates]);
+	}, [fetchItems, from, version, view, anchor, dates, showReminders, showDeadlines]);
 
 	// A request that named the event without its day: the day is the event's own start.
 	useEffect(() => {

@@ -9,6 +9,7 @@ import { framed } from "../../lib/framed-preview";
 import { contextMenuFor } from "../../lib/native-menu";
 import { useRemotePictures } from "../../lib/remote-pictures";
 import { StyledSourceCard } from "./StyledSourceCard";
+import { findShown } from "../../lib/shown";
 
 type StyledMailPaneProps = {
 	/** The account a new styled mail is written from: the one in view, or the first. Null while there is none. */
@@ -95,7 +96,7 @@ export function StyledMailPane({ accountId, onClose, onStarted, version = 0, esc
 	useEffect(() => {
 		if (!escapeCloses) return;
 		const onKey = (event: KeyboardEvent) => {
-			if (event.key !== "Escape" || event.defaultPrevented || document.querySelector("[role='dialog'], [role='menu']")) return;
+			if (event.key !== "Escape" || event.defaultPrevented || findShown("[role='dialog'], [role='menu']")) return;
 			onClose();
 		};
 		window.addEventListener("keydown", onKey);

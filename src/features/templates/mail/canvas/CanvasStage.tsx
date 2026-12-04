@@ -10,6 +10,7 @@ import type { MailBlock, MailLayout, TemplateInput } from "@shared/types";
 import { Icon } from "../../../../components/Icon";
 import { CanvasView, type DropTarget, type Editing, type Measured, type Selection } from "./CanvasView";
 import { isTyping, keysFor, shortcutFor } from "./shortcuts";
+import { findShown } from "../../../../lib/shown";
 
 const ZOOM_MIN = 0.25;
 const ZOOM_MAX = 2;
@@ -108,7 +109,7 @@ export function CanvasStage({
 		const down = (event: KeyboardEvent) => {
 			// Not while somebody is typing a space, or a minus, into a field.
 			if (event.defaultPrevented || isTyping(event.target)) return;
-			if (document.querySelector("[role='dialog']")) return;
+			if (findShown("[role='dialog']")) return;
 			if (event.code === "Space") {
 				event.preventDefault();
 				setSpaceHeld(true);

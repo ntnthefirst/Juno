@@ -7,6 +7,7 @@ import { IconAction } from "../../components/IconAction";
 import { useContentHost } from "../../lib/content-host";
 import { DocumentOwnerFields, type DocumentOwnerChoice } from "../documents/DocumentOwnerFields";
 import { choiceOf, LINK_LABELS, linkOfferFor, placeOfChoice, type ConversationFiling } from "./attachment-place";
+import { findShown } from "../../lib/shown";
 
 type AttachmentPlacePageProps = {
 	/** The names of the attachments being saved, for the list under the question. */
@@ -38,7 +39,7 @@ export function AttachmentPlacePage({ fileNames, place, filing, busy, onSave, on
 	useEffect(() => {
 		function onKey(event: KeyboardEvent) {
 			if (event.key !== "Escape" || event.defaultPrevented) return;
-			if (document.querySelector("[role='dialog'], [role='menu']")) return;
+			if (findShown("[role='dialog'], [role='menu']")) return;
 			// An open list under a field closes on its own Escape and leaves the page alone.
 			if (event.target instanceof HTMLElement && event.target.getAttribute("aria-expanded") === "true") return;
 			event.preventDefault();

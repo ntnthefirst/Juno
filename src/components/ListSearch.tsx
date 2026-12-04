@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Icon } from "./Icon";
 import { Tooltip } from "./Tooltip";
 import { COMBOS, formatCombo, matchesCombo } from "../lib/shortcuts";
+import { findShown } from "../lib/shown";
 
 type ListSearchProps = {
 	value: string;
@@ -31,7 +32,7 @@ export function ListSearch({ value, onChange, placeholder, leading }: ListSearch
 	useEffect(() => {
 		function onKeyDown(event: KeyboardEvent) {
 			if (event.defaultPrevented || !matchesCombo(event, COMBOS.find)) return;
-			if (document.querySelector("[role='dialog']")) return;
+			if (findShown("[role='dialog']")) return;
 			event.preventDefault();
 			setWanted(true);
 			// Already open: the field is there to take the cursor now.

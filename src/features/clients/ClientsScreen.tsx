@@ -59,10 +59,12 @@ import { ClientPhonePanel } from "./ClientPhonePanel";
 import { ContactForm } from "./ContactForm";
 import { ProjectForm } from "../projects/ProjectForm";
 import { useRecentTouch } from "../../lib/use-recent-touch";
-import { listAllClients } from "../../lib/list-all-clients";
+import { clientRows, readClientRows } from "./client-rows";
 import { useGradualCount } from "../../lib/use-gradual-count";
 import { useListSelection, type ListSelectionApi } from "../../lib/use-list-selection";
 import { RowsSkeleton } from "../../components/RowsSkeleton";
+import { findShown } from "../../lib/shown";
+import { keepSame } from "../../lib/keep-same";
 
 type Load =
 	| { status: "loading" }
@@ -71,7 +73,11 @@ type Load =
 
 export function ClientsScreen() {
 	const [search, setSearch] = useState("");
-	const [load, setLoad] = useState<Load>({ status: "loading" });
+	// What the list last read is there on the first frame, and the read below replaces it.
+	const [load, setLoad] = useState<Load>(() => {
+		const rows = clientRows.read();
+		return rows ? { status: "ready", rows } : { status: "loading" };
+	});
 	// A client opened from another screen (the mail reader) arrives as a pending
 	// request, and is cleared once this screen has taken it.
 	const [selectedId, setSelectedId] = useState<string | null>(() => peekPendingClient()?.id ?? null);
@@ -143,7 +149,7 @@ export function ClientsScreen() {
 	const [deletedMany, setDeletedMany] = useState<Client[] | null>(null);
 
 	const fetchRows = useCallback(
-		() => listAllClients(search.trim() || undefined),
+		() => readClientRows(search.trim() || undefined),
 		[search],
 	);
 
@@ -155,7 +161,7 @@ export function ClientsScreen() {
 		const id = setTimeout(() => {
 			fetchRows()
 				.then((rows) => {
-					if (!cancelled) setLoad({ status: "ready", rows });
+					if (!cancelled) setLoad((before) => keepSame<Load>(before, { status: "ready", rows }));
 				})
 				.catch((error: unknown) => {
 					if (!cancelled) setLoad({ status: "error", message: messageOf(error) });
@@ -169,7 +175,7 @@ export function ClientsScreen() {
 
 	const refreshList = useCallback(() => {
 		fetchRows()
-			.then((rows) => setLoad({ status: "ready", rows }))
+			.then((rows) => setLoad((before) => keepSame<Load>(before, { status: "ready", rows })))
 			.catch((error: unknown) => setLoad({ status: "error", message: messageOf(error) }));
 	}, [fetchRows]);
 
@@ -376,7 +382,7 @@ export function ClientsScreen() {
 			if (form || contactForm || projectForm || scheduleForm || documentPage) return;
 			if (emailPanel || phonePanel || linkPanel || addressPanel || notePanel) return;
 			// A file preview or the add files flow on the Documents tab closes first.
-			if (document.querySelector("[role='dialog'], [data-full-preview], [data-add-files]")) return;
+			if (findShown("[role='dialog'], [data-full-preview], [data-add-files]")) return;
 			backToList();
 		}
 		window.addEventListener("keydown", onKey);

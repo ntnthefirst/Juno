@@ -16,6 +16,7 @@ import {
 	RULE_CHOICES,
 	RULE_DESCRIPTION,
 } from "./block-text";
+import { findShown } from "../../../lib/shown";
 
 type BlocksPageProps = {
 	/** What was asked for: a block, a new one of a kind, or just the list. */
@@ -73,7 +74,7 @@ export function BlocksPage({ target, onBack }: BlocksPageProps) {
 	useEffect(() => {
 		const onKey = (event: KeyboardEvent) => {
 			if (event.key !== "Escape" || event.defaultPrevented) return;
-			if (document.querySelector("[role='dialog']")) return;
+			if (findShown("[role='dialog']")) return;
 			onBack();
 		};
 		window.addEventListener("keydown", onKey);

@@ -4,6 +4,7 @@ import { useContentHost } from "../lib/content-host";
 import { Icon } from "./Icon";
 import { IconAction } from "./IconAction";
 import { Tooltip } from "./Tooltip";
+import { findShown } from "../lib/shown";
 
 type FullPreviewProps = {
 	/** The file's name. The heading, and the region's accessible name. */
@@ -93,7 +94,7 @@ export function FullPreview({
 			if (event.defaultPrevented) return;
 			// A question on top answers its own keys first, and so does adding a
 			// file from the preview, which covers it.
-			if (document.querySelector("[role='dialog'], [data-add-files]")) return;
+			if (findShown("[role='dialog'], [data-add-files]")) return;
 			if (event.key === "Escape") {
 				if (isTyping(event.target)) return;
 				event.preventDefault();

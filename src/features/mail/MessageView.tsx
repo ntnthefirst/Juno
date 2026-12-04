@@ -37,6 +37,7 @@ import { LinkPopover } from "./LinkPopover";
 import { PersonChip } from "./PersonChip";
 import { SuggestionBar } from "./SuggestionBar";
 import { displayName, formatBytes, formatFull, formatWhen, participantsLine } from "./format";
+import { findShown } from "../../lib/shown";
 
 type MessageViewProps = {
 	message: MailMessage;
@@ -220,7 +221,7 @@ export function MessageView({
 		function onKey(event: KeyboardEvent) {
 			if (!matchesCombo(event, COMBOS.find)) return;
 			// A preview or a save page over the message is what is being read, not the message.
-			if (document.querySelector("[role='dialog'], [data-add-files], [data-full-preview]")) return;
+			if (findShown("[role='dialog'], [data-add-files], [data-full-preview]")) return;
 			event.preventDefault();
 			setFindOpen(true);
 		}

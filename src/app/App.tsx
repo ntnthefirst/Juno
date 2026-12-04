@@ -1,35 +1,32 @@
-import { Activity, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { LockState } from "@shared/types";
 import { installMenuIcons } from "../lib/menu-icons";
 import { LockScreen } from "../components/LockScreen";
 import { LoadingScreen } from "../components/LoadingScreen";
 import { AgentNotices } from "../features/agent/AgentNotices";
-import { AgentScreen } from "../features/agent/AgentScreen";
-import { CalendarScreen } from "../features/calendar/CalendarScreen";
-import { ClientsScreen } from "../features/clients/ClientsScreen";
 import { DocumentCover } from "../features/documents/DocumentCover";
-import { MailScreen } from "../features/mail/MailScreen";
 import { Walkthrough } from "../features/onboarding/Walkthrough";
-import { ProjectsScreen } from "../features/projects/ProjectsScreen";
-import { RemindersScreen } from "../features/reminders/RemindersScreen";
-import { FilesScreen } from "../features/files/FilesScreen";
 import { onOpenClientRequest } from "../lib/open-client";
 import { offerDraft } from "../lib/open-draft";
 import { currentRequest, onOpenRequest, requestOpen, screenFor } from "../lib/open-entity";
 import { announceRecordsChanged } from "../lib/new-record";
 import { ContentHostContext } from "../lib/content-host";
-import { coverOrigin, focusToReturn, markScroll, restoreScroll, type CameFrom } from "../lib/return-to";
+import { coverOrigin, focusToReturn, markScroll, restoreScroll, type CameFrom, type ScrollMark } from "../lib/return-to";
+import { dropWarm, openWarm } from "../lib/warm";
+import { settleArrivals } from "../lib/motion";
+import { warmUp } from "./warm-up";
 import { currentScreenAction, onScreenActionRequest, requestScreenAction, type ScreenAction } from "../lib/screen-actions";
 import { useThemeSync } from "../lib/theme";
 import { CommandPalette } from "./CommandPalette";
 import { DocumentDropLayer } from "./DocumentDropLayer";
 import { BreadcrumbProvider } from "./breadcrumb";
 import { useBreadcrumbTrail } from "./breadcrumb-context";
-import { NEW_ON, SCREEN_LABELS, isMode, lastMode, rememberMode, type ModeId, type ScreenId } from "./screens";
+import { MODES, NEW_ON, SCREEN_LABELS, isMode, lastMode, rememberMode, type ModeId, type ScreenId } from "./screens";
+import { ON_SHOW, SHEET, ScreenSheet } from "./ScreenSheet";
 import { ShortcutsDialog } from "./ShortcutsDialog";
 import { StatusBar } from "./StatusBar";
 import { TitleBar } from "./TitleBar";
-import { TitleBarSlotContext, type TitleBarSlots } from "./titlebar-slot-context";
+import { TitleBarSlotContext } from "./titlebar-slot-context";
 import { useShortcuts } from "./use-shortcuts";
 
 export function App() {
@@ -59,15 +56,23 @@ function Shell() {
 	// closing it causes, which is a window with no way out.
 	const setupOfferedRef = useRef(false);
 
+	// Locking drops what the screens kept to start from, along with the screens
+	// themselves, and nothing is kept again until Juno is unlocked.
+	const takeLock = useCallback((next: LockState) => {
+		if (next.locked) dropWarm();
+		else openWarm();
+		setLock(next);
+	}, []);
+
 	// The right-click menus are the platform's own and take bitmaps for their icons.
 	useEffect(() => installMenuIcons(), []);
 
 	useEffect(() => {
-		void window.juno.lock.state().then(setLock);
+		void window.juno.lock.state().then(takeLock);
 		// The main process locks on idle, sleep and minimise without being asked,
 		// so the interface has to be told rather than poll.
-		return window.juno.lock.onChange(setLock);
-	}, []);
+		return window.juno.lock.onChange(takeLock);
+	}, [takeLock]);
 
 	// Both the setup window and the settings window are separate and modal
 	// (decisions 26 and 34), so there is no channel back from either. The main
@@ -111,7 +116,7 @@ function Shell() {
 		return (
 			<LockScreen
 				state={lock}
-				onUnlocked={() => void window.juno.lock.state().then(setLock)}
+				onUnlocked={() => void window.juno.lock.state().then(takeLock)}
 			/>
 		);
 	}
@@ -138,16 +143,39 @@ function MainShell({ lock, walkthroughOpen, onWalkthroughClosed }: MainShellProp
 	// The mode lit in the switcher. A screen that is not a mode (the agent,
 	// reminders) keeps the one it was opened from.
 	const [mode, setMode] = useState<ModeId>(lastMode);
-	const setScreen = useCallback((id: ScreenId) => {
-		setScreenState(id);
-		if (isMode(id)) {
-			setMode(id);
-			rememberMode(id);
-		}
+	// Every screen that has been asked for keeps its sheet, hidden while another
+	// is on show, so going back to it finds its list, its open record and its
+	// rows as they were, with nothing to build and nothing to wait for. The
+	// other modes are added behind the first one once it has settled (below).
+	const [kept, setKept] = useState<ScreenId[]>(() => [lastMode()]);
+	const keptRef = useRef(kept);
+	const keep = useCallback((id: ScreenId) => {
+		if (keptRef.current.includes(id)) return false;
+		keptRef.current = [...keptRef.current, id];
+		setKept(keptRef.current);
+		return true;
 	}, []);
-	// Bumped when the entry for the screen already open is chosen again, which
-	// remounts it and so returns it to its overview.
-	const [visit, setVisit] = useState(0);
+	// The mode built last behind the one on show, until the browser has laid it out.
+	const [laying, setLaying] = useState<ScreenId | null>(null);
+	// Bumped for a screen that is asked for afresh: the one on show chosen
+	// again, or one a link or New lands on. It remounts and so returns to its
+	// overview.
+	const [visits, setVisits] = useState<Partial<Record<ScreenId, number>>>({});
+	// Each sheet's element, in state for what draws into the one on show and in
+	// a ref for what only has to look.
+	const [hosts, setHosts] = useState<Partial<Record<ScreenId, HTMLElement>>>({});
+	const hostsRef = useRef<Partial<Record<ScreenId, HTMLElement>>>({});
+	const holdHost = useCallback((id: ScreenId, element: HTMLElement | null) => {
+		if (element) hostsRef.current[id] = element;
+		else delete hostsRef.current[id];
+		setHosts((current) => {
+			if (current[id] === (element ?? undefined)) return current;
+			const next = { ...current };
+			if (element) next[id] = element;
+			else delete next[id];
+			return next;
+		});
+	}, []);
 	const trail = useBreadcrumbTrail();
 	const [paletteOpen, setPaletteOpen] = useState(false);
 	const [helpOpen, setHelpOpen] = useState(false);
@@ -168,8 +196,10 @@ function MainShell({ lock, walkthroughOpen, onWalkthroughClosed }: MainShellProp
 			setNewHidden((count) => count - 1);
 		};
 	}, []);
-	// The sheet the screen is drawn on, for what covers the content area and nothing else.
-	const [contentHost, setContentHost] = useState<HTMLElement | null>(null);
+	// The sheet the screen on show is drawn on, for what covers the content area and nothing else.
+	const contentHost = hosts[screen] ?? null;
+	// Everything between the title bar and the status bar: the sheets and a preview over them.
+	const [area, setArea] = useState<HTMLDivElement | null>(null);
 	const [recentOpen, setRecentOpen] = useState(false);
 	const [agentPending, setAgentPending] = useState(0);
 	// A document asked for from another screen is drawn over it, with that
@@ -180,21 +210,115 @@ function MainShell({ lock, walkthroughOpen, onWalkthroughClosed }: MainShellProp
 	const [coverHost, setCoverHost] = useState<HTMLElement | null>(null);
 	const shown: ScreenId = cover ? cover.screen : screen;
 	const coverRef = useRef(cover);
-	const hostRef = useRef(contentHost);
 	useEffect(() => {
 		coverRef.current = cover;
-		hostRef.current = contentHost;
 	});
-	// The last element focused on the screen, for a request made from the palette or a menu.
+	// The last element focused on a screen, for a request made from the palette or a menu.
 	const lastFocus = useRef<HTMLElement | null>(null);
+	// Everything that has been scrolled, so leaving a screen reads back a
+	// handful of elements and not every one of the thousands it holds.
+	const scrolled = useRef(new Set<HTMLElement>());
 	useEffect(() => {
-		if (!contentHost) return;
+		if (!area) return;
 		const note = (event: FocusEvent) => {
 			if (event.target instanceof HTMLElement) lastFocus.current = event.target;
 		};
-		contentHost.addEventListener("focusin", note);
-		return () => contentHost.removeEventListener("focusin", note);
-	}, [contentHost]);
+		// Scroll does not bubble, so it is caught on the way down.
+		const noteScroll = (event: Event) => {
+			if (event.target instanceof HTMLElement) scrolled.current.add(event.target);
+		};
+		area.addEventListener("focusin", note);
+		area.addEventListener("scroll", noteScroll, { capture: true, passive: true });
+		return () => {
+			area.removeEventListener("focusin", note);
+			area.removeEventListener("scroll", noteScroll, { capture: true });
+		};
+	}, [area]);
+
+	// What hiding a screen loses, the scroll and the focus, held from the
+	// moment it is left until it shows again.
+	const left = useRef(new Map<ScreenId, Left>());
+	const screenStateRef = useRef(screen);
+	const setScreen = useCallback((id: ScreenId) => {
+		const from = screenStateRef.current;
+		if (from !== id) {
+			const under = coverRef.current;
+			const host = hostsRef.current[from];
+			if (under) {
+				left.current.set(from, { scroll: under.scroll, focus: under.focus });
+			} else if (host) {
+				const active = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+				for (const element of scrolled.current) if (!element.isConnected) scrolled.current.delete(element);
+				left.current.set(from, {
+					scroll: markScroll([...scrolled.current].filter((element) => host.contains(element))),
+					focus: focusToReturn(active, lastFocus.current, (element) => host.contains(element)),
+				});
+			}
+		}
+		screenStateRef.current = id;
+		setScreenState(id);
+		keep(id);
+		if (isMode(id)) {
+			setMode(id);
+			rememberMode(id);
+		}
+	}, [keep]);
+	const bump = useCallback((id: ScreenId) => {
+		// A screen built again has nothing to be put back.
+		left.current.delete(id);
+		setVisits((current) => ({ ...current, [id]: (current[id] ?? 0) + 1 }));
+	}, []);
+
+	// Once the mode on show has had the machine to itself, the others are read
+	// and then built behind it, one at a time and only while nothing else is
+	// going on. Opening one for the first time then finds it already there.
+	useEffect(() => {
+		let cancelled = false;
+		let handle = 0;
+		let frame = 0;
+		const rest = MODES.map((entry) => entry.id);
+		const build = () => {
+			if (cancelled) return;
+			const id = rest.shift();
+			if (!id) {
+				setLaying(null);
+				return;
+			}
+			if (!keep(id)) {
+				build();
+				return;
+			}
+			// Out of sight but not skipped, until it is in the page and a frame
+			// has laid it out. The next one takes its place, and it is kept.
+			setLaying(id);
+			const laid = () => {
+				if (cancelled) return;
+				if (!document.querySelector(`main[data-screen="${id}"]`)) {
+					handle = window.requestIdleCallback(laid, { timeout: 500 });
+					return;
+				}
+				frame = window.requestAnimationFrame(() => {
+					frame = window.requestAnimationFrame(() => {
+						if (!cancelled) handle = window.requestIdleCallback(build, { timeout: 1500 });
+					});
+				});
+			};
+			handle = window.requestIdleCallback(laid, { timeout: 500 });
+		};
+		handle = window.requestIdleCallback(
+			() => {
+				void warmUp(screenStateRef.current).then(() => {
+					if (!cancelled) handle = window.requestIdleCallback(build, { timeout: 1500 });
+				});
+			},
+			{ timeout: 3000 },
+		);
+		return () => {
+			cancelled = true;
+			window.cancelIdleCallback(handle);
+			window.cancelAnimationFrame(frame);
+		};
+	}, [keep]);
 
 	// The moment the application itself is on screen, for the smoke run's
 	// start-up timings. A mark costs nothing and is never read otherwise.
@@ -214,27 +338,35 @@ function MainShell({ lock, walkthroughOpen, onWalkthroughClosed }: MainShellProp
 	}, []);
 
 	const navigate = (id: ScreenId) => {
-		if (id === screen || cover) setVisit((count) => count + 1);
+		// The mode on show chosen again goes back to its overview. Another one
+		// is shown as it was left.
+		if (id === screen) bump(id);
 		setCover(null);
 		setScreen(id);
 	};
 
-	// What the screen under a preview needs put back once it shows again.
-	const returning = useRef<CameFrom<HTMLElement> | null>(null);
 	const returnFromCover = useCallback(() => {
-		returning.current = coverRef.current;
+		const under = coverRef.current;
+		if (under) left.current.set(under.screen, { scroll: under.scroll, focus: under.focus });
 		setCover(null);
 	}, []);
+	// A screen showing again, from under a preview or from behind another mode.
+	// What was already on it does not arrive a second time, and its scroll and
+	// focus go back where they were.
 	useLayoutEffect(() => {
-		const from = returning.current;
+		const from = left.current.get(screen);
 		if (cover || !from) return;
-		returning.current = null;
+		left.current.delete(screen);
+		const host = hostsRef.current[screen];
+		if (host) settleArrivals(host);
 		restoreScroll(from.scroll);
-		// After the screen's own effects, which come back with it and may move the focus.
+		// Again after the screen's own effects, which come back with it and may
+		// scroll or move the focus.
 		window.requestAnimationFrame(() => {
+			restoreScroll(from.scroll);
 			if (from.focus?.isConnected) from.focus.focus({ preventScroll: true });
 		});
-	}, [cover]);
+	}, [screen, cover]);
 
 	// A record is open over its list when the trail has more than one step. Back
 	// is the step before the last, which is the one that knows how to return.
@@ -269,11 +401,11 @@ function MainShell({ lock, walkthroughOpen, onWalkthroughClosed }: MainShellProp
 			onScreenActionRequest(() => {
 				const request = currentScreenAction();
 				if (!request) return;
-				setVisit((count) => count + 1);
+				bump(request.screen);
 				setCover(null);
 				setScreen(request.screen);
 			}),
-		[setScreen],
+		[setScreen, bump],
 	);
 
 	// Another screen asked for a client to be shown. The request is read by the
@@ -281,12 +413,12 @@ function MainShell({ lock, walkthroughOpen, onWalkthroughClosed }: MainShellProp
 	useEffect(
 		() =>
 			onOpenClientRequest(() => {
-				// Remounts the clients screen when it is already open, so it re-reads the request.
-				setVisit((count) => count + 1);
+				// Remounts the clients screen, so it reads the request.
+				bump("clients");
 				setCover(null);
 				setScreen("clients");
 			}),
-		[setScreen],
+		[setScreen, bump],
 	);
 
 	// The screen on show, for a request that has to know where it lands.
@@ -313,7 +445,7 @@ function MainShell({ lock, walkthroughOpen, onWalkthroughClosed }: MainShellProp
 					return;
 				}
 				const origin = coverOrigin(target, screenRef.current);
-				const host = hostRef.current;
+				const host = hostsRef.current[screenRef.current] ?? null;
 				if (origin && host && target.kind === "document") {
 					const active = document.activeElement instanceof HTMLElement ? document.activeElement : null;
 					setCover({
@@ -327,10 +459,10 @@ function MainShell({ lock, walkthroughOpen, onWalkthroughClosed }: MainShellProp
 					return;
 				}
 				setCover(null);
-				setVisit((count) => count + 1);
+				bump(screenFor(target));
 				setScreen(screenFor(target));
 			}),
-		[setScreen],
+		[setScreen, bump],
 	);
 
 	// A toast or the tray asked for something. The main process only holds a
@@ -369,8 +501,13 @@ function MainShell({ lock, walkthroughOpen, onWalkthroughClosed }: MainShellProp
 		[setScreen],
 	);
 
+	const slots = useMemo(
+		() => ({ lead: leadSlot, left: slot, right: rightSlot, overflow: overflowSlot, hideNew }),
+		[leadSlot, slot, rightSlot, overflowSlot, hideNew],
+	);
+
 	return (
-		<TitleBarSlotContext.Provider value={{ lead: leadSlot, left: slot, right: rightSlot, overflow: overflowSlot, hideNew }}>
+		<TitleBarSlotContext.Provider value={slots}>
 			<ContentHostContext.Provider value={cover ? coverHost : contentHost}>
 			<div className="flex h-full flex-col bg-[var(--paper)]">
 				<TitleBar
@@ -391,34 +528,29 @@ function MainShell({ lock, walkthroughOpen, onWalkthroughClosed }: MainShellProp
 					overflowSlotRef={setOverflowSlot}
 					newHidden={newHidden > 0}
 				/>
-				<div className="relative flex min-h-0 flex-1">
-					{/* Hidden while a preview covers it: its state stays, its effects stop, and its title bar controls go. */}
-					<Activity mode={cover ? "hidden" : "visible"}>
-					<TitleBarSlotContext.Provider value={cover ? NO_SLOTS : { lead: leadSlot, left: slot, right: rightSlot, overflow: overflowSlot, hideNew }}>
-					<ContentHostContext.Provider value={contentHost}>
-					<main ref={setContentHost} key={`${screen}:${visit}`} className={screen === "mail" ? BARE_SHEET : SHEET}>
-						{screen === "clients" ? (
-							<ClientsScreen />
-						) : screen === "projects" ? (
-							<ProjectsScreen />
-						) : screen === "reminders" ? (
-							<RemindersScreen />
-						) : screen === "mail" ? (
-							<MailScreen />
-						) : screen === "calendar" ? (
-							<CalendarScreen />
-						) : screen === "files" ? (
-							<FilesScreen />
-						) : (
-							<AgentScreen />
-						)}
-					</main>
-					</ContentHostContext.Provider>
-					</TitleBarSlotContext.Provider>
-					</Activity>
+				<div ref={setArea} className="relative flex min-h-0 flex-1">
+					{/*
+						One sheet per screen that has been asked for. A hidden one keeps its
+						state and its rows, its effects stop, and its title bar controls go:
+						behind another mode, and under a preview that covers it.
+					*/}
+					{kept.map((id) => {
+						const onShow = id === screen && !cover;
+						// A new visit is a new sheet, so the screen in it is built again.
+						return (
+							<ScreenSheet
+								key={`${id}:${visits[id] ?? 0}`}
+								id={id}
+								shown={onShow}
+								laying={laying === id}
+								slots={slots}
+								onHost={holdHost}
+							/>
+						);
+					})}
 
 					{cover ? (
-						<main ref={setCoverHost} key={`cover:${cover.visit}`} className={SHEET}>
+						<main ref={setCoverHost} key={`cover:${cover.visit}`} data-shown="" className={`${SHEET} ${ON_SHOW}`}>
 							<DocumentCover documentId={cover.documentId} label={cover.label} onReturn={returnFromCover} />
 						</main>
 					) : null}
@@ -447,14 +579,5 @@ function MainShell({ lock, walkthroughOpen, onWalkthroughClosed }: MainShellProp
 	);
 }
 
-/** The sheet a screen is drawn on, between the title bar and the status bar. */
-const SHEET = "animate-screen relative mx-2 min-w-0 flex-1 overflow-hidden rounded-[var(--radius-lg)] border border-[var(--line)] bg-[var(--surface)]";
-/**
- * Mail draws its own sheet: its folders sit on the page colour beside it, as
- * a sidebar of its own, and only the list and the conversation are on the sheet.
- */
-const BARE_SHEET = "animate-screen relative mr-2 min-w-0 flex-1 overflow-hidden";
-
-/** What a screen hidden under a preview may draw into the title bar: nothing. */
-const NO_SLOTS: TitleBarSlots = { lead: null, left: null, right: null, overflow: null, hideNew: () => () => undefined };
-
+/** What hiding a screen loses, kept to be put back when it shows again. */
+type Left = { scroll: ScrollMark<HTMLElement>[]; focus: HTMLElement | null };

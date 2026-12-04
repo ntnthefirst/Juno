@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { COMBOS, SCREEN_COMBOS, matchesCombo } from "../lib/shortcuts";
 import type { ScreenId } from "./screens";
+import { findShown } from "../lib/shown";
 
 type ShortcutHandlers = {
 	palette: () => void;
@@ -46,11 +47,11 @@ export function useShortcuts(handlers: ShortcutHandlers): void {
 
 			if (matchesCombo(event, COMBOS.palette) || matchesCombo(event, COMBOS.searchEverywhere)) {
 				// Another dialog is a question waiting; the palette is not allowed over it.
-				if (document.querySelector("[role='dialog']:not([data-palette])")) return;
+				if (findShown("[role='dialog']:not([data-palette])")) return;
 				act(h.palette);
 				return;
 			}
-			if (document.querySelector("[role='dialog']")) return;
+			if (findShown("[role='dialog']")) return;
 
 			for (const [screen, combo] of Object.entries(SCREEN_COMBOS)) {
 				if (combo && matchesCombo(event, combo)) {

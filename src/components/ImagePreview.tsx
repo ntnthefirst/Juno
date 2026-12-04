@@ -5,6 +5,7 @@ import { matchesCombo } from "../lib/shortcuts";
 import { usePreviewZoom } from "../lib/use-preview-zoom";
 import { ContextMenu, type MenuItem } from "./Menu";
 import { ZoomControls } from "./ZoomControls";
+import { findShown } from "../lib/shown";
 
 type ImagePreviewProps = {
 	/** An `app://preview/` address, for an `<img>` only. */
@@ -109,7 +110,7 @@ export function ImagePreview({ url, name, onCopy }: ImagePreviewProps) {
 	useEffect(() => {
 		function onKey(event: KeyboardEvent) {
 			if (event.defaultPrevented || isTyping(event.target) || !latestCopy.current) return;
-			if (!matchesCombo(event, "mod+c") || document.querySelector("[role='dialog']")) return;
+			if (!matchesCombo(event, "mod+c") || findShown("[role='dialog']")) return;
 			const selection = window.getSelection();
 			if (selection && !selection.isCollapsed) return;
 			event.preventDefault();

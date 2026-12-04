@@ -1,5 +1,8 @@
+import { softStroke } from "./icon-stroke";
 import {
 	ArchiveBoxIcon,
+	ArrowDownCircleIcon,
+	PlayCircleIcon,
 	ArrowDownTrayIcon,
 	ArrowPathIcon,
 	ArrowTopRightOnSquareIcon,
@@ -117,6 +120,7 @@ export type IconName =
 	| "projects"
 	| "documents"
 	| "mail"
+	| "styled-mail"
 	| "calendar"
 	| "reminders"
 	| "agent"
@@ -165,6 +169,8 @@ export type IconName =
 	| "warning"
 	| "info"
 	| "play"
+	| "timer"
+	| "update"
 	| "stop"
 	| "terminal"
 	| "container"
@@ -466,6 +472,10 @@ const DRAWN = {
 	outbox: glyph(
 		<path d="M11.11 10.82 7.75 5.47Q14.74 5.62 21.28 8.1 16.86 13.51 10.88 17.13ZM11.11 10.82 16.04 9.5M3.62 11.58 6.9 10.7M3.36 15.59 7.8 14.4M4.09 18.47 6.6 17.8" />,
 	),
+	// An envelope with a brush over its corner: a mail that is laid out, not typed.
+	styledMail: glyph(
+		<path d="M18 11V7.25a2 2 0 0 0-2-2H4.5a2 2 0 0 0-2 2v8.5a2 2 0 0 0 2 2H11M2.75 7.5l7.5 5 7.5-5M21.5 11.25l-4.75 4.75m-.1.1c-1.2-.35-2.45.45-2.6 1.7l-.3 2.45 2.45-.3c1.25-.15 2.05-1.4 1.7-2.6" />,
+	),
 	keyboard: glyph(
 		<>
 			<rect x="2.5" y="6" width="19" height="12" rx="2" />
@@ -484,6 +494,7 @@ const ICONS: Record<IconName, Glyph> = {
 	projects: FolderIcon,
 	documents: DocumentTextIcon,
 	mail: EnvelopeIcon,
+	"styled-mail": DRAWN.styledMail,
 	calendar: CalendarDaysIcon,
 	reminders: BellIcon,
 	agent: SparklesIcon,
@@ -538,6 +549,8 @@ const ICONS: Record<IconName, Glyph> = {
 	warning: ExclamationTriangleIcon,
 	info: InformationCircleIcon,
 	play: PlayIcon,
+	timer: PlayCircleIcon,
+	update: ArrowDownCircleIcon,
 	stop: StopIcon,
 	terminal: CommandLineIcon,
 	// Docker. There is no container glyph in the set and a box is what everyone
@@ -649,9 +662,7 @@ export function Icon({ name, size = 16, strokeWidth, className }: IconProps) {
 			width={size}
 			height={size}
 			className={className}
-			// 1.5 on a 24 grid is 1.0 once drawn at 16, which reads as grey next to
-			// 14px text. This keeps the stroke roughly where the type weight is.
-			strokeWidth={strokeWidth ?? (size <= 20 ? 1.8 : 1.5)}
+			strokeWidth={strokeWidth ?? softStroke(size)}
 			aria-hidden
 			focusable="false"
 		/>

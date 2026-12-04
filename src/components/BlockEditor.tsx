@@ -495,7 +495,7 @@ export function BlockEditor({ blocks, onChange, variant, containerRef, autoFocus
 							className="flex h-8 w-[72px] items-center gap-[6px] rounded-[var(--radius-md)] pr-[6px] pl-2 text-dense font-[var(--weight-medium)] text-[var(--ink)] hover:bg-[var(--hover)]"
 						>
 							{styleLabel(current)}
-							<Icon name="chevron-down" size={12} strokeWidth={2} />
+							<Icon name="chevron-down" size={12} />
 						</button>
 						<Divider />
 						<MarkButton label="Bold" on={marks.bold} onClick={() => applyMark("bold")}>B</MarkButton>

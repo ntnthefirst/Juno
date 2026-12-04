@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { FaceSmileIcon } from "@heroicons/react/24/outline";
+import { softStroke } from "./icon-stroke";
 import { TOOLBAR_BUTTON, TOOLBAR_BUTTON_ACTIVE } from "./toolbar-styles";
 
 type EmojiPickerProps = {
@@ -45,7 +46,7 @@ export function EmojiPicker({ disabled = false, onInsert }: EmojiPickerProps) {
 				onClick={() => setOpen((value) => !value)}
 				className={`${TOOLBAR_BUTTON}${open ? ` ${TOOLBAR_BUTTON_ACTIVE}` : ""}`}
 			>
-				<FaceSmileIcon width={16} height={16} strokeWidth={1.8} aria-hidden />
+				<FaceSmileIcon width={16} height={16} strokeWidth={softStroke(16)} aria-hidden />
 			</button>
 			{open ? (
 				<div

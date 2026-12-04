@@ -35,7 +35,7 @@ export function DetailRow({ label, empty, children, add }: DetailRowProps) {
 				data-opens-panel={add.onOpen ? "" : undefined}
 				className="flex h-8 items-center gap-1.5 rounded-[var(--radius-sm)] px-2 text-dense whitespace-nowrap text-[var(--ink-muted)] transition-colors duration-[var(--duration-fast)] ease-[var(--ease)] hover:bg-[var(--hover)] hover:text-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
 			>
-				<Icon name="add" size={14} strokeWidth={2} />
+				<Icon name="add" size={14} />
 				{add.label}
 			</button>
 		) : null;

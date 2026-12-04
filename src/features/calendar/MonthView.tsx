@@ -193,7 +193,7 @@ export function MonthView({
 									aria-label={`New event on ${date}`}
 									className="inline-flex h-6 w-6 items-center justify-center rounded-[var(--radius-sm)] bg-[var(--hover)] text-[var(--ink-muted)] opacity-0 transition-[opacity,color] duration-[var(--duration-fast)] ease-[var(--ease)] hover:text-[var(--ink)] focus-visible:opacity-100 group-hover:opacity-100"
 								>
-									<Icon name="add" size={14} strokeWidth={2} />
+									<Icon name="add" size={14} />
 								</button>
 							</div>
 

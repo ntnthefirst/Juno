@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { PhotoIcon } from "@heroicons/react/24/outline";
+import { softStroke } from "./icon-stroke";
 import { Button } from "./Button";
 import { Dialog } from "./Dialog";
 import { Field } from "./Field";
@@ -86,7 +87,7 @@ export function InsertImageControl({ disabled = false, onInsert }: InsertImageCo
 				onClick={() => setOpen((value) => !value)}
 				className={`${TOOLBAR_BUTTON}${open ? ` ${TOOLBAR_BUTTON_ACTIVE}` : ""}`}
 			>
-				<PhotoIcon width={16} height={16} strokeWidth={1.8} aria-hidden />
+				<PhotoIcon width={16} height={16} strokeWidth={softStroke(16)} aria-hidden />
 			</button>
 
 			{open ? (

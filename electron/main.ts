@@ -69,6 +69,7 @@ import { ensureMailBlocksSeeded } from "./main/services/mail-blocks";
 import { adoptRecordValues, create as createSavedDesign, ensureMailTemplatesSeeded } from "./main/services/mail-templates";
 import { configureMailTransport } from "./main/services/mail-transport";
 import { configureMailThreads } from "./main/services/mail-threads";
+import { convertNotesToPages } from "./main/services/notes-to-pages";
 import { ensureSeeded } from "./main/services/seed";
 import * as settings from "./main/services/settings";
 import { configureBackground, launchedHidden, runsInBackground, syncBackground } from "./main/background";
@@ -265,6 +266,10 @@ if (!app.requestSingleInstanceLock()) {
 		if (reminderSeed.created) {
 			console.log(`Reminders: ${reminderSeed.created} created`);
 		}
+
+		// Notes are no longer a place (decision 91): each one becomes a page.
+		const notesConverted = await convertNotesToPages(db);
+		if (notesConverted.converted) console.log(`Notes: ${notesConverted.converted} turned into pages`);
 
 		// Housekeeping on the log, not on data anything is built from. A failure
 		// here is a launch with a longer log, not a broken one, so it never stops

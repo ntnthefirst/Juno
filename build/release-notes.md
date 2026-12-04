@@ -2,6 +2,19 @@
 
 Newest first. The rules for writing an entry are in `.claude/rules/release-notes.md`.
 
+## 1.4.11
+Released: 2026-12-04
+
+The calendar slides again, and a double click opens a conversation's actions in Mail.
+
+### Improvements
+- Double click a conversation in Mail to open its Archive, Flag and Trash, the same as a swipe to the left.
+- The buttons that floated over a conversation under the pointer are gone, since the swipe and the double click offer them.
+- Switching between Month, Week and Agenda slides the calendar the way the pill in the switch moves.
+
+### Fixes
+- Stepping to another month or week in the calendar slides again; in the installed app it used to jump.
+
 ## 1.4.10
 Released: 2026-12-04
 

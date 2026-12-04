@@ -32,8 +32,7 @@ import { blankMenuFor } from "../../lib/blank-menu";
 import { BlocksPage } from "./blocks/BlocksPage";
 import type { ManageTarget } from "./blocks/BlockMenu";
 import { ComposePage, type ComposeSeed } from "./ComposePage";
-import { FolderFormPage, type FolderFormTarget } from "./FolderFormPage";
-import { FolderNav, type FolderAction, type NavSelection } from "./FolderNav";
+import { FolderNav, type FolderAction, type FolderNaming, type NavSelection } from "./FolderNav";
 import { describeMailFileResult } from "./format";
 import { onDraftOffered, takeOfferedDraft } from "../../lib/open-draft";
 import { clearPending, onOpenRequest, peekPending, type OpenTarget } from "../../lib/open-entity";
@@ -187,7 +186,8 @@ export function MailScreen() {
 	const [moveTarget, setMoveTarget] = useState<{ ids: string[]; accountId: string | null } | null>(null);
 	const [moveBusy, setMoveBusy] = useState(false);
 	const [linkTarget, setLinkTarget] = useState<LinkTarget | null>(null);
-	const [folderForm, setFolderForm] = useState<FolderFormTarget | null>(null);
+	// The folder whose name is being typed in the folder list, which has to be on show for it.
+	const [folderNaming, setFolderNaming] = useState<FolderNaming | null>(null);
 	const [folderDelete, setFolderDelete] = useState<MailFolder | null>(null);
 	const [folderEmpty, setFolderEmpty] = useState<MailFolder | null>(null);
 	const [folderBusy, setFolderBusy] = useState(false);
@@ -261,7 +261,7 @@ export function MailScreen() {
 				return true;
 			case "new-folder":
 				withAccount(
-					(accountId) => setFolderForm({ mode: "create", accountId, parent: null }),
+					(accountId) => nameFolder({ mode: "create", accountId, parent: null }),
 					() => void window.juno.window.openSettings("mail"),
 				);
 				return true;
@@ -667,6 +667,30 @@ export function MailScreen() {
 		}
 	}
 
+	/** Starts naming a folder in the folder list, bringing the list out if it is folded away. */
+	function nameFolder(target: FolderNaming) {
+		showFolders(true);
+		setFolderNaming(target);
+	}
+
+	/** Makes or renames the folder being named. The server can refuse, and then the field stays open. */
+	async function saveFolderName(name: string) {
+		const target = folderNaming;
+		if (!target) return;
+		try {
+			const folder =
+				target.mode === "create"
+					? await window.juno.mail.folders.create({ accountId: target.accountId, name, parentId: target.parent?.id ?? null })
+					: await window.juno.mail.folders.rename(target.folder.id, name);
+			setFolderNaming(null);
+			setAccountsVersion((v) => v + 1);
+			setNotice(`${folder.name} ${target.mode === "create" ? "created" : "renamed"}.`);
+		} catch (cause: unknown) {
+			setNotice(messageOf(cause));
+			throw cause;
+		}
+	}
+
 	async function syncNow(accountId?: string) {
 		try {
 			await window.juno.mail.sync.run(accountId);
@@ -1060,13 +1084,13 @@ export function MailScreen() {
 	function handleFolderAction(action: FolderAction, folder: MailFolder) {
 		switch (action) {
 			case "new":
-				setFolderForm({ mode: "create", accountId: folder.accountId, parent: null });
+				nameFolder({ mode: "create", accountId: folder.accountId, parent: null });
 				break;
 			case "newInside":
-				setFolderForm({ mode: "create", accountId: folder.accountId, parent: folder });
+				nameFolder({ mode: "create", accountId: folder.accountId, parent: folder });
 				break;
 			case "rename":
-				setFolderForm({ mode: "rename", folder });
+				nameFolder({ mode: "rename", folder });
 				break;
 			case "toggleSync":
 				void (async () => {
@@ -1259,20 +1283,6 @@ export function MailScreen() {
 		);
 	}
 
-	if (folderForm) {
-		return (
-			<FolderFormPage
-				target={folderForm}
-				onClose={() => setFolderForm(null)}
-				onDone={(folder, verb) => {
-					setFolderForm(null);
-					setAccountsVersion((v) => v + 1);
-					setNotice(`${folder.name} ${verb}.`);
-				}}
-			/>
-		);
-	}
-
 	const selectedOutbox = outboxRows?.find((m) => m.id === selectedOutboxId) ?? null;
 	const activeFolders = selection?.accountId ? (folders[selection.accountId] ?? []) : [];
 	const selectedFolder = selection?.folderId
@@ -1392,7 +1402,10 @@ export function MailScreen() {
 						}}
 						onSyncAccount={(id) => void syncNow(id)}
 						onFolderAction={handleFolderAction}
-						onNewFolder={(accountId) => setFolderForm({ mode: "create", accountId, parent: null })}
+						onNewFolder={(accountId) => nameFolder({ mode: "create", accountId, parent: null })}
+						naming={folderNaming}
+						onName={saveFolderName}
+						onNameCancel={() => setFolderNaming(null)}
 						onDropThreads={(folderId, ids) => {
 							void moveThreadsTo(ids, folderId).catch((cause: unknown) => setNotice(messageOf(cause)));
 						}}

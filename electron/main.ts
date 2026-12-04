@@ -5661,6 +5661,134 @@ if (!app.requestSingleInstanceLock()) {
 								// sends its own pointer-out when the layout under it changes.
 								window.focus();
 								window.webContents.focus();
+								// What the rails and Mail do under a swipe. The events are made
+								// here, so this proves the listeners and what they change, not
+								// how a touchpad feels.
+								const gestures = (await window.webContents.executeJavaScript(
+									`(async () => {
+										const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+										const modes = document.querySelector("[data-modes]");
+										if (!modes) return "no mode switcher in the title bar";
+										const lit = (id) => modes.querySelector("button[data-nav=" + id + "][aria-current=page]") !== null;
+										modes.querySelector("button[data-nav=mail]").click();
+										await wait(900);
+										// A wheel over the modes steps to the one beside the mode on show, and back.
+										const turn = (deltaY) => modes.dispatchEvent(new WheelEvent("wheel", { deltaY, bubbles: true, cancelable: true }));
+										turn(100);
+										await wait(900);
+										if (!lit("calendar")) return "a wheel over the modes did not step to Calendar";
+										turn(-100);
+										await wait(900);
+										if (!lit("mail")) return "a wheel back over the modes did not return to Mail";
+										// A press dragged along the modes opens the mode it is let go on.
+										const at = (type, id) => {
+											const box = modes.querySelector("button[data-nav=" + id + "]").getBoundingClientRect();
+											return new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 7, isPrimary: true, button: 0, clientX: box.left + box.width / 2, clientY: box.top + box.height / 2 });
+										};
+										modes.dispatchEvent(at("pointerdown", "mail"));
+										window.dispatchEvent(at("pointermove", "clients"));
+										await wait(200);
+										if (modes.dataset.open !== "true") return "the modes did not stay open while the pill was held";
+										window.dispatchEvent(at("pointerup", "clients"));
+										await wait(900);
+										if (!lit("clients")) return "dragging the pill to Clients did not open Clients";
+										// A filter is a rail too: a swipe over it moves to the option beside the one picked.
+										const filter = document.querySelector("main [role=group][data-held]");
+										if (filter) {
+											const before = filter.querySelector("[aria-pressed=true]")?.textContent;
+											// Fingers moving right send a negative deltaX.
+											filter.dispatchEvent(new WheelEvent("wheel", { deltaX: -60, bubbles: true, cancelable: true }));
+											await wait(500);
+											const after = filter.querySelector("[aria-pressed=true]")?.textContent;
+											if (after === before) return "a swipe over the filter did not move it from " + before;
+											filter.dispatchEvent(new WheelEvent("wheel", { deltaX: 60, bubbles: true, cancelable: true }));
+											await wait(500);
+											if (filter.querySelector("[aria-pressed=true]")?.textContent !== before) return "a swipe back over the filter did not return to " + before;
+										}
+										modes.querySelector("button[data-nav=mail]").click();
+										await wait(900);
+										// The button for Mail's folders is before the modes, and a swipe to the left closes them.
+										const toggle = document.querySelector("header [data-folders-toggle]");
+										if (!toggle) return "no folders button in the title bar";
+										if (!(toggle.compareDocumentPosition(modes) & Node.DOCUMENT_POSITION_FOLLOWING)) return "the folders button is not before the modes";
+										const folders = document.querySelector("[data-mail-folders]");
+										if (!folders) return "no folders column in Mail";
+										const wasOpen = folders.dataset.open === "true";
+										if (!wasOpen) {
+											toggle.click();
+											await wait(500);
+											if (folders.dataset.open !== "true") return "the folders button did not show the folders";
+										}
+										if (Math.round(folders.getBoundingClientRect().width) !== 256) return "the open folders are " + Math.round(folders.getBoundingClientRect().width) + "px wide";
+										folders.firstElementChild.dispatchEvent(new WheelEvent("wheel", { deltaX: 60, bubbles: true, cancelable: true }));
+										await wait(600);
+										if (folders.dataset.open === "true") return "a swipe to the left did not close the folders";
+										if (Math.round(folders.getBoundingClientRect().width) !== 0) return "the closed folders are " + Math.round(folders.getBoundingClientRect().width) + "px wide";
+										if (wasOpen) {
+											toggle.click();
+											await wait(500);
+											if (folders.dataset.open !== "true") return "the folders button did not bring the folders back";
+										}
+										localStorage.removeItem("juno.mail.folders");
+										// A conversation swiped a little to the left rests open on its three actions.
+										const row = document.querySelector("[data-swipe-row]");
+										if (!row) return "ok";
+										for (let i = 0; i < 3; i += 1) {
+											// Fingers moving left send a positive deltaX.
+											row.firstElementChild.dispatchEvent(new WheelEvent("wheel", { deltaX: 20, bubbles: true, cancelable: true }));
+											await wait(16);
+										}
+										if (row.dataset.swiping !== "true") return "a swipe over a conversation did not move it";
+										await wait(600);
+										const strip = row.querySelector("[data-swipe-reveal]");
+										const rest = row.querySelector("[data-swipe-content]").style.transform;
+										if (rest !== "translateX(-" + strip.offsetWidth + "px)") return "a conversation swiped part of the way rests at " + rest;
+										const actions = [...strip.querySelectorAll("[data-swipe-action]")];
+										if (actions.length !== 3) return "a swiped conversation offers " + actions.length + " actions";
+										if (actions.some((action) => getComputedStyle(action).opacity !== "1")) return "an action of a conversation resting open is not fully shown";
+										return "swiped";
+									})()`,
+								)) as string;
+								if (gestures !== "ok" && gestures !== "swiped") throw new Error(`Smoke: gestures ${gestures}`);
+								if (gestures === "swiped") {
+									writeFileSync(joinPath(shotDir, `mail-swipe.png`), (await capture(window.webContents)).toPNG());
+									// Pushed the whole way, the trash stands in for the three. A swipe
+									// ends when its events stop, so it is kept alive for the picture
+									// and then taken back, which leaves the conversation where it is.
+									const armed = (await window.webContents.executeJavaScript(
+										`(async () => {
+											const row = document.querySelector("[data-swipe-row]");
+											const push = (deltaX) => row.firstElementChild.dispatchEvent(new WheelEvent("wheel", { deltaX, bubbles: true, cancelable: true }));
+											push(row.offsetWidth);
+											window.__smokeSwipe = setInterval(() => push(1), 40);
+											await new Promise((r) => setTimeout(r, 300));
+											if (row.dataset.swipeArmed !== "true") return "a conversation pushed the whole way is not ready to go";
+											if (getComputedStyle(row.querySelector("[data-swipe-full]")).opacity !== "1") return "the long trash does not show on a conversation pushed the whole way";
+											return "ok";
+										})()`,
+									)) as string;
+									if (armed !== "ok") throw new Error(`Smoke: gestures ${armed}`);
+									writeFileSync(joinPath(shotDir, `mail-swipe-full.png`), (await capture(window.webContents)).toPNG());
+									const closed = (await window.webContents.executeJavaScript(
+										`(async () => {
+											const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+											const row = document.querySelector("[data-swipe-row]");
+											const strip = row.querySelector("[data-swipe-reveal]");
+											clearInterval(window.__smokeSwipe);
+											delete window.__smokeSwipe;
+											row.firstElementChild.dispatchEvent(new WheelEvent("wheel", { deltaX: strip.offsetWidth - row.offsetWidth, bubbles: true, cancelable: true }));
+											await wait(600);
+											if (!row.isConnected) return "taking a swipe back still moved the conversation to the trash";
+											if (row.dataset.swipeArmed === "true") return "a conversation swiped back is still ready to go";
+											if (row.querySelector("[data-swipe-content]").style.transform !== "translateX(-" + strip.offsetWidth + "px)") return "a conversation swiped back did not rest open";
+											window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+											await wait(500);
+											return row.dataset.swiping === "true" ? "Escape did not close the swiped conversation" : "ok";
+										})()`,
+									)) as string;
+									if (closed !== "ok") throw new Error(`Smoke: gestures ${closed}`);
+								}
+								console.log(`SMOKE_DEMO gestures=${gestures}`);
 								const rail = (await window.webContents.executeJavaScript(
 									`(async () => {
 										const wait = (ms) => new Promise((r) => setTimeout(r, ms));

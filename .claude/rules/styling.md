@@ -52,11 +52,14 @@ should appear about twice on a screen.
   beside them) keep their own colours in both themes. They are bundled image
   files, not themed icons, so they never go through `Icon.tsx` or the tokens.
   The tile around them is tokens as usual.
-- **The other exception: file-type icons** (decision 80). The icons in
-  `src/assets/file-types/`, drawn by `components/FileTypeIcon.tsx`, are a bundled
-  set that keeps its own colours in both themes. They are images, never
-  recoloured and never routed through `Icon.tsx`. If one is hard to read on a
-  surface, change the tile around it, not the file. Nothing else qualifies.
+- **The other exception: file-type icons** (decisions 80 and 93). The icons in
+  `src/assets/file-types/`, shown by `components/FileTypeIcon.tsx`, are Juno's
+  own: one page in the interface's outline on a soft tint, told apart by the
+  colour people know a type by and one mark for its family. They keep their
+  own colours in both themes, so they are images, never recoloured and never
+  routed through `Icon.tsx`. `scripts/make-file-icons.mjs` writes them: change
+  a colour or a mark there and run it, not in forty files. If one is hard to
+  read on a surface, change the tile around it. Nothing else qualifies.
 - Spacing uses the 4px scale (`--space-1` through `--space-16`). Radius uses
   `--radius-sm` (6px) for inputs and badges, `--radius-md` (8px) for buttons and
   rows, `--radius-lg` (12px) for cards, `--radius-xl` (16px) for modals. `--radius-full` is avatars
@@ -166,15 +169,17 @@ own border at its edge: sticky headers and side columns inside the sheet use
 `--surface`. The bar is still the drag region and the caption buttons sit on
 it.
 
-From the left: the modes (`app/ModeSwitcher.tsx`), then on a record the way
-back, the trail and the record's name, then the `left` slot. At the right: the
+From the left: the `lead` slot, where a screen with a side column of its own
+puts the button that shows and hides it, the modes (`app/ModeSwitcher.tsx`),
+then on a record the way back, the trail and the record's name, then the
+`left` slot. At the right: the
 `right` slot, search (the palette, Ctrl or Cmd K, with Recent under it on
 Ctrl or Cmd E), the reminders bell, New as the one `--accent` button, and the
 `overflow` slot, where a record keeps its "...". A screen puts its own
 controls in a slot with `app/TitleBarSlot.tsx`: Calendar puts its month,
 previous, Today, next and the Month, Week and Agenda switch on the left, Mail
-the button that brings its folders back below 1280px, Files Add files on the
-right.
+the button for its folders in the lead, at every width, Files Add files on
+the right.
 
 **The modes.** At rest only the mode on show is drawn, a white pill
 (`--surface`, `--shadow-pill`, a `--line` ring) in a `--sunken` track, with
@@ -190,6 +195,16 @@ clip out to the right and slides the row to its own order, in
 (`data-modes`) is as wide as what is drawn, with a margin that gives the
 difference back so nothing beside it moves: it is the `no-drag` box, and a
 row laid over the drag region gets no pointer at all.
+
+**Every rail answers a swipe and a drag** (decision 93, `lib/use-rail.ts`).
+The modes, a `Segmented` and `Tabs` are rails. Two fingers moved sideways
+over one step to the option beside the one picked, the way the fingers went,
+once per swipe however long it glides; over the modes a plain wheel steps
+too, because nothing under them scrolls. A press that is dragged carries the
+pill to the option under the pointer, a little smaller while it is held, and
+the option is picked when it is let go. The arithmetic is `lib/rail.ts`,
+which is tested; a new rail marks its options `data-rail-option` and calls
+the hook, and never writes a wheel handler of its own.
 
 **A record stands in for New.** `<TitleBarSlot side="right" replacesNew>`
 takes New out of the bar while it is mounted, because the record's own
@@ -313,6 +328,11 @@ of taste.
   `ActionMenu`; neither holds a list of items, because the main process builds the
   menu from the kind and the record. The drawn `ContextMenu` is for menus that are
   not a record's.
+- **A folder's name is typed where the folder is** (decision 93,
+  `features/mail/FolderNameField.tsx`). New folder, New folder in, and Rename
+  turn the row into a field: Enter keeps it, Escape or leaving the field
+  gives it up. One name is not a form, and a file manager does the same. It
+  does not spread to anything with a second field.
 - **One exception, from the design (decision 60): a new event, client, project
   or reminder is a small modal window**, not a page (`features/new-record/`,
   entered by `#/new/<kind>`). It is 720 by 640, follows the one-modal-child
@@ -372,7 +392,8 @@ The animations are utilities, not keyframes written at the call site:
 - **Transform and opacity only.** An animation that changes height, margin or
   top relayouts the page on every frame. Collapsing a row is the one place a
   size changes, and it is done by animating `grid-template-rows` between `1fr`
-  and `0fr`, which the browser does without measuring. `components/Collapse.tsx`
+  and `0fr`, which the browser does without measuring. Mail's folders open
+  sideways the same way, on `grid-template-columns`. `components/Collapse.tsx`
   is that for a list under a heading, and the heading's chevron turns a
   quarter rather than swapping its glyph.
 - **A clip may move too.** `clip-path` is painted, not laid out, so the modes
@@ -456,14 +477,28 @@ row, and take the row's menu target from `targets(id)`.
   `animate-lift` and leaves with `animate-sink`. The scroller under it keeps
   `pb-16` or more so the last row can be read above it.
 - **Mail is folders, list, conversation**, side by side. The folders are on
-  `--paper` beside the sheet from 1280px and fold behind a button in the
-  title bar's left slot below that. The list column is 340px, 380 from 1280
+  `--paper` beside the sheet. They show from 1280px and fold away below it
+  until the button before the modes says otherwise, and that choice is kept
+  for the window. Two fingers moved left over them close them
+  (`lib/use-swipe.ts`), and the column opens and closes by animating its grid
+  track. A double click on an account's heading syncs it, and on All accounts
+  syncs them all. The list column is 340px, 380 from 1280
   and 420 from 1500; under 900 the conversation takes its place. A new mail
   screen state goes in the pane, not over the list.
 - **One click opens** (decision 92). A plain click on a client or a project
   row opens it; Ctrl, Cmd and Shift only select. A file's click previews it.
 - **Unread mail is an 8px iris dot in the row's gutter** and a heavier name.
   It does not move.
+- **A conversation is swiped open, as a phone's mail is** (decision 93,
+  `lib/use-swipe-reveal.ts`, `components/SwipeAction.tsx`). Two fingers
+  moved left over a row push it left and uncover three pills at its right,
+  each with its name under it: Archive on `--line-strong`, Flag on `--warn`
+  and Trash on `--risk`, the trash first and each growing to its size as the
+  row clears it. Let go and the row rests open on them, closed by a swipe
+  back, Escape or a press anywhere else. Pushed well past them, the trash
+  stretches over the other two and is done when the fingers let go. The row
+  is moved by writing its transform, never by state, and it stays away while
+  several rows are selected.
 - A list that drops rows after an action does not animate them out. The rows
   below close up at once.
 - **Empty space draws a rectangle** (decision 90, `lib/band-select.ts`). A

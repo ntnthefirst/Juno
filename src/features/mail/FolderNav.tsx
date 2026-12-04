@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { MailAccount, MailFolder, MailSpecialUse, MailSyncStatus } from "@shared/types";
 import { Collapse } from "../../components/Collapse";
 import { Icon } from "../../components/Icon";
 import { ContextMenu, type MenuItem } from "../../components/Menu";
 import { useContextMenu } from "../../lib/use-context-menu";
 import { THREAD_DRAG_TYPE } from "./drag";
+import { FolderNameField } from "./FolderNameField";
 import {
 	buildFolderTree,
 	outboxAfter,
@@ -21,6 +22,11 @@ export type MailView = MailSpecialUse | "outbox";
 export type NavSelection = { accountId: string | null; folderId: string | null; view: MailView };
 
 export type FolderAction = "new" | "newInside" | "rename" | "remove" | "toggleSync" | "markAllRead" | "empty";
+
+/** A folder being named in the list: a new one, beside the others or inside one, or one being renamed. */
+export type FolderNaming =
+	| { mode: "create"; accountId: string; parent: MailFolder | null }
+	| { mode: "rename"; folder: MailFolder };
 
 type FolderNavProps = {
 	accounts: MailAccount[];
@@ -44,6 +50,11 @@ type FolderNavProps = {
 	onFolderAction: (action: FolderAction, folder: MailFolder) => void;
 	/** The "New folder" row at the end of an account. */
 	onNewFolder: (accountId: string) => void;
+	/** The folder whose name is being typed in the list, if one is. */
+	naming: FolderNaming | null;
+	/** The name was confirmed. Rejecting keeps the field open. */
+	onName: (name: string) => Promise<void>;
+	onNameCancel: () => void;
 	/** Threads were dropped on a folder. The ids come from the drag itself. */
 	onDropThreads: (folderId: string, threadIds: string[]) => void;
 };
@@ -67,6 +78,9 @@ function draggedThreads(event: React.DragEvent): string[] | null {
 	}
 }
 
+/** How long a press on a heading waits to see whether it is the first of two, before it opens or closes the list. */
+const DOUBLE_MS = 200;
+
 /** A chevron points right while closed and turns down as its list opens. */
 const CHEVRON = "transition-transform duration-[var(--duration-base)] ease-[var(--ease-smooth)]";
 
@@ -84,7 +98,13 @@ const HEADER_TEXT =
  * guess. Every folder listed is one the account really has, with the count it
  * really carries, so a row is never a dead end. And every heading opens and
  * closes from its name as well as its chevron, and everything here answers a
- * right click, the way a mail client's sidebar does.
+ * right click, the way a mail client's sidebar does. A double click on a
+ * heading syncs: the account it names, or every account from All accounts.
+ *
+ * A folder is named where it is: New folder turns into a field at the end of
+ * the account, a folder made inside another gets its field under that one,
+ * and a rename is typed over the row. Whatever has to be open for the field
+ * to show is open while it does.
  */
 export function FolderNav({
 	accounts,
@@ -97,6 +117,9 @@ export function FolderNav({
 	onSyncAccount,
 	onFolderAction,
 	onNewFolder,
+	naming,
+	onName,
+	onNameCancel,
 	onDropThreads,
 }: FolderNavProps) {
 	const menu = useContextMenu();
@@ -112,6 +135,31 @@ export function FolderNav({
 	function openMenu(next: MenuTarget, event: React.MouseEvent) {
 		setTarget(next);
 		menu.open(event);
+	}
+
+	// A heading opens and closes on a click and syncs on a double click. The
+	// click waits a moment for a second one, so a double click does not close
+	// the list and open it again on the way.
+	const pendingToggle = useRef<number | undefined>(undefined);
+	useEffect(() => () => window.clearTimeout(pendingToggle.current), []);
+
+	function headingClick(event: React.MouseEvent, toggle: () => void, sync: () => void) {
+		// From the keyboard there is no second press to wait for.
+		if (event.detail === 0) return toggle();
+		if (event.detail === 1) {
+			window.clearTimeout(pendingToggle.current);
+			pendingToggle.current = window.setTimeout(() => {
+				pendingToggle.current = undefined;
+				toggle();
+			}, DOUBLE_MS);
+			return;
+		}
+		if (event.detail !== 2) return;
+		// A slow double click has already opened or closed the list, and that is put back.
+		if (pendingToggle.current === undefined) toggle();
+		window.clearTimeout(pendingToggle.current);
+		pendingToggle.current = undefined;
+		sync();
 	}
 
 	function toggleAccount(accountId: string) {
@@ -374,6 +422,26 @@ export function FolderNav({
 		);
 	}
 
+	/** The field a folder's name is typed in, where that folder is or will be. */
+	function nameField(key: string, depth: number) {
+		if (!naming) return null;
+		return (
+			<FolderNameField
+				key={key}
+				depth={depth}
+				initial={naming.mode === "rename" ? naming.folder.name : ""}
+				label={naming.mode === "rename" ? `Rename ${naming.folder.name}` : naming.parent ? `New folder in ${naming.parent.name}` : "New folder"}
+				onCommit={onName}
+				onCancel={onNameCancel}
+			/>
+		);
+	}
+
+	/** A new folder is being named inside this one. */
+	function namingInside(folder: MailFolder): boolean {
+		return naming?.mode === "create" && naming.parent?.id === folder.id;
+	}
+
 	function specialRow(accountId: string, folder: MailFolder, use: MailSpecialUse) {
 		return row({
 			key: folder.id,
@@ -421,10 +489,12 @@ export function FolderNav({
 
 	function nodeRows(nodes: FolderNode[], accountId: string, depth: number): React.ReactNode[] {
 		return nodes.flatMap((node) => {
-			const expanded = !collapsed[node.folder.id];
+			const adding = namingInside(node.folder);
+			const expanded = !collapsed[node.folder.id] || adding;
 			const active = selection?.folderId === node.folder.id;
 			const hasChildren = node.children.length > 0;
-			const mine = row({
+			const renaming = naming?.mode === "rename" && naming.folder.id === node.folder.id;
+			const mine = renaming ? nameField(`${node.folder.id}:name`, depth) : row({
 				key: node.folder.id,
 				folder: node.folder,
 				label: node.label,
@@ -446,11 +516,14 @@ export function FolderNav({
 				expanded,
 				onToggleExpand: () => toggleFolder(node.folder.id),
 			});
-			if (!hasChildren) return [mine];
+			if (!hasChildren && !adding) return [mine];
 			return [
 				mine,
 				<Collapse key={`${node.folder.id}:children`} open={expanded}>
-					<div className="flex flex-col gap-px">{nodeRows(node.children, accountId, depth + 1)}</div>
+					<div className="flex flex-col gap-px">
+						{nodeRows(node.children, accountId, depth + 1)}
+						{adding ? nameField(`${node.folder.id}:new`, depth + 1) : null}
+					</div>
 				</Collapse>,
 			];
 		});
@@ -462,9 +535,10 @@ export function FolderNav({
 				<div>
 					<button
 						type="button"
-						onClick={() => setAllClosed((value) => !value)}
+						onClick={(event) => headingClick(event, () => setAllClosed((value) => !value), syncAll)}
 						onContextMenu={(event) => openMenu({ kind: "all" }, event)}
 						aria-expanded={!allClosed}
+						title="Double click to sync every account"
 						className="flex w-full items-center gap-2 rounded-[var(--radius-md)] px-3 text-left transition-colors duration-[var(--duration-fast)] ease-[var(--ease)] hover:bg-[var(--hover)]"
 						style={{ height: "var(--row-height)" }}
 					>
@@ -524,7 +598,10 @@ export function FolderNav({
 							? formatSyncWhen(account.lastSyncAt)
 							: "Never";
 				const list = folders[account.id] ?? [];
-				const open = !accountsClosed[account.id];
+				// A folder being named in this account, which holds it open, and one being added at its end.
+				const namingHere = naming !== null && (naming.mode === "create" ? naming.accountId : naming.folder.accountId) === account.id;
+				const addingHere = naming?.mode === "create" && naming.accountId === account.id && naming.parent === null;
+				const open = !accountsClosed[account.id] || namingHere;
 
 				return (
 					<div key={account.id}>
@@ -539,10 +616,10 @@ export function FolderNav({
 						>
 							<button
 								type="button"
-								onClick={() => toggleAccount(account.id)}
+								onClick={(event) => headingClick(event, () => toggleAccount(account.id), () => onSyncAccount(account.id))}
 								aria-expanded={open}
 								aria-label={open ? `Collapse ${account.label}` : `Expand ${account.label}`}
-								title={account.email}
+								title={`${account.email}. Double click to sync`}
 								className="flex h-full min-w-0 flex-1 items-center gap-1.5 pl-3 text-left"
 							>
 								<span className={HEADER_TEXT}>{account.label}</span>
@@ -579,7 +656,11 @@ export function FolderNav({
 									specialFolders(list).map(({ use }) => use),
 									(use) => {
 										const folder = list.find((f) => f.specialUse === use);
-										return folder ? specialRow(account.id, folder, use) : null;
+										if (!folder) return null;
+										// A folder made inside Inbox or another of the six is named under it.
+										return namingInside(folder)
+											? [specialRow(account.id, folder, use), nameField(`${folder.id}:new`, 1)]
+											: specialRow(account.id, folder, use);
 									},
 									outboxRow(account.id),
 								)}
@@ -587,16 +668,20 @@ export function FolderNav({
 							</div>
 						)}
 
-							<button
-								type="button"
-								onClick={() => onNewFolder(account.id)}
-								onContextMenu={(event) => openMenu({ kind: "account", account }, event)}
-								style={{ height: "var(--row-height)" }}
-								className="mt-px flex w-full items-center gap-2 rounded-[var(--radius-md)] px-3 text-left text-dense text-[var(--ink-muted)] transition-colors duration-[var(--duration-fast)] ease-[var(--ease)] hover:bg-[var(--hover)] hover:text-[var(--ink)]"
-							>
-								<Icon name="add" size={14} />
-								<span>New folder</span>
-							</button>
+							{addingHere ? (
+								<div className="mt-px">{nameField(`${account.id}:new`, 0)}</div>
+							) : (
+								<button
+									type="button"
+									onClick={() => onNewFolder(account.id)}
+									onContextMenu={(event) => openMenu({ kind: "account", account }, event)}
+									style={{ height: "var(--row-height)" }}
+									className="mt-px flex w-full items-center gap-2 rounded-[var(--radius-md)] px-3 text-left text-dense text-[var(--ink-muted)] transition-colors duration-[var(--duration-fast)] ease-[var(--ease)] hover:bg-[var(--hover)] hover:text-[var(--ink)]"
+								>
+									<Icon name="add" size={14} />
+									<span>New folder</span>
+								</button>
+							)}
 						</Collapse>
 					</div>
 				);

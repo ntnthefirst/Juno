@@ -32,6 +32,8 @@ type TitleBarProps = {
 	onOpenReminders: () => void;
 	/** Asks the screen that owns a record to open its new-record form. */
 	onNew: (screen: ScreenId, action?: ScreenAction) => void;
+	/** Where a screen draws the button for its own side column, before the modes (TitleBarSlot side="lead"). */
+	leadSlotRef: (element: HTMLDivElement | null) => void;
 	/** Where a screen draws its own controls beside the way back (TitleBarSlot). */
 	slotRef: (element: HTMLDivElement | null) => void;
 	/** Where a screen draws its own actions before search (TitleBarSlot side="right"). */
@@ -85,7 +87,8 @@ function TitleButton({ icon, label, keys, active = false, expanded, onClick, but
  * maximise buttons on top of it (main/windows/chrome.ts), so the gutters in
  * `overlayGutter` stay empty for them.
  *
- * Left to right (decision 92): the modes, then while a record is open the way
+ * Left to right (decision 92): the button for the screen's side column where
+ * it has one, the modes, then while a record is open the way
  * back, a slash and its name, and whatever the screen puts beside them. At the
  * right are the screen's own actions, Search, the bell, New for the mode and
  * the record's "...". Recent has no button of its own: Ctrl E opens it under
@@ -106,6 +109,7 @@ export function TitleBar({
 	remindersActive,
 	onOpenReminders,
 	onNew,
+	leadSlotRef,
 	slotRef,
 	rightSlotRef,
 	overflowSlotRef,
@@ -175,6 +179,7 @@ export function TitleBar({
 			}}
 		>
 			<div className="flex min-w-0 flex-1 items-center gap-1">
+				<div ref={leadSlotRef} className="flex flex-none items-center empty:hidden" />
 				<ModeSwitcher current={mode} onPage={isMode(screen)} onSelect={onMode} />
 
 				{back ? (

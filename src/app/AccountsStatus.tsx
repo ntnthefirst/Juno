@@ -118,9 +118,18 @@ export function AccountsStatus({ showLabel }: AccountsStatusProps) {
 					<ul className="flex flex-col">
 						{rows.map(({ account, health }) => {
 							const name = account.label || account.email;
+							const syncNow = () => {
+								setError(null);
+								void window.juno.mail.sync.run(account.id).catch((cause: unknown) => setError(messageOf(cause)));
+							};
 							return (
 								<li key={account.id} className="flex flex-col px-2.5">
-									<div className="flex items-center gap-2" style={{ minHeight: "var(--row-height)" }}>
+									{/* A double click on the account syncs it, as it does on its heading in Mail. The button is the way that is always there. */}
+									<div
+										className="flex items-center gap-2"
+										style={{ minHeight: "var(--row-height)" }}
+										onDoubleClick={health.busy ? undefined : syncNow}
+									>
 										<StatusDot tone={health.tone} busy={health.busy} />
 										<span className="min-w-0 flex-1 truncate text-dense text-[var(--ink)]" title={account.email}>
 											{name}
@@ -133,10 +142,7 @@ export function AccountsStatus({ showLabel }: AccountsStatusProps) {
 											aria-label={`Sync ${name} now`}
 											title="Sync now"
 											disabled={health.busy}
-											onClick={() => {
-												setError(null);
-												void window.juno.mail.sync.run(account.id).catch((cause: unknown) => setError(messageOf(cause)));
-											}}
+											onClick={syncNow}
 											className="-mr-1.5 flex h-8 w-8 flex-none items-center justify-center rounded-[var(--radius-sm)] text-[var(--ink-muted)] transition-[color,background-color,transform] duration-[var(--duration-fast)] ease-[var(--ease)] hover:bg-[var(--hover)] hover:text-[var(--ink)] active:scale-90 disabled:hover:bg-transparent"
 										>
 											<Icon name="sync" size={14} className={health.busy ? "animate-spin" : undefined} />

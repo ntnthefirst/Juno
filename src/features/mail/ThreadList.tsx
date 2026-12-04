@@ -5,10 +5,12 @@ import { Checkbox } from "../../components/Checkbox";
 import { EmptyState } from "../../components/EmptyState";
 import { Icon } from "../../components/Icon";
 import { IconAction } from "../../components/IconAction";
+import { SwipeAction } from "../../components/SwipeAction";
 import { GroupHeader } from "../../components/GroupHeader";
 import { groupByDay } from "../../lib/day-groups";
 import { contextMenuFor } from "../../lib/native-menu";
 import type { ListSelectionApi } from "../../lib/use-list-selection";
+import { useSwipeReveal } from "../../lib/use-swipe-reveal";
 import { startThreadDrag } from "./drag";
 import { formatWhen, leadParticipant, participantsLine } from "./format";
 import { OutboxRow } from "./OutboxRow";
@@ -80,6 +82,13 @@ type ThreadListProps = {
  * row is also draggable onto a folder in the sidebar, which is the fastest way
  * to file one, and a drag that starts inside the selection carries all of it.
  *
+ * A conversation is also swiped, as on a phone (`useSwipeReveal`): two
+ * fingers moving left over a row push it aside and uncover Archive, Flag and
+ * Trash at its right. Let go and the row rests open with the three as
+ * buttons; push it well past them and Trash stretches over the others and is
+ * done when the fingers let go. It stays away while several rows are
+ * selected, for the reason the icons do.
+ *
  * In Drafts the same list also holds Juno's own unsent messages (`outbox`),
  * merged by date. They are in the same selection and answer the same clicks
  * and keys, but take none of the thread actions: they are not on the server,
@@ -108,6 +117,9 @@ export function ThreadList({
 				: groupByDay(merged, (entry) => entry.at).map((group) => ({ ...group, label: group.label as string | null })),
 		[merged, searching],
 	);
+
+	// Read before any of the early returns below, as every hook has to be.
+	const swipe = useSwipeReveal<HTMLUListElement>((id) => onAction(inTrash ? "deleteForever" : "trash", [id]), list.held.size < 2);
 
 	if (error) {
 		return (
@@ -193,7 +205,7 @@ export function ThreadList({
 
 	return (
 		<div className="flex flex-col">
-			<ul className="animate-fade flex flex-col gap-px px-2">
+			<ul ref={swipe} className="animate-fade flex flex-col gap-px px-2">
 				{sections.map((section) => (
 					<Fragment key={section.key}>
 						{section.label ? (
@@ -237,13 +249,39 @@ export function ThreadList({
 									{...list.rowProps(thread.id)}
 									data-draft-kind={outbox ? "thread" : undefined}
 									data-row-id={thread.id}
+									data-swipe-row={thread.id}
 									aria-current={thread.id === openId ? "true" : undefined}
 									draggable
 									onDragStart={(event) => startThreadDrag(event, dragIds, thread.subject || "1 thread")}
-									className="group relative rounded-[var(--radius-md)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--focus)]"
+									// Clipped while it is swiped, so the part pushed past the edge does not give the list a sideways scroll.
+									className="group relative rounded-[var(--radius-md)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--focus)] data-[swiping=true]:overflow-x-clip"
 									onContextMenu={(event) => menuFor(thread, list.targets(thread.id))(event)}
 								>
+									{/*
+										What a swipe to the left uncovers at the row's right edge.
+										Out of sight until then, and each of the three has a key
+										and a menu item as well. The long red one takes the place
+										of all three once letting go would move the row to the trash.
+									*/}
+									<div data-swipe-reveal className="invisible absolute inset-y-0 right-0 flex items-center gap-1 pr-1 pl-2">
+										<span
+											data-swipe-full
+											aria-hidden
+											className="pointer-events-none absolute top-1/2 right-1.5 flex h-8 -translate-y-[25px] items-center rounded-[var(--radius-lg)] bg-[var(--risk)] pl-4 text-[var(--paper)] opacity-0 transition-opacity duration-[var(--duration-fast)] ease-[var(--ease)]"
+										>
+											<Icon name="remove" size={16} />
+										</span>
+										<SwipeAction icon="archive" label="Archive" tone="quiet" onClick={() => onAction("archive", [thread.id])} />
+										<SwipeAction
+											icon="flag"
+											label={thread.isFlagged ? "Unflag" : "Flag"}
+											tone="warn"
+											onClick={() => onAction(thread.isFlagged ? "unflag" : "flag", [thread.id])}
+										/>
+										<SwipeAction icon="remove" label={inTrash ? "Delete" : "Trash"} tone="risk" onClick={() => onAction(removeAction, [thread.id])} />
+									</div>
 									<div
+										data-swipe-content
 										className={[
 											"relative flex min-h-16 items-center gap-3 overflow-hidden rounded-[var(--radius-md)] py-2 pr-4 pl-[22px] transition-colors duration-[var(--duration-fast)] ease-[var(--ease)]",
 											checked
@@ -347,7 +385,7 @@ export function ThreadList({
 										anybody was aiming at.
 									*/}
 									{selecting ? null : (
-										<div className="pointer-events-none absolute top-1/2 right-2 z-[2] flex -translate-y-1/2 gap-0.5 rounded-[var(--radius-md)] border border-[var(--line)] bg-[var(--surface)] p-0.5 opacity-0 shadow-[var(--shadow-popover)] transition-opacity duration-[var(--duration-fast)] ease-[var(--ease)] group-hover:pointer-events-auto group-hover:opacity-100 has-[:focus-visible]:pointer-events-auto has-[:focus-visible]:opacity-100">
+										<div className="pointer-events-none absolute top-1/2 right-2 z-[2] flex -translate-y-1/2 gap-0.5 group-data-[swiping=true]:invisible rounded-[var(--radius-md)] border border-[var(--line)] bg-[var(--surface)] p-0.5 opacity-0 shadow-[var(--shadow-popover)] transition-opacity duration-[var(--duration-fast)] ease-[var(--ease)] group-hover:pointer-events-auto group-hover:opacity-100 has-[:focus-visible]:pointer-events-auto has-[:focus-visible]:opacity-100">
 											<IconAction
 												icon={unread ? "read" : "unread"}
 												label={unread ? "Mark read" : "Mark unread"}

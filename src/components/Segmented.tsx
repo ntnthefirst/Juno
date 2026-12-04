@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
+import { clipTo, useRail } from "../lib/use-rail";
 import { Icon, type IconName } from "./Icon";
 
 export type SegmentedOption<Id extends string> = {
@@ -50,6 +51,9 @@ const OPTION = {
 	tall: "rounded-[var(--radius-md)] px-4 py-2 text-base",
 };
 
+/** How far every edge of the pill pulls in while it is held, so it reads as picked up. */
+const HELD_GIVE = 1.5;
+
 /** The raised pill's corner, which is the option's own. */
 const PILL_RADIUS = {
 	base: "var(--radius-md)",
@@ -67,24 +71,30 @@ const PILL_RADIUS = {
  * width on the way. It is a sheet the size of the track, clipped to the
  * option: a clip is painted and not laid out, so the options are never
  * measured while it moves.
+ *
+ * It is a rail (`useRail`): a swipe over it steps to the option beside the
+ * one picked, and a press that is dragged carries the pill to the option
+ * under the pointer, which is picked when it is let go.
  */
 export function Segmented<Id extends string>({ options, value, onChange, label, size = "base", fill = false }: SegmentedProps<Id>) {
 	const track = useRef<HTMLDivElement>(null);
 	const pill = useRef<HTMLSpanElement>(null);
+	const ids = useMemo(() => options.filter((option) => !option.locked && !option.disabled).map((option) => option.id), [options]);
+	const held = useRail(track, { ids, value, onChange });
+	// The pill is under the option being held while there is one, and the choice itself does not change until it is let go.
+	const shown = held ?? value;
 
 	const place = useCallback(() => {
 		const frame = track.current;
 		const sheet = pill.current;
 		if (!frame || !sheet) return;
-		const chosen = frame.querySelector<HTMLElement>('[aria-pressed="true"]');
+		const chosen = frame.querySelector<HTMLElement>('[data-shown="true"]');
 		if (!chosen) {
 			sheet.style.opacity = "0";
 			return;
 		}
-		const right = frame.clientWidth - chosen.offsetLeft - chosen.offsetWidth;
-		const bottom = frame.clientHeight - chosen.offsetTop - chosen.offsetHeight;
 		sheet.style.opacity = "1";
-		sheet.style.clipPath = `inset(${chosen.offsetTop}px ${right}px ${bottom}px ${chosen.offsetLeft}px round ${PILL_RADIUS[size]})`;
+		sheet.style.clipPath = clipTo(frame, chosen, PILL_RADIUS[size], frame.dataset.held === "true" ? HELD_GIVE : 0);
 	}, [size]);
 
 	// After every render, before it is painted: the choice, the labels or the
@@ -114,6 +124,7 @@ export function Segmented<Id extends string>({ options, value, onChange, label, 
 			ref={track}
 			role="group"
 			aria-label={label}
+			data-held={held !== null}
 			className={`relative ${fill ? "flex w-full" : "inline-flex shrink-0"} items-center bg-[var(--sunken)] ${FRAME[size]}`}
 		>
 			{/* The shadow is a filter on the wrapper, because a clip cuts off a shadow of its own. */}
@@ -130,6 +141,8 @@ export function Segmented<Id extends string>({ options, value, onChange, label, 
 						key={option.id}
 						type="button"
 						aria-pressed={active}
+						data-shown={option.id === shown}
+						data-rail-option={option.locked || option.disabled ? undefined : option.id}
 						aria-label={option.name}
 						title={option.name}
 						disabled={option.locked || option.disabled}
@@ -143,7 +156,7 @@ export function Segmented<Id extends string>({ options, value, onChange, label, 
 							OPTION[size],
 							option.locked
 								? "gap-1 cursor-not-allowed text-[var(--ink-faint)]"
-								: active
+								: option.id === shown
 									? "text-[var(--ink)]"
 									: "text-[var(--ink-muted)] hover:text-[var(--ink)]",
 						].join(" ")}

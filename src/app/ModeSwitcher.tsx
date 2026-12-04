@@ -7,6 +7,7 @@ import { messageOf } from "../lib/errors";
 import { announceRecordsChanged } from "../lib/new-record";
 import { announceDocumentsChanged } from "../lib/pdf-drop";
 import { SCREEN_COMBOS, formatCombo } from "../lib/shortcuts";
+import { useRail } from "../lib/use-rail";
 import { useWindowWidth } from "../lib/use-window-width";
 import { DropFlyout, type DropTarget } from "./DropFlyout";
 import { carriedBy, dropMessage, type Carried, type DropPayload, type DropPlace } from "./rail-drop";
@@ -35,6 +36,8 @@ const PEEK = 34;
 const INSET = 2;
 /** How long the row stays open after a pick, so the pill is seen sliding to it. */
 const SETTLE_MS = 250;
+/** The modes in the order they are drawn, which is the order a swipe steps through. */
+const MODE_IDS = MODES.map((mode) => mode.id);
 
 /**
  * The five modes at the left of the title bar (decision 92). At rest only the
@@ -44,6 +47,10 @@ const SETTLE_MS = 250;
  * back around the mode on show when the pointer leaves. Wide windows show
  * the names, narrower ones the icons, and each has its name in a tooltip and
  * its shortcut, Ctrl 1 to 5.
+ *
+ * The row is a rail (`useRail`): a swipe or a wheel over it steps to the mode
+ * beside the one on show, and a press that is dragged carries the pill to the
+ * mode under the pointer, which opens when it is let go.
  *
  * While a conversation or a document is dragged, the modes open and Clients
  * and Projects take the drop (decision 90): resting on one opens its list
@@ -61,7 +68,10 @@ export function ModeSwitcher({ current, onPage, onSelect }: ModeSwitcherProps) {
 	const [carried, setCarried] = useState<Carried | null>(null);
 	const [dropOpen, setDropOpen] = useState<{ place: DropPlace; x: number; y: number } | null>(null);
 	const [notice, setNotice] = useState<string | null>(null);
-	const open = hovered || focused || carried !== null;
+	const held = useRail(frame, { ids: MODE_IDS, value: current, onChange: onSelect, vertical: true });
+	// The pill sits under the mode being held while there is one. The mode on show does not change until it is let go.
+	const shown = held ?? current;
+	const open = hovered || focused || carried !== null || held !== null;
 
 	useEffect(() => () => window.clearTimeout(fold.current), []);
 
@@ -145,12 +155,14 @@ export function ModeSwitcher({ current, onPage, onSelect }: ModeSwitcherProps) {
 	useLayoutEffect(() => {
 		const place = () => {
 			const target = buttons.current.get(current);
+			const under = buttons.current.get(shown) ?? target;
 			const element = pill.current;
 			const box = frame.current;
 			const row = strip.current;
-			if (!target || !element || !box || !row) return;
-			element.style.width = `${target.offsetWidth}px`;
-			element.style.transform = `translateX(${target.offsetLeft}px)`;
+			if (!target || !under || !element || !box || !row) return;
+			element.style.width = `${under.offsetWidth}px`;
+			// Held, it is a little smaller than the mode it is over, so it reads as picked up.
+			element.style.transform = `translateX(${under.offsetLeft}px)${held === null ? "" : " scale(0.94)"}`;
 			const folded = target.offsetWidth + PEEK;
 			box.style.setProperty("--fold-w", `${folded}px`);
 			box.style.setProperty("--fold-x", `${target.offsetLeft - INSET}px`);
@@ -161,7 +173,7 @@ export function ModeSwitcher({ current, onPage, onSelect }: ModeSwitcherProps) {
 		const watch = new ResizeObserver(place);
 		if (strip.current) watch.observe(strip.current);
 		return () => watch.disconnect();
-	}, [current, labels]);
+	}, [current, shown, held, labels]);
 
 	function leave() {
 		window.clearTimeout(fold.current);
@@ -254,6 +266,7 @@ export function ModeSwitcher({ current, onPage, onSelect }: ModeSwitcherProps) {
 								}}
 								type="button"
 								data-nav={mode.id}
+								data-rail-option={mode.id}
 								data-drop-place={place}
 								aria-current={mode.id === current && onPage ? "page" : undefined}
 								aria-label={labels ? undefined : mode.label}
@@ -267,7 +280,7 @@ export function ModeSwitcher({ current, onPage, onSelect }: ModeSwitcherProps) {
 								className={[
 									"relative flex h-7 flex-none items-center gap-1.5 rounded-[7px] text-dense font-[var(--weight-medium)] whitespace-nowrap transition-[color,background-color,box-shadow,transform] duration-[var(--duration-fast)] ease-[var(--ease)] active:scale-[0.97]",
 									labels ? "px-3" : "w-[38px] justify-center",
-									mode.id === current
+									mode.id === shown
 										? "text-[var(--ink)]"
 										: "text-[var(--ink-muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)]",
 									place ? (lit ? "ring-1 ring-[var(--accent)] text-[var(--accent)]" : "ring-1 ring-[var(--line-strong)]") : "",

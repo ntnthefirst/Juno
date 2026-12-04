@@ -225,7 +225,7 @@ export function CanvasStage({
 							zoomed.current = true;
 							setZoom((current) => clamp(current - 0.1, ZOOM_MIN, ZOOM_MAX));
 						}}
-						className="flex h-[28px] w-[28px] items-center justify-center rounded-[var(--radius-sm)] text-base text-[var(--ink-muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)]"
+						className="flex h-[28px] w-[28px] items-center justify-center rounded-[var(--radius-sm)] text-base text-[var(--ink-muted)] transition-[color,background-color,transform] duration-[var(--duration-fast)] ease-[var(--ease)] active:scale-90 hover:bg-[var(--hover)] hover:text-[var(--ink)]"
 					>
 						<Icon name="minus" size={14} />
 					</button>
@@ -236,7 +236,7 @@ export function CanvasStage({
 							fit();
 						}}
 						title={`Fit the sheet (${keysFor("Zoom to fit")})`}
-						className="tabular h-[28px] rounded-[var(--radius-sm)] px-1.5 text-micro text-[var(--ink-muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)]"
+						className="tabular h-[28px] rounded-[var(--radius-sm)] px-1.5 text-micro text-[var(--ink-muted)] transition-colors duration-[var(--duration-fast)] ease-[var(--ease)] hover:bg-[var(--hover)] hover:text-[var(--ink)]"
 					>
 						{Math.round(zoom * 100)}%
 					</button>
@@ -248,7 +248,7 @@ export function CanvasStage({
 							zoomed.current = true;
 							setZoom((current) => clamp(current + 0.1, ZOOM_MIN, ZOOM_MAX));
 						}}
-						className="flex h-[28px] w-[28px] items-center justify-center rounded-[var(--radius-sm)] text-base text-[var(--ink-muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)]"
+						className="flex h-[28px] w-[28px] items-center justify-center rounded-[var(--radius-sm)] text-base text-[var(--ink-muted)] transition-[color,background-color,transform] duration-[var(--duration-fast)] ease-[var(--ease)] active:scale-90 hover:bg-[var(--hover)] hover:text-[var(--ink)]"
 					>
 						<Icon name="add" size={14} />
 					</button>

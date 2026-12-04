@@ -39,7 +39,7 @@ const TARGETS: Record<MailClickAction["kind"], { label: string; placeholder: str
 };
 
 const OPTION =
-	"flex h-[28px] w-full items-center rounded-[var(--radius-sm)] px-2 text-left text-sm text-[var(--ink)] hover:bg-[var(--hover)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus";
+	"flex h-[28px] w-full items-center rounded-[var(--radius-sm)] px-2 text-left text-sm text-[var(--ink)] transition-colors duration-[var(--duration-fast)] ease-[var(--ease)] hover:bg-[var(--hover)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus";
 
 type RowFrameProps = {
 	trigger: string;

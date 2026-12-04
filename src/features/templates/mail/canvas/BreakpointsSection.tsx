@@ -66,7 +66,7 @@ function BreakpointRow({ name, width, active, onSelect, onRename, onWidth, onRem
 	};
 	return (
 		<div
-			className={`flex h-[28px] items-center gap-1 rounded-[var(--radius-sm)] pr-0.5 ${
+			className={`flex h-[28px] items-center gap-1 rounded-[var(--radius-sm)] pr-0.5 transition-colors duration-[var(--duration-fast)] ease-[var(--ease)] ${
 				active ? "bg-[var(--accent-soft)]" : "hover:bg-[var(--hover)]"
 			}`}
 		>

@@ -271,7 +271,7 @@ function Header({ label, name, deleteLabel, onDelete, hidden }: HeaderProps) {
 					aria-label={`${label} name`}
 					placeholder={label}
 					onChange={(event) => name.onChange(event.target.value)}
-					className="-ml-1.5 h-[28px] min-w-0 flex-1 truncate rounded-[var(--radius-sm)] border border-transparent bg-transparent px-1.5 text-sm font-[var(--weight-semibold)] text-[var(--ink)] hover:bg-[var(--sunken)] focus:border-[var(--accent)] focus:bg-[var(--surface)] focus:outline-none"
+					className="-ml-1.5 h-[28px] min-w-0 flex-1 truncate rounded-[var(--radius-sm)] border border-transparent bg-transparent px-1.5 text-sm font-[var(--weight-semibold)] text-[var(--ink)] transition-colors duration-[var(--duration-fast)] ease-[var(--ease)] hover:bg-[var(--sunken)] focus:border-[var(--accent)] focus:bg-[var(--surface)] focus:outline-none"
 				/>
 			) : (
 				<span className="flex-1 truncate text-sm font-[var(--weight-semibold)]">{label}</span>

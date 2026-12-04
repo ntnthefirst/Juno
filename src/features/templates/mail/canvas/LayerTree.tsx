@@ -141,7 +141,7 @@ function Row({ id, kind, depth, icon, label, tag, count, linked, selected, over,
 			onDragOver={onDragOver}
 			onDrop={onDrop}
 			onDragEnd={onDragEnd}
-			className={`group flex items-center rounded-[var(--radius-sm)] ${
+			className={`group flex items-center rounded-[var(--radius-sm)] transition-colors duration-[var(--duration-fast)] ease-[var(--ease)] ${
 				selected ? "bg-[var(--accent-soft)]" : overInside ? "bg-[var(--accent-soft)]" : "hover:bg-[var(--hover)]"
 			} ${hidden?.value ? "opacity-60" : ""} ${overBefore ? line : ""}`}
 		>
@@ -152,7 +152,7 @@ function Row({ id, kind, depth, icon, label, tag, count, linked, selected, over,
 					aria-expanded={expanded.open}
 					onClick={expanded.onToggle}
 					style={{ marginLeft: depth * 12 }}
-					className="flex h-[28px] w-[20px] flex-none items-center justify-center text-[var(--ink-muted)] hover:text-[var(--ink)]"
+					className="flex h-[28px] w-[20px] flex-none items-center justify-center text-[var(--ink-muted)] transition-colors duration-[var(--duration-fast)] ease-[var(--ease)] hover:text-[var(--ink)]"
 				>
 					<Icon name={expanded.open ? "chevron-down" : "chevron-right"} size={11} className="flex-none" />
 				</button>
@@ -171,7 +171,7 @@ function Row({ id, kind, depth, icon, label, tag, count, linked, selected, over,
 					event.preventDefault();
 					onStep(event.key === "ArrowUp" ? -1 : 1);
 				}}
-				className={`flex h-[28px] min-w-0 flex-1 items-center gap-1.5 pr-1 text-left text-sm focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus ${
+				className={`flex h-[28px] min-w-0 flex-1 items-center gap-1.5 pr-1 text-left text-sm focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus transition-colors duration-[var(--duration-fast)] ease-[var(--ease)] ${
 					expanded ? "font-[var(--weight-medium)]" : ""
 				} ${selected ? "text-[var(--accent)]" : expanded ? "text-[var(--ink)]" : "text-[var(--ink-muted)] hover:text-[var(--ink)]"}`}
 			>

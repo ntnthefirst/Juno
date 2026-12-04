@@ -3362,3 +3362,48 @@ window gains a channel for the second one so several move in one go.
 **What would reverse this:** a drop that files in the wrong place more often
 than Move to does, for which the answer is a confirmation in the toast with
 Undo, not taking the drop away.
+
+## 91. Notes become pages
+
+The owner took Notes off the rail to make the app simpler. A page already does
+everything a note did: it has a title, it is written in blocks (text, headings,
+bullets, checklists, tables, pictures), it saves as it is typed, and it belongs
+to a client, a project or nothing like any other document (decision 62). Two
+places to write the same thing was the cost, and the second one had less in it.
+
+- **Every note is written again as a page, once, on launch** (`services/notes-to-pages.ts`,
+  called in `main.ts` after the migrations and the seed). Each live note becomes
+  a page through `pages.create`, in one transaction, and the note is soft
+  deleted. A note linked to a project lands on that project's Documents tab and
+  brings the project's client along, as any document does (decision 48). A note
+  linked to a client lands on that client's Documents tab. A note with neither
+  lands in Files. A note whose client or project has since gone is kept in
+  Files rather than dropped. A second launch finds no live note and changes
+  nothing.
+- **The words come across, and so do the dates.** The title, `created_at` and
+  `updated_at` carry over. A checklist line becomes a to-do block, a heading, a
+  bullet and a pipe table become theirs, bold, italic and a safe link keep
+  their marks, and anything blocks cannot express (a numbered item, a quote, a
+  line of code) stays a text block with its words. A title that is already
+  taken in that place gets "(2)", as a document does, and a note with no title
+  is called "Untitled note". Pinning is dropped: pages have no pin.
+- **The `notes` table and its migration stay.** Rows are soft deleted, so the
+  schema did not change and no migration was needed. Nothing reads the table
+  but the conversion.
+- **`notes.*` is gone from the agent surface.** An agent writes and reads what
+  used to be a note with `pages.create`, `pages.get` and `pages.update`, and
+  finds, copies, moves and deletes it with `documents.*`, which already had the
+  rows and the confirmation rules. Recent no longer keeps a note, the palette
+  has no Notes tab, and the Note right-click menu is the file menu of a page.
+- **The rail is six places and Settings** (Overview, Calendar, Clients,
+  Projects, Mail, Files). Files is Ctrl or Cmd 6 and the Agent 7. The tray and
+  the global shortcut that made a note now make a page in Files, and the
+  setting keeps its stored name so nothing has to be migrated.
+- **A project opens on its Documents tab.** The tab that was called Notes held
+  more than the notes (the project's own text, its details, links and
+  commands), so it stays, called Overview, and the project's own text field is
+  unchanged.
+
+**What would reverse this:** owners who miss a place for something short and
+loose, for which a page with no title opened from a keystroke is the answer
+before a screen is.

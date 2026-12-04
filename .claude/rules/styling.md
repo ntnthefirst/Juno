@@ -187,7 +187,7 @@ which is the record's name while one is open, after the way back and a slash.
 At the right are the screen's own actions, New as a text button, the record's
 "...", a divider and the agent. **New offers what the screen starts and nothing
 else** (frames in section 22). Where a screen starts one kind of record
-(`NEW_AT_RIGHT` in `app/screens.ts`: Notes, Clients, Projects, Reminders) it
+(`NEW_AT_RIGHT` in `app/screens.ts`: Files, Clients, Projects, Reminders) it
 makes that at once. Where it starts several it opens that screen's own menu
 from `NEW_MENUS`: Mail (New message, Styled mail, then New folder, New mailbox
 rule, New intro or outro) and Calendar (New event, New reminder, then Subscribe
@@ -210,8 +210,8 @@ because its whole payload is read there first (`review` on the request's words,
 decided in the service).
 
 **A list's search is in the title bar** (`app/TitleSearch.tsx`), first in the
-right slot, on every screen that filters a list: Clients, Projects, Mail,
-Notes and Files. Ctrl or Cmd F puts the cursor in
+right slot, on every screen that filters a list: Clients, Projects, Mail
+and Files. Ctrl or Cmd F puts the cursor in
 it; an open message or page finds inside itself with the same keys instead, by
 listening on the document, which hears the key first. Ctrl or Cmd Shift F
 opens the palette, like Ctrl or Cmd K. A list's filters are behind the funnel
@@ -226,8 +226,8 @@ no expanded state, no toggle, no drawer and no setting for any of them: the
 name of an entry is in its tooltip (`components/Tooltip.tsx`, drawn by the
 application, not the native `title`) and in its `aria-label`.
 
-- **Seven places on top, Settings at the bottom.** Overview, Calendar, Clients,
-  Projects, Mail, Notes, Files; then Settings. `app/screens.ts` lists them.
+- **Six places on top, Settings at the bottom.** Overview, Calendar, Clients,
+  Projects, Mail, Files; then Settings. `app/screens.ts` lists them.
   Documents live on a client's and a project's Documents tab (decision 81),
   and Files holds the owner's own, kept under neither (decision 82); an
   eighth place is a decision, not an edit. The agent is in the title bar, at

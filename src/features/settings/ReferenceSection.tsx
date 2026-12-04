@@ -256,7 +256,7 @@ function SetEditor({
 						<li
 							key={item.id}
 							style={{ minHeight: "var(--row-height)" }}
-							className={`flex items-center justify-between gap-3 border-b text-dense hover:bg-[var(--hover)] ${
+							className={`flex items-center justify-between gap-3 border-b text-dense transition-colors duration-[var(--duration-fast)] ease-[var(--ease)] hover:bg-[var(--hover)] ${
 								hidden ? "border-dashed border-[var(--line)] opacity-70" : "border-[var(--line)]"
 							}`}
 						>

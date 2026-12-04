@@ -70,7 +70,7 @@ export function SettingsNav({
 								onQuery("");
 								searchRef.current?.focus();
 							}}
-							className="inline-flex h-7 w-7 flex-none items-center justify-center rounded-[var(--radius-sm)] text-[var(--ink-muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)] focus-visible:outline-2 focus-visible:outline-[var(--focus)]"
+							className="inline-flex h-7 w-7 flex-none items-center justify-center rounded-[var(--radius-sm)] text-[var(--ink-muted)] transition-[color,background-color,transform] duration-[var(--duration-fast)] ease-[var(--ease)] active:scale-90 hover:bg-[var(--hover)] hover:text-[var(--ink)] focus-visible:outline-2 focus-visible:outline-[var(--focus)]"
 						>
 							<Icon name="close" size={12} />
 						</button>

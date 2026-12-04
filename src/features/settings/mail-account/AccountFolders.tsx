@@ -34,7 +34,7 @@ export function AccountFolders({ folders, onChanged }: AccountFoldersProps) {
 					{folders.map((folder) => (
 						<li key={folder.id}>
 							<label
-								className="flex cursor-pointer items-center gap-3 rounded-[var(--radius-md)] px-2 hover:bg-[var(--hover)]"
+								className="flex cursor-pointer items-center gap-3 rounded-[var(--radius-md)] px-2 transition-colors duration-[var(--duration-fast)] ease-[var(--ease)] hover:bg-[var(--hover)]"
 								style={{ height: "var(--row-height)" }}
 							>
 								<Checkbox checked={folder.syncEnabled} onChange={() => void toggle(folder)} />

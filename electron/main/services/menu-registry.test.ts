@@ -18,7 +18,6 @@ import * as accounts from "./mail-accounts";
 import * as outbox from "./mail-outbox";
 import { configureCredentialStore, MemoryCredentialStore } from "./mail-credentials";
 import { configureMailThreads } from "./mail-threads";
-import * as notes from "./notes";
 import * as pages from "./pages";
 import { entriesFor } from "./menu-registry";
 import * as projects from "./projects";
@@ -103,7 +102,7 @@ describe("event and client menus", () => {
 	it("gives every entry a picture the menu can draw", async () => {
 		const client = await clients.create({ name: "Obet" }, db);
 		const reminder = await reminders.create({ title: "Call", dueOn: "2099-01-01" }, db);
-		for (const entry of [...(await ask("client", client.id)), ...(await ask("reminder", reminder.id)), ...(await ask("blank", "notes"))]) {
+		for (const entry of [...(await ask("client", client.id)), ...(await ask("reminder", reminder.id))]) {
 			expect(MENU_ICONS as readonly string[]).toContain(entry.icon);
 		}
 	});
@@ -131,17 +130,9 @@ describe("menus for several selected rows", () => {
 		expect(ids(await ask("project", project.id, "several"))).toEqual(["archive", "delete"]);
 	});
 
-	it("offers Duplicate and Delete for several notes, and nothing once the note is gone", async () => {
-		const note = await notes.create({ title: "Prices" }, db);
-		expect(ids(await ask("note", note.id, "several"))).toEqual(["duplicate", "delete"]);
-		await notes.remove(note.id, db);
-		expect(await ask("note", note.id, "several")).toEqual([]);
-	});
-
 	it("names an icon the renderer has for every entry", async () => {
 		const client = await clients.create({ name: "Obet" }, db);
-		const note = await notes.create({ title: "Prices" }, db);
-		for (const entry of [...(await ask("client", client.id, "several")), ...(await ask("note", note.id, "several"))]) {
+		for (const entry of await ask("client", client.id, "several")) {
 			if (entry.icon) expect(MENU_ICONS).toContain(entry.icon);
 		}
 	});
@@ -158,9 +149,9 @@ describe("project, add and block menus", () => {
 		expect(detail.find((entry) => entry.id === "open-folder")?.accelerator).toBe("CommandOrControl+O");
 	});
 
-	it("offers the five things that can be added to a project", async () => {
+	it("offers the four things that can be added to a project", async () => {
 		const project = await projects.create({ name: "Site" }, db);
-		expect(ids(await ask("add", project.id))).toEqual(["add-mail", "add-time", "add-event", "add-file", "add-note"]);
+		expect(ids(await ask("add", project.id))).toEqual(["add-mail", "add-time", "add-event", "add-file"]);
 		expect(await ask("add", "missing")).toEqual([]);
 	});
 
@@ -174,24 +165,11 @@ describe("project, add and block menus", () => {
 	});
 });
 
-describe("note menu", () => {
-	it("offers Pin on a note and Unpin once it is pinned, and nothing for a note that is gone", async () => {
-		const note = await notes.create({ title: "Prices" }, db);
-		expect(ids(await ask("note", note.id))).toEqual(["pin-note", "duplicate-note", "move-to-project", "delete"]);
-		await notes.update(note.id, { pinned: true }, db);
-		expect(ids(await ask("note", note.id))[0]).toBe("unpin-note");
-		await notes.remove(note.id, db);
-		expect(await ask("note", note.id)).toEqual([]);
-	});
-
+describe("page menu", () => {
 	it("gives a page only what a page can do, since it has no file", async () => {
 		configureClipboard(memoryClipboard());
 		const page = await pages.create({}, db);
 		expect(ids(await ask("file", page.document.id))).toEqual(["open", "copy", "duplicate", "rename", "copy-to", "move-to", "delete"]);
-	});
-
-	it("starts the Notes blank menu with a note, and leaves pages to a Documents tab", async () => {
-		expect(ids(await ask("blank", "notes")).slice(0, 2)).toEqual(["new-note", "new-event"]);
 	});
 });
 

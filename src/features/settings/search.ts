@@ -106,7 +106,7 @@ export const SETTING_ENTRIES: SettingEntry[] = [
 		tab: "general",
 		anchor: "desktop",
 		title: "Notifications and tray",
-		description: "Toasts, the tray icon, the taskbar badge and the shortcut for a new note.",
+		description: "Toasts, the tray icon, the taskbar badge and the shortcut for a new page.",
 		keywords: [
 			"notification",
 			"notifications",
@@ -121,7 +121,7 @@ export const SETTING_ENTRIES: SettingEntry[] = [
 			"shortcut",
 			"hotkey",
 			"global shortcut",
-			"new note",
+			"new page",
 			"background",
 			"keep running",
 			"close window",

@@ -10,7 +10,7 @@ import { CardSkeleton } from "../../components/CardSkeleton";
 
 /**
  * Notifications and tray. Windows toasts, the tray icon, the taskbar badge and
- * the shortcut for a new note. Whether closing the window keeps Juno running is
+ * the shortcut for a new page. Whether closing the window keeps Juno running is
  * the same setting as Settings > MCP > Server, shown here because it is what a
  * person looks for next to the tray.
  */
@@ -85,7 +85,7 @@ export function DesktopSection() {
 		<Section
 			title="Notifications and tray"
 			anchor="desktop"
-			description="Toasts, the tray icon, the taskbar badge and a shortcut for a new note. Nothing here sends anything off this computer."
+			description="Toasts, the tray icon, the taskbar badge and a shortcut for a new page. Nothing here sends anything off this computer."
 		>
 			{view === null ? (
 				<CardSkeleton lines={4} framed={false} />
@@ -112,7 +112,7 @@ export function DesktopSection() {
 						description={
 							view.keepRunning
 								? "The icon stays while Juno runs without a window, whatever this says."
-								: "Open Juno, start a new note or quit from the notification area."
+								: "Open Juno, start a new page or quit from the notification area."
 						}
 						checked={view.settings.tray || view.keepRunning}
 						disabled={busy || view.keepRunning}
@@ -128,7 +128,7 @@ export function DesktopSection() {
 
 					<div>
 						<Toggle
-							label="Shortcut for a new note"
+							label="Shortcut for a new page"
 							description="Works from any program while Juno is running. Off until you turn it on."
 							checked={view.settings.newNoteShortcut.enabled}
 							disabled={busy}

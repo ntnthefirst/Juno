@@ -24,7 +24,7 @@ import { registerGeocodingIpc } from "./geocoding";
 import { registerLockIpc } from "./lock";
 import { registerMailIpc } from "./mail";
 import { registerMenuIpc } from "./menu";
-import { registerNotesIpc } from "./notes";
+import { registerPagesIpc } from "./pages";
 import { registerProjectsIpc } from "./projects";
 import { registerReferenceIpc } from "./reference";
 import { registerRemindersIpc } from "./reminders";
@@ -55,7 +55,7 @@ export function registerAllIpc(): void {
 	registerContactsIpc();
 	registerProjectsIpc();
 	registerTimeIpc();
-	registerNotesIpc();
+	registerPagesIpc();
 	registerSearchIpc();
 	registerRecentIpc();
 	registerReferenceIpc();

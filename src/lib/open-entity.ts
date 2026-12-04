@@ -16,7 +16,6 @@ export type OpenTarget =
 	 * project's Documents tab too.
 	 */
 	| { kind: "document"; id: string; name: string }
-	| { kind: "note"; id: string }
 	| { kind: "thread"; id: string; messageId: string | null }
 	/**
 	 * An event, shown in its panel on the calendar. `date` (YYYY-MM-DD) is the
@@ -37,8 +36,6 @@ export function screenFor(target: OpenTarget): ScreenId {
 		case "document":
 			// Never landed on: the shell draws a document over the screen in view.
 			return "files";
-		case "note":
-			return "notes";
 		case "thread":
 		case "compose":
 			return "mail";

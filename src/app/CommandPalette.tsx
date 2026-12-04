@@ -14,8 +14,6 @@ import { leadParticipant } from "../features/mail/format";
 import type { ScreenAction } from "../lib/screen-actions";
 import type { ScreenId } from "./screens";
 import { belongsTo } from "../features/documents/belongs-to";
-import { noteTitleFallback } from "../features/notes/note-format";
-import { listAllNotes } from "../lib/list-all-notes";
 
 type PaletteItem = {
 	id: string;
@@ -33,14 +31,13 @@ type PaletteItem = {
 type Section = { title: string; items: PaletteItem[] };
 
 /** Where a search looks. Tab moves along these, the way the tabs under the box do. */
-type Scope = "all" | "client" | "project" | "mail" | "note" | "document";
+type Scope = "all" | "client" | "project" | "mail" | "document";
 
 const SCOPES: { id: Scope; label: string }[] = [
 	{ id: "all", label: "All" },
 	{ id: "client", label: "Clients" },
 	{ id: "project", label: "Projects" },
 	{ id: "mail", label: "Mail" },
-	{ id: "note", label: "Notes" },
 	{ id: "document", label: "Documents" },
 ];
 
@@ -59,14 +56,12 @@ const RECORD_LABEL: Record<string, string> = {
 	clients: "Clients",
 	projects: "Projects",
 	mail: "Mail",
-	note: "Notes",
 	documents: "Documents",
 };
 
 const loadClients = () => listAllClients();
 const loadProjects = () => window.juno.projects.list();
 const loadDocuments = () => window.juno.documents.list();
-const loadNotes = () => listAllNotes();
 
 /** How many of each kind of record are offered under All. More is scrolling, not finding. */
 const PER_KIND = 4;
@@ -97,7 +92,6 @@ export function CommandPalette({ onClose, onNavigate, onNew, onSettings, onLock,
 	const clients = useLoaded(loadClients);
 	const projects = useLoaded(loadProjects);
 	const documents = useLoaded(loadDocuments);
-	const notes = useLoaded(loadNotes);
 
 	// What had focus before, so closing hands it back instead of dropping it on the page.
 	useEffect(() => {
@@ -144,7 +138,6 @@ export function CommandPalette({ onClose, onNavigate, onNew, onSettings, onLock,
 			{ id: "go-projects", label: "Projects", icon: "projects", keys: comboKeys("projects"), keywords: "work jobs", run: go("projects") },
 			{ id: "go-mail", label: "Mail", icon: "mail", keys: comboKeys("mail"), keywords: "inbox email messages", run: go("mail") },
 			{ id: "go-styled-mail", label: "Styled mail", icon: "styled-mail", keywords: "mail templates email layouts designs start from copy", run: () => onNew("mail", "styled-mail") },
-			{ id: "go-notes", label: "Notes", icon: "note", keys: comboKeys("notes"), keywords: "jottings checklist write", run: go("notes") },
 			{ id: "go-files", label: "Files", icon: "documents", keys: comboKeys("files"), keywords: "own files documents terms logo spreadsheet no client", run: go("files") },
 			{ id: "go-reminders", label: "Reminders", icon: "reminders", keys: formatCombo(COMBOS.reminders), keywords: "tasks due todo", run: go("reminders") },
 			{ id: "go-agent", label: "Agent", icon: "agent", keys: comboKeys("agent"), keywords: "assistant mcp connection requests", run: go("agent") },
@@ -152,7 +145,7 @@ export function CommandPalette({ onClose, onNavigate, onNew, onSettings, onLock,
 		];
 
 		const create: PaletteItem[] = [
-			{ id: "new-note", label: "New note", icon: "add", keywords: "write jot checklist", run: () => onNew("notes") },
+			{ id: "new-page", label: "New page", icon: "add", keywords: "write note jot checklist", run: () => onNew("files") },
 			{ id: "new-reminder", label: "New reminder", icon: "add", keywords: "task due", run: () => onNew("reminders") },
 			{ id: "new-event", label: "New event", icon: "add", keywords: "appointment calendar", run: () => onNew("calendar") },
 			{ id: "new-client", label: "New client", icon: "add", keywords: "customer company", run: () => onNew("clients") },
@@ -228,22 +221,6 @@ export function CommandPalette({ onClose, onNavigate, onNew, onSettings, onLock,
 				: [];
 		if (documentRows.length > 0) result.push({ title: "Documents", items: documentRows });
 
-		const noteRows =
-			(scope === "all" || scope === "note") && notes.status === "ready"
-				? rank(
-						notes.value.map((note): PaletteItem => ({
-							id: `note-${note.id}`,
-							label: note.title || noteTitleFallback(note.body),
-							detail: note.clientName ?? note.projectName ?? "",
-							record: "note",
-							keywords: note.body.slice(0, 400),
-							run: () => requestOpen({ kind: "note", id: note.id }),
-						})),
-						term,
-					).slice(0, cap)
-				: [];
-		if (noteRows.length > 0) result.push({ title: "Notes", items: noteRows });
-
 		// Only the answer to what is typed now: the one for the word before it is stale.
 		const mailRows =
 			(scope === "all" || scope === "mail") && mail && mail.query === term
@@ -261,7 +238,7 @@ export function CommandPalette({ onClose, onNavigate, onNew, onSettings, onLock,
 		if (mailRows.length > 0) result.push({ title: "Mail", items: mailRows });
 
 		return result;
-	}, [term, scope, clients, projects, documents, notes, mail, onNavigate, onNew, onSettings, onLock, onHelp]);
+	}, [term, scope, clients, projects, documents, mail, onNavigate, onNew, onSettings, onLock, onHelp]);
 
 	const flat = useMemo(() => sections.flatMap((section) => section.items), [sections]);
 
@@ -272,7 +249,6 @@ export function CommandPalette({ onClose, onNavigate, onNew, onSettings, onLock,
 		((looksIn("client") && clients.status === "loading") ||
 			(looksIn("project") && projects.status === "loading") ||
 			(looksIn("document") && documents.status === "loading") ||
-			(looksIn("note") && notes.status === "loading") ||
 			(looksIn("mail") && term.length >= MIN_MAIL_QUERY && mail?.query !== term));
 	const index = Math.min(active, Math.max(0, flat.length - 1));
 

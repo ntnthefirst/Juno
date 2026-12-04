@@ -31,7 +31,6 @@ import { editScheduleForm, type ScheduleForm } from "../calendar/schedule-form";
 import { scheduleRows, type ScheduleRow } from "../calendar/schedule-rows";
 import { DocumentsPanel } from "../documents/DocumentsPanel";
 import type { DocumentTakeoverRequest } from "../documents/DocumentTakeover";
-import { LinkedNotes } from "../notes/LinkedNotes";
 import { AssetList } from "./AssetList";
 import { FileQuickLook } from "../../components/FileQuickLook";
 import { fileTypeLabel } from "../../lib/file-type";
@@ -108,7 +107,7 @@ function typingIn(target: EventTarget | null): boolean {
  *
  * It takes the whole working area rather than sitting beside the list. The
  * header names it and offers Add and the "..." menu; six tabs hold the rest.
- * Notes is the first, with the details beside it and the links and commands
+ * Overview is the first, with the details beside it and the links and commands
  * below. Documents holds its documents and, under them, the project's own
  * files. The trail in the title bar says where you are and how to get back.
  */
@@ -367,11 +366,6 @@ export function ProjectDetail({
 		"add-time": () => onTimeForm(null),
 		"add-event": () => addEvent(),
 		"add-file": () => void act(() => window.juno.projects.assets.choose(current.id, "managed"), true),
-		"add-note": () => {
-			onTabChange("activity");
-			// The editor is on the tab that is about to draw, so it is found a moment later.
-			window.setTimeout(() => document.querySelector<HTMLElement>("[aria-label='Project notes']")?.focus(), 60);
-		},
 	};
 
 	const moreHandlers: MenuHandlers = {
@@ -615,8 +609,6 @@ export function ProjectDetail({
 								<MarkdownNotes text={current.description} />
 							</section>
 						) : null}
-
-						<LinkedNotes projectId={current.id} />
 
 				<section>
 					<SectionHeading

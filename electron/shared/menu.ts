@@ -20,7 +20,6 @@ export const MENU_KINDS = [
 	"project",
 	"add",
 	"block",
-	"note",
 	"outbox",
 	/** A card in the Start from list of styled mail: an earlier mail, or a saved design. */
 	"styled",
@@ -30,7 +29,7 @@ export const MENU_KINDS = [
 export type MenuKind = (typeof MENU_KINDS)[number];
 
 /** A blank area is named by the screen it is on, so the menu can start with what belongs there. */
-export const BLANK_AREAS = ["overview", "reminders", "calendar", "clients", "projects", "mail", "notes", "documents"] as const;
+export const BLANK_AREAS = ["overview", "reminders", "calendar", "clients", "projects", "mail", "documents"] as const;
 export type BlankArea = (typeof BLANK_AREAS)[number];
 
 /** The two block menus in the composer toolbar. */
@@ -91,7 +90,6 @@ export const MENU_ACTIONS = [
 	"new-client",
 	"new-project",
 	"new-page",
-	"move-to-project",
 	"new-message",
 	"send-mail",
 	"retry",
@@ -113,7 +111,6 @@ export const MENU_ACTIONS = [
 	"add-time",
 	"add-event",
 	"add-file",
-	"add-note",
 	"edit-block",
 	"new-block",
 	"manage-blocks",
@@ -137,7 +134,7 @@ export const MENU_ACTIONS = [
 export type MenuAction = (typeof MENU_ACTIONS)[number];
 
 /** What the main process does itself, through the same services the buttons use. */
-export const MENU_MAIN_ACTIONS = ["snooze-tomorrow", "open-in-default-app", "open-folder", "copy-path", "pin-note", "unpin-note", "duplicate-note", "duplicate-event", "archive-client", "download-file"] as const;
+export const MENU_MAIN_ACTIONS = ["snooze-tomorrow", "open-in-default-app", "open-folder", "copy-path", "duplicate-event", "archive-client", "download-file"] as const;
 export type MenuMainAction = (typeof MENU_MAIN_ACTIONS)[number];
 
 export type MenuOutcome =

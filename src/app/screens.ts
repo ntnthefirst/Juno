@@ -4,7 +4,6 @@ import type { ScreenAction } from "../lib/screen-actions";
 export type ScreenId =
 	| "calendar"
 	| "mail"
-	| "notes"
 	| "files"
 	| "clients"
 	| "projects"
@@ -37,7 +36,6 @@ export function isMode(id: string): id is ModeId {
 export const SCREEN_LABELS: Record<ScreenId, string> = {
 	calendar: "Calendar",
 	mail: "Mail",
-	notes: "Notes",
 	files: "Files",
 	clients: "Clients",
 	projects: "Projects",
@@ -77,7 +75,6 @@ export const NEW_ON: Partial<Record<ScreenId, { screen: ScreenId; label: string 
 	clients: { screen: "clients", label: "New client" },
 	projects: { screen: "projects", label: "New project" },
 	mail: { screen: "mail", label: "New message" },
-	notes: { screen: "notes", label: "New note" },
 	files: { screen: "files", label: "New page" },
 };
 
@@ -98,7 +95,7 @@ export type NewMenuEntry = {
  * does: it asks the screen that owns the record to open its form.
  */
 export const NEW_MENU: NewMenuEntry[] = [
-	{ screen: "notes", label: "New note", icon: "note" },
+	{ screen: "files", label: "New page", icon: "documents" },
 	{ screen: "calendar", label: "New event", icon: "calendar" },
 	{ screen: "clients", label: "New client", icon: "clients" },
 	{ screen: "projects", label: "New project", icon: "projects" },
@@ -141,4 +138,4 @@ export const NEW_OWN_ICON: Record<string, IconName> = {
  * screen with its own list in `NEW_MENUS` opens that, and any other screen
  * opens the whole New menu.
  */
-export const NEW_AT_RIGHT: ScreenId[] = ["notes", "files", "clients", "projects", "reminders"];
+export const NEW_AT_RIGHT: ScreenId[] = ["files", "clients", "projects", "reminders"];

@@ -237,9 +237,6 @@ async function seed(window: BrowserWindow): Promise<Record<string, number>> {
 		for (let i = 0; i < 150; i++) {
 			projects.push(await b.projects.create({ name: "Perf project " + String(i).padStart(3, "0"), clientId: clients[i % 40].id }));
 		}
-		for (let i = 0; i < 300; i++) {
-			await b.notes.create({ title: "Perf note " + i, body: "Regel een\\nRegel twee\\nRegel drie", clientId: i % 3 === 0 ? clients[i % 40].id : null });
-		}
 		const today = new Date();
 		for (let i = 0; i < 400; i++) {
 			const day = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 60 + Math.floor(i / 3));
@@ -318,7 +315,7 @@ async function screens(window: BrowserWindow): Promise<void> {
 			const out = [];
 			// The words that say the screen's own records have arrived, which a
 			// screen with no skeleton cannot otherwise be told apart from loaded.
-			const expect = { overview: "", calendar: "Perf event", clients: "Perf client", projects: "Perf project", mail: "Perf thread", notes: "Perf note", files: "Perf own" };
+			const expect = { overview: "", calendar: "Perf event", clients: "Perf client", projects: "Perf project", mail: "Perf thread", files: "Perf own" };
 			for (const id of Object.keys(expect)) {
 				await wait(300);
 				takeLong();
@@ -369,14 +366,13 @@ async function records(window: BrowserWindow): Promise<void> {
 		{ name: "documents", screen: "clients", selector: documentsTab.selector, text: documentsTab.text, before: [{ selector: row, text: "Perf client 006" }] },
 		{ name: "file", screen: "clients", selector: "main [data-explorer-item]", text: "Perf file 010", before: [{ selector: row, text: "Perf client 006" }, documentsTab], held: true },
 		{ name: "page", screen: "clients", selector: "main [data-explorer-item]", text: "Perf page 05", before: [{ selector: row, text: "Perf client 005" }, documentsTab], held: true },
-		{ name: "note", screen: "notes", selector: "main [data-list-row]", text: "Perf note 29" },
 	];
 	for (const step of steps) {
 		const ipc = startIpcTimings();
 		const result = (await window.webContents.executeJavaScript(`(async () => {
 			${HELPERS}
 			// A row of a list is selected by a click and opened by a double click.
-			// Mail and Notes show the selected row beside the list, so there the
+			// Mail shows the selected row beside the list, so there the
 			// click is the whole act.
 			const doubled = ${step.screen === "clients" || step.screen === "projects"};
 			const open = (node) => {

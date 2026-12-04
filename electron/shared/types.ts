@@ -931,7 +931,7 @@ export interface DesktopView {
 }
 
 /** What the main process asks the main window to do for it. Only sent while Juno is unlocked. */
-export type ShellRequest = { kind: "agent" } | { kind: "new-note" };
+export type ShellRequest = { kind: "agent" } | { kind: "new-page" };
 
 export interface McpServerSettings {
 	/** On by default: the point of it is that an agent can just be pointed at it. */
@@ -1101,7 +1101,7 @@ export interface SearchHit {
 	on?: IsoDate | null;
 }
 
-export type RecentKind = "client" | "project" | "document" | "thread" | "note";
+export type RecentKind = "client" | "project" | "document" | "thread";
 
 /** A record opened lately, with the name and place the menu draws. */
 export interface RecentItem {
@@ -3955,47 +3955,6 @@ export interface ClaudeDesktopSetup {
 	/** Whether the system handed the file to a program, which is Claude when it is installed. */
 	opened: boolean;
 	url: string;
-}
-
-/* ------------------------------------------------------------------- notes */
-
-/** A note, with the names of what it belongs to so a row needs no second read. */
-export interface Note extends Standard {
-	title: string;
-	/** Markdown. A checklist is `- [ ] item` and `- [x] item`. */
-	body: string;
-	clientId: string | null;
-	clientName: string | null;
-	projectId: string | null;
-	projectName: string | null;
-	/** Set while the note is pinned to the top of the list. */
-	pinnedAt: Iso | null;
-}
-
-export interface NoteInput {
-	title?: string;
-	body?: string;
-	clientId?: string | null;
-	projectId?: string | null;
-}
-
-export interface NotePatch extends NoteInput {
-	pinned?: boolean;
-}
-
-export interface NoteQuery {
-	clientId?: string;
-	projectId?: string;
-	/** At most this many, newest edit first. Default 200. */
-	limit?: number;
-	/** Rows to skip, for the next page. */
-	offset?: number;
-}
-
-/** A hit of a search over notes, with the words around it. */
-export interface NoteHit {
-	note: Note;
-	snippet: string;
 }
 
 /* ------------------------------------------------------------------- pages */

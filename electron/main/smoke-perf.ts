@@ -315,7 +315,7 @@ async function screens(window: BrowserWindow): Promise<void> {
 			const out = [];
 			// The words that say the screen's own records have arrived, which a
 			// screen with no skeleton cannot otherwise be told apart from loaded.
-			const expect = { overview: "", calendar: "Perf event", clients: "Perf client", projects: "Perf project", mail: "Perf thread", files: "Perf own" };
+			const expect = { calendar: "Perf event", clients: "Perf client", projects: "Perf project", mail: "Perf thread", files: "Perf own" };
 			for (const id of Object.keys(expect)) {
 				await wait(300);
 				takeLong();
@@ -330,7 +330,7 @@ async function screens(window: BrowserWindow): Promise<void> {
 				const time = await settle(start);
 				out.push({ id, shown,  ...time, ...takeLong(), nodes: document.querySelectorAll("main *").length, ...takeFrames() });
 			}
-			nav("overview").click();
+			nav("mail").click();
 			await wait(400);
 			return out;
 		})()`)) as Array<Record<string, number | string>>;
@@ -357,7 +357,7 @@ async function records(window: BrowserWindow): Promise<void> {
 	const documentsTab = { selector: "main [role=tab]", text: "Documents" };
 	// `held`: one click on a file or a page is held for the double-click time
 	// before it opens (lib/click-timing.ts), so the figure waits that out and
-	// includes it, as the person does. A client and a project open on a double
+	// includes it, as the person does. A client and a project open on one
 	// click, which is what `open` below makes of a row of theirs.
 	const steps: Array<{ name: string; screen: string; selector: string; text: string; before?: { selector: string; text: string }[]; held?: boolean }> = [
 		{ name: "client", screen: "clients", selector: "main tbody tr", text: "Perf client 007" },
@@ -371,14 +371,9 @@ async function records(window: BrowserWindow): Promise<void> {
 		const ipc = startIpcTimings();
 		const result = (await window.webContents.executeJavaScript(`(async () => {
 			${HELPERS}
-			// A row of a list is selected by a click and opened by a double click.
-			// Mail shows the selected row beside the list, so there the
-			// click is the whole act.
-			const doubled = ${step.screen === "clients" || step.screen === "projects"};
-			const open = (node) => {
-				node.click();
-				if (doubled && node.matches("[data-list-row]")) node.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
-			};
+			// One click on a row of a list opens it, and Mail shows the
+			// selected row beside the list, so the click is the whole act.
+			const open = (node) => node.click();
 			nav(${JSON.stringify(step.screen)}).click();
 			await settle(performance.now());
 			for (const before of ${JSON.stringify(step.before ?? [])}) {
@@ -413,7 +408,7 @@ async function records(window: BrowserWindow): Promise<void> {
 			if (changes === 0) return { missing: 1 };
 			const out = { ...time, ...takeLong(), ...takeFrames() };
 			document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-			nav("overview").click();
+			nav("mail").click();
 			await wait(400);
 			return out;
 		})()`)) as Record<string, number>;
@@ -455,7 +450,7 @@ async function records(window: BrowserWindow): Promise<void> {
 			}
 		}
 		const out = { rows, first_row_ms: first, all_rows_ms: all, frame_mean: Math.round(frames.reduce((a, b) => a + b, 0) / Math.max(1, frames.length)), frame_worst: Math.round(Math.max(0, ...frames)), ...takeLong(), ...takeFrames() };
-		nav("overview").click();
+		nav("mail").click();
 		await wait(400);
 		return out;
 	})()`)) as Record<string, number>;

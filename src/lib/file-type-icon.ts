@@ -88,6 +88,21 @@ const ALIASES: Record<string, FileTypeIconKey> = {
 	mpg: "mp4",
 	mpeg: "mp4",
 	wmv: "avi",
+	markdown: "md",
+	oga: "ogg",
+	opus: "ogg",
+	ogv: "webm",
+	heif: "heic",
+	psd: "image",
+	dng: "image",
+	cr2: "image",
+	cr3: "image",
+	nef: "image",
+	arw: "image",
+	yaml: "txt",
+	yml: "txt",
+	toml: "txt",
+	log: "txt",
 };
 
 /** Lower case, no dot. Empty when the name has no extension. */

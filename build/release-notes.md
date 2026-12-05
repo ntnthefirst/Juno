@@ -2,6 +2,24 @@
 
 Newest first. The rules for writing an entry are in `.claude/rules/release-notes.md`.
 
+## 1.4.13
+Released: 2026-12-05
+
+A file's preview shows many more kinds of file, from a saved mail to a voice memo.
+
+### New
+- Audio and video play in the preview: MP3, WAV, M4A, FLAC, Ogg, MP4, MOV and WebM.
+- A saved mail message (.eml) shows as the message, with its pictures and no remote content.
+- A calendar file (.ics) lists its events, and a contact file (.vcf) lists its cards.
+- A ZIP lists what is inside it, without unpacking anything.
+- Markdown shows formatted, with headings, lists, quotes, code and tables.
+- TSV and OpenDocument spreadsheets (.ods) show as a table, like a CSV.
+- A font file shows a sample of the font at several sizes.
+
+### Improvements
+- A file Juno cannot show says what kind of file it is, such as a 3D model or a program.
+- The Type column names many more kinds of file.
+
 ## 1.4.12
 Released: 2026-12-04
 

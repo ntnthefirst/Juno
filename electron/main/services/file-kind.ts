@@ -20,6 +20,23 @@ export type FileFamily =
 	| "image"
 	| "svg"
 	| "iwork"
+	/** Markdown, drawn as the text it formats. */
+	| "markdown"
+	/** A saved mail message (`.eml`), drawn as the message with the mail sanitiser's rules. */
+	| "message"
+	/** An `.ics` file, shown as its events. */
+	| "calendar"
+	/** A `.vcf` file, shown as its cards. */
+	| "contacts"
+	/** A ZIP, listed by what is inside it and never unpacked. */
+	| "archive"
+	/** An OpenDocument spreadsheet, shown as its cells like a workbook. */
+	| "open-sheet"
+	/** Played by the player Chromium has. */
+	| "audio"
+	| "video"
+	/** A font, shown as a specimen. */
+	| "font"
 	| "other";
 
 /** Pictures every window can draw from bytes as they are. */
@@ -68,10 +85,25 @@ const TEXT_EXTENSIONS = new Set([
 	"sh",
 	"ps1",
 	"bat",
-	"vcf",
-	"ics",
-	"tsv",
+	"vue",
+	"svelte",
+	"lua",
+	"pl",
+	"r",
+	"dart",
+	"scala",
+	"properties",
+	"srt",
+	"vtt",
+	"tex",
+	"diff",
+	"patch",
 ]);
+
+/** Played by the player Chromium has. Matroska and AVI are not: Chromium does not open them. */
+const AUDIO_EXTENSIONS = new Set(["mp3", "wav", "m4a", "aac", "ogg", "oga", "opus", "flac"]);
+const VIDEO_EXTENSIONS = new Set(["mp4", "m4v", "mov", "webm", "ogv"]);
+const FONT_EXTENSIONS = new Set(["ttf", "otf", "woff", "woff2"]);
 
 /** Word formats Word itself opens, and that Juno can only convert through it. */
 const LEGACY_WORD = new Set(["doc", "rtf", "odt"]);
@@ -86,7 +118,17 @@ export function familyOf(fileName: string): FileFamily {
 	if (LEGACY_WORD.has(extension)) return "legacy-word";
 	if (PRESENTATIONS.has(extension)) return "presentation";
 	if (extension === "xlsx" || extension === "xlsm") return "sheet";
-	if (extension === "csv") return "csv";
+	// A TSV is a CSV with tabs, and the CSV reader finds the separator itself.
+	if (extension === "csv" || extension === "tsv") return "csv";
+	if (extension === "ods") return "open-sheet";
+	if (extension === "md" || extension === "markdown") return "markdown";
+	if (extension === "eml") return "message";
+	if (extension === "ics") return "calendar";
+	if (extension === "vcf") return "contacts";
+	if (extension === "zip") return "archive";
+	if (AUDIO_EXTENSIONS.has(extension)) return "audio";
+	if (VIDEO_EXTENSIONS.has(extension)) return "video";
+	if (FONT_EXTENSIONS.has(extension)) return "font";
 	if (extension === "svg") return "svg";
 	if (IMAGE_EXTENSIONS.has(extension)) return "image";
 	if (extension === "pages" || extension === "numbers" || extension === "key") return "iwork";
@@ -94,12 +136,53 @@ export function familyOf(fileName: string): FileFamily {
 	return "other";
 }
 
+/** Families whose bytes are text a person can read as they are, whatever else a preview makes of them. */
+export function isTextual(family: FileFamily): boolean {
+	return family === "text" || family === "markdown" || family === "calendar" || family === "contacts";
+}
+
 /** The media type a version is recorded with. */
 export function mediaTypeFor(fileName: string): string {
 	const extension = extensionOf(fileName);
 	if (extension === "svg") return "image/svg+xml";
-	if (familyOf(fileName) === "text" && mimeTypeOf(fileName) === "application/octet-stream") return "text/plain";
+	if (isTextual(familyOf(fileName)) && mimeTypeOf(fileName) === "application/octet-stream") return "text/plain";
 	return mimeTypeOf(fileName);
+}
+
+/** Kinds of file Juno knows but does not draw, each with what it is called in a sentence. */
+const KNOWN_UNSHOWN: [string[], string][] = [
+	[["msg"], "Outlook keeps this message in its own format"],
+	[["xls", "xlt"], "This is an older Excel workbook, which Juno does not read"],
+	[["7z", "rar", "tar", "gz", "tgz", "bz2", "xz"], "Juno lists what is inside a ZIP, and this archive is another kind"],
+	[["heic", "heif", "tif", "tiff", "psd", "ai", "eps", "indd", "raw", "cr2", "cr3", "nef", "arw", "dng", "orf", "rw2"], "Juno cannot draw this kind of picture itself"],
+	[["mkv", "avi", "wmv", "flv", "mpg", "mpeg", "3gp"], "Juno cannot play this kind of video"],
+	[["wma", "aiff", "aif", "amr", "mid", "midi"], "Juno cannot play this kind of audio"],
+	[["stl", "obj", "ply", "3mf", "gltf", "glb", "fbx", "step", "stp", "iges", "igs", "blend", "skp", "3ds", "dae"], "This is a 3D model, which Juno cannot draw yet"],
+	[["dwg", "dxf"], "This is a CAD drawing, which Juno cannot draw"],
+	[["epub", "mobi"], "This is an e-book, which Juno does not read"],
+	[["exe", "msi", "dmg", "app", "apk", "cmd", "com", "scr", "jar", "dll"], "This is a program, which Juno does not preview"],
+	[["db", "sqlite", "mdb", "accdb"], "This is a database file"],
+	[["one"], "This is a OneNote notebook"],
+	[["vsd", "vsdx"], "This is a Visio drawing"],
+	[["pub"], "This is a Publisher file"],
+	[["sketch", "fig", "xd"], "This is a design file"],
+	[["lnk", "url", "webloc"], "This is a shortcut to somewhere else"],
+	[["p12", "pfx", "pem", "cer", "crt"], "This is a certificate or a key"],
+];
+
+const UNSHOWN_BY_EXTENSION = new Map(KNOWN_UNSHOWN.flatMap(([extensions, what]) => extensions.map((e) => [e, what] as const)));
+
+/**
+ * Why a file has no preview, said for what it is: a 3D model, an archive, a
+ * program. Every sentence ends with what to do.
+ */
+export function unshownReason(fileName: string): string {
+	const extension = extensionOf(fileName);
+	const what = UNSHOWN_BY_EXTENSION.get(extension);
+	if (!what) return "Juno has no preview for this kind of file. Open it to see it.";
+	// A program is not something to open from a preview, so it is not offered.
+	if (what.startsWith("This is a program")) return `${what}.`;
+	return `${what}. Open it in its app to see it.`;
 }
 
 export function isPdfBytes(bytes: Uint8Array): boolean {

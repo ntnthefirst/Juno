@@ -173,6 +173,9 @@ async function convertInJuno(bytes: Uint8Array, fileName: string, title: string)
 			return printHtml({ title, bodyHtml: sheetsToHtml(sheets) });
 		}
 		case "text":
+		case "markdown":
+		case "calendar":
+		case "contacts":
 			if (bytes.length > PREVIEW_LIMITS.maxTextCharacters) throw tooLongToConvert(fileName);
 			return printHtml({ title, bodyHtml: `${TABLE_CSS}<pre class="juno-text">${escapeHtml(decodeText(bytes))}</pre>` });
 		case "image":

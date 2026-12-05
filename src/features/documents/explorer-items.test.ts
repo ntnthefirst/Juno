@@ -65,7 +65,7 @@ describe("typeOf and fileTypeLabel", () => {
 	it("falls back to the declared type, then the extension", () => {
 		expect(fileTypeLabel("scan", "application/pdf")).toBe("PDF");
 		expect(fileTypeLabel("photo", "image/x-raw")).toBe("Image");
-		expect(fileTypeLabel("model.step", "application/octet-stream")).toBe("STEP");
+		expect(fileTypeLabel("model.sat", "application/octet-stream")).toBe("SAT");
 		expect(fileTypeLabel(null, "application/octet-stream")).toBe("File");
 		expect(isPdfFile("contract.PDF", "application/octet-stream")).toBe(true);
 	});

@@ -52,6 +52,8 @@ function contentSecurityPolicy(isDev: boolean): string {
 		// (decision 76), for an <img> as well.
 		`img-src 'self' data: blob: ${ASSET_ORIGIN} ${PREVIEW_ORIGIN}`,
 		"font-src 'self' data:",
+		// A recording a preview plays (decision 95), from the same addresses and nowhere else.
+		`media-src ${PREVIEW_ORIGIN}`,
 		`connect-src ${connect}`,
 		"object-src 'none'",
 		"base-uri 'none'",

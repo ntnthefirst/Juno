@@ -3615,3 +3615,53 @@ answer is to find the read it is missing on being shown. A version of React
 that hides its children some other way does not reverse it: the sheets are
 then hidden twice and slow to come back, which `screen.again` shows, and the
 mark in `kept-sheet.ts` is what to look at.
+
+## 95. A preview for the files a small business meets most
+
+Amends decision 76. A preview knew PDF, Word, PowerPoint, Excel and CSV,
+iWork, pictures and text, and showed everything else by the picture Windows
+draws of it or by nothing. The owner asked for the hundred most used kinds.
+They are listed, each with what Juno does with it, in `docs/file-types.md`.
+
+- **What can be drawn in a shape Juno already has is drawn in it.** A TSV
+  and an OpenDocument spreadsheet are their cells, as a CSV is. A ZIP is a
+  table of what it holds, read from the directory at its end, so nothing in
+  it is inflated, written out or opened. A saved message (`.eml`), a
+  calendar file and a file of contact cards are pages made in the main
+  process, served from `app://preview/` with the same policy as a Word
+  file's: an opaque origin that runs nothing and loads nothing from outside.
+  A font is such a page too, a specimen, with one addition to its policy:
+  `font-src data:`, for the font the page carries in itself.
+- **A message is drawn with the mail rules** (security.md section 4). It is
+  parsed as a message that arrived is, and its HTML goes through the
+  document sanitiser, which keeps no address a link points at and no picture
+  but one inside the message: a picture named by `cid:` is put in its place,
+  and one the message only points at is dropped.
+- **Markdown is drawn by the window**, with no HTML written in it drawn, no
+  link followed and no picture fetched, so it can be found in with Ctrl or
+  Cmd F and zoomed as text is.
+- **Audio and video play in the player Chromium has.** That needs one
+  addition to the window's policy, `media-src` for the preview addresses and
+  nothing else, and the addresses now answer a byte range, which is how the
+  player skips ahead. Nothing plays until it is asked to. A format Chromium
+  does not play (Matroska, AVI, WMV) says so and offers its own app.
+- **A file that has no preview says what it is**: a 3D model, a CAD
+  drawing, an archive Juno does not list, a program. Each sentence ends with
+  what to do, except a program's, which is not something to open from a
+  preview.
+- **Every reader is bounded.** The parsing runs in the file worker, with its
+  time limit; a calendar or a file of cards is not read past 8 MB, a font
+  past 12 MB, and an OpenDocument spreadsheet's "repeated" rows and columns
+  are counted, never written out, so a million blank rows cost nothing.
+- **An agent gets the same words and cells**: a message's headers and text,
+  a calendar's events, the cards, a ZIP's list and an ODS's cells, from
+  `documents.preview`. A recording and a font have no words, and say which
+  kind of preview they have.
+
+Left for later, each with what it would take in `docs/file-types.md`:
+pictures that need a decoder (HEIC, TIFF, PSD, camera raw), older `.xls`,
+Outlook's `.msg`, EPUB, 7-Zip and RAR, and the 3D viewer. The viewer needs
+a library bundled in the window and, for a compressed GLB, WebAssembly,
+which the content policy refuses; that is its own decision. New icons for
+fonts, messages and models are drawn in the Figma file first; until then
+they take the blank page.

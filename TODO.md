@@ -55,42 +55,30 @@ likely memory, with the audit rows in the database), the gate, the Agent tab,
 `host.test.ts` and the permission tests, the rules files, and release notes
 that say plainly what changed about approvals.
 
-### 2. Preview the hundred most used file types
+### 2. The rest of the hundred file types
 
-A preview knows PDF, Word, PowerPoint, Excel and CSV, iWork, pictures (PNG,
-JPEG, GIF, WebP, BMP, ICO, AVIF, SVG) and about fifty text and code types, XML
-and TSV among them, shown as their source (`services/file-kind.ts`,
-`services/file-preview.ts`). Everything else shows its Windows thumbnail or
-nothing. First step: write the list of a hundred, by how often a small
-business meets them, and sort each into one of these.
+Decision 95 gave a preview to the kinds that fit a shape Juno already has:
+TSV and ODS as cells, Markdown drawn, a saved message, a calendar file and
+contact cards as pages, a ZIP as its list, audio and video in the player, a
+font as a specimen, and a sentence that says what any other file is. The
+list of a hundred, with what each still needs, is `docs/file-types.md`.
+Still to do, each drawn first where it shows something new:
 
-- **Already shown.** Nothing to do but the label and the icon.
-- **Shown as text, and worth more.** TSV as a table like CSV. XML and JSON
-  folded and coloured. Markdown drawn. An `.eml` or `.msg` as a message, with
-  the mail sanitiser. `.ics` as its events and `.vcf` as its cards.
-- **Needs a decoder.** HEIC, TIFF, PSD and the camera raw formats, decoded in
-  the main process to a picture. Older `.xls` and `.ods`. EPUB.
-- **Needs a viewer.** Audio and video (MP3, WAV, M4A, MP4, MOV, WebM) with
-  the player Chromium has, which means a media source in the content policy
-  for the preview address and nothing else. A ZIP, 7z or RAR as a list of
-  what is inside, never unpacked to run. A font file as a specimen.
-- **3D.** STL, OBJ, PLY, 3MF, glTF and GLB, with a viewer bundled in the
-  renderer (the content policy allows no CDN) that turns and zooms the
-  model. A compressed GLB needs a WebAssembly decoder, which the content
-  policy refuses today, so either those are left out or the policy change is
-  its own decision. FBX,
-  STEP, IGES and the CAD formats have no small honest reader: say so in the
-  preview and offer Open in its app. DXF can be drawn; DWG cannot.
-- **Cannot be shown.** Say what the file is and offer Open in its app. No
-  blank page.
-
-Each kind that gets a preview also needs: its family in `file-kind.ts` with a
-test, a media type in `shared/mime`, a label in `src/lib/file-type.ts`, an
-icon from `scripts/make-file-icons.mjs`, a size limit, the skeleton while it
-loads, Find where it has words, a drawing for an agent's `documents.view`
-(decision 87), and a line in the smoke walk. Every new parser reads a file a
-stranger sent: it runs with no network, never executes anything, and is
-bounded in time and memory (`.claude/rules/security.md` section 4).
+- **Decoders**, in the main process or the file worker, with no network:
+  HEIC and HEIF, TIFF, PSD, the preview picture inside a camera raw file,
+  older `.xls`, Outlook `.msg`, EPUB as a sanitised page, and the
+  directories of 7z and RAR.
+- **JSON and XML folded and coloured.** They are shown as their source.
+- **3D.** STL, OBJ, PLY, 3MF, glTF and GLB with a viewer bundled in the
+  window. A compressed GLB needs WebAssembly, which the content policy
+  refuses, so that is its own decision. DXF as lines.
+- **Icons** for a font, a message, a contact card and a 3D model, drawn in
+  the Figma file, then in `scripts/make-file-icons.mjs`. They take the
+  blank page until then.
+- **A drawing for an agent's `documents.view`** of a message, a calendar or
+  a font, through the hidden window that draws pictures (decision 87).
+- **The smoke walk** opens a preview of each new kind on a client's
+  Documents tab. Today only the file worker's line checks the new readers.
 
 ### 3. An attachment's preview without the column beside it
 

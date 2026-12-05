@@ -101,7 +101,39 @@ export async function checkFileWorker(): Promise<void> {
 	}
 	const text = await readText(await pdfFile(["Overeenkomst voor hosting"]));
 	if (!text?.includes("Overeenkomst voor hosting")) throw new Error(`Smoke: the PDF's text read as ${JSON.stringify(text)}`);
-	console.log("SMOKE_FILES worker word=html sheet=table pdf=text");
+	// The readers decision 95 added, which load mailparser, ical.js and htmlparser2 in the worker.
+	const message = expectKind(
+		await preview({
+			kind: "bytes",
+			fileName: "Bericht.eml",
+			data: new Uint8Array(Buffer.from("From: an@example.be\r\nSubject: Offerte\r\nContent-Type: text/plain\r\n\r\nHier is ze.\r\n")),
+		}),
+		"html",
+	);
+	if (!message.url.startsWith("app://preview/")) throw new Error(`Smoke: a message preview is served from ${message.url}`);
+	expectKind(
+		await preview({
+			kind: "bytes",
+			fileName: "Planning.ics",
+			data: new Uint8Array(
+				Buffer.from(
+					"BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:1@smoke\r\nDTSTART:20261210T090000Z\r\nDTEND:20261210T100000Z\r\nSUMMARY:Oplevering\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+				),
+			),
+		}),
+		"html",
+	);
+	const ods = new JSZip();
+	ods.file(
+		"content.xml",
+		'<office:document-content xmlns:office="o" xmlns:table="t" xmlns:text="x"><office:body><office:spreadsheet><table:table table:name="Uren"><table:table-row><table:table-cell><text:p>maandag</text:p></table:table-cell></table:table-row></table:table></office:spreadsheet></office:body></office:document-content>',
+	);
+	const open = expectKind(
+		await preview({ kind: "bytes", fileName: "Uren.ods", data: await ods.generateAsync({ type: "uint8array" }) }),
+		"table",
+	);
+	if (open.sheets[0]?.rows[0]?.[0] !== "maandag") throw new Error(`Smoke: the ODS read as ${JSON.stringify(open.sheets)}`);
+	console.log("SMOKE_FILES worker word=html sheet=table pdf=text eml=html ics=html ods=table");
 }
 
 /* --------------------------------------------------------------- timing */

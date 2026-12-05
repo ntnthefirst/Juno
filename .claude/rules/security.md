@@ -96,6 +96,9 @@ partitioning and makes every relative fetch a surprise.
   not have.
 - Fonts are bundled and loaded from `'self'` (decision 10). No Google Fonts link,
   no CDN, no remote stylesheet.
+- **`media-src` names the preview addresses and nothing else** (decision 95),
+  so a recording a preview plays comes from `app://preview/` by token, as a
+  picture does. Never a file path, never a remote address.
 - `setWindowOpenHandler` denies everything by default and opens genuine external
   links with `shell.openExternal` after checking the protocol is `https:`. Never
   pass a URL that came from an email straight to `shell.openExternal`.
@@ -130,6 +133,10 @@ the user.
   auto-opened. Strip path separators from the name a message supplies.
 - The same applies to `.ics` invitations and any HTML a client sends. Parse, do
   not evaluate.
+- **A saved message (`.eml`) a person keeps is the same input** (decision
+  95). Its preview goes through the document sanitiser, which keeps only the
+  pictures inside it, and a ZIP is listed from its directory and never
+  unpacked.
 
 ## 5. Never log a secret
 

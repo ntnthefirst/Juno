@@ -94,7 +94,7 @@ describe("what a file is", () => {
 		expect(familyOf("logo.svg")).toBe("svg");
 		expect(familyOf("foto.jpeg")).toBe("image");
 		expect(familyOf("Offerte.pages")).toBe("iwork");
-		expect(familyOf("notities.md")).toBe("text");
+		expect(familyOf("notities.md")).toBe("markdown");
 		expect(familyOf("plan.dwg")).toBe("other");
 	});
 
@@ -194,7 +194,7 @@ describe("a preview", () => {
 	});
 
 	it("shows text as text, and cuts a long file", async () => {
-		const short = await preview(bytes("notities.md", "# Vergadering\n\n- Website opleveren"), freshDb());
+		const short = await preview(bytes("notities.txt", "# Vergadering\n\n- Website opleveren"), freshDb());
 		expect(short).toMatchObject({ kind: "text", text: "# Vergadering\n\n- Website opleveren", truncated: false });
 		const long = await preview(bytes("log.txt", "a".repeat(250_000)), freshDb());
 		expect(long).toMatchObject({ kind: "text", truncated: true });

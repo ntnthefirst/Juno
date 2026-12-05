@@ -18,7 +18,11 @@ import JSZip from "jszip";
 import mammoth from "mammoth";
 import sanitizeHtml from "sanitize-html";
 import type { PreviewSheet } from "../../shared/types";
+import type { CalendarRead } from "./calendar-preview";
 import { parseCsv } from "./csv";
+import type { MessageSummary } from "./file-pages";
+import { readOdsContent } from "./ods-read";
+import { parseVcards, type VcardResult } from "./vcard";
 import { readIworkText, type IwaFile, type IworkApp, type IworkText } from "./iwork-read";
 import { diffWords, type WordDiff } from "./text-diff";
 
@@ -50,7 +54,15 @@ export type FileJob =
 	/** Which words `after` adds to `before` and leaves out (`text-diff.ts`). Takes no bytes. */
 	| { kind: "word-diff"; before: string; after: string }
 	/** The words in a Pages, Numbers or Keynote file (`iwork-read.ts`), cut at `limit` characters. */
-	| { kind: "iwork-text"; app: IworkApp; limit: number };
+	| { kind: "iwork-text"; app: IworkApp; limit: number }
+	/** A saved `.eml` message: its headers, its body as sanitised HTML and as text, and its attachments' names. */
+	| { kind: "message" }
+	/** An `.ics` file's events, the first `MAX_EVENTS` of them. */
+	| { kind: "calendar" }
+	/** A `.vcf` file's cards. */
+	| { kind: "contacts" }
+	/** An `.ods` workbook as rows of the text its cells show. */
+	| { kind: "open-sheet"; limits: SheetLimits };
 
 /** What each kind of job answers with. Plain data, so it crosses between threads as it is. */
 export interface FileJobOutput {
@@ -61,6 +73,10 @@ export interface FileJobOutput {
 	"pdf-text": string | null;
 	"word-diff": WordDiff;
 	"iwork-text": IworkText;
+	message: MessageSummary;
+	calendar: CalendarRead;
+	contacts: VcardResult;
+	"open-sheet": SheetsResult;
 }
 
 export type FileJobKind = FileJob["kind"];
@@ -298,6 +314,72 @@ async function iworkText(bytes: Uint8Array, app: IworkApp, limit: number): Promi
 	return readIworkText(files, app, limit);
 }
 
+/* -------------------------------------------------------------- message */
+
+/** Pictures a message carries inside it, as the only pictures its preview draws. */
+const INLINE_PICTURE = /^image\/(png|jpeg|gif|webp)$/i;
+const MAX_INLINE_PICTURE = 5 * 1024 * 1024;
+
+function addressList(addresses: { name: string | null; address: string }[]): string | null {
+	const shown = addresses.map((entry) => (entry.name ? `${entry.name} <${entry.address}>` : entry.address));
+	return shown.length > 0 ? shown.join(", ") : null;
+}
+
+/**
+ * A saved message, parsed as a message that arrived is (`mail-parse.ts`). Its
+ * HTML goes through the document sanitiser, which keeps no address a link
+ * points at and no picture but one inside the message: a picture the message
+ * names by `cid:` is put in its place, and a picture it only points at
+ * elsewhere is dropped, so nothing is fetched (security.md section 4).
+ */
+async function messageSummary(bytes: Uint8Array): Promise<MessageSummary> {
+	// Loaded the first time a message is read, as ExcelJS is, so the worker starts as quickly as it did.
+	const { parseMessage } = await import("./mail-parse");
+	const parsed = await parseMessage(asBuffer(bytes));
+	let html = parsed.html;
+	if (html) {
+		const pictures = new Map<string, string>();
+		for (const attachment of parsed.attachments) {
+			if (!attachment.contentId || !INLINE_PICTURE.test(attachment.mimeType)) continue;
+			if (attachment.content.length > MAX_INLINE_PICTURE) continue;
+			const id = attachment.contentId.replace(/^<|>$/g, "");
+			pictures.set(id.toLowerCase(), `data:${attachment.mimeType.toLowerCase()};base64,${attachment.content.toString("base64")}`);
+		}
+		html = html.replace(/(\bsrc\s*=\s*["']?)cid:([^"'\s>]+)/gi, (whole, start: string, id: string) => {
+			const data = pictures.get(id.toLowerCase());
+			return data ? `${start}${data}` : whole;
+		});
+		html = sanitiseDocumentHtml(html);
+	}
+	return {
+		subject: parsed.subject || null,
+		from: parsed.from ? addressList([parsed.from]) : null,
+		to: addressList(parsed.to),
+		cc: addressList(parsed.cc),
+		date: parsed.date,
+		html: html && html.trim() ? html : null,
+		text: parsed.text?.trim() ? parsed.text : null,
+		attachments: parsed.attachments.filter((attachment) => !attachment.isInline).map((attachment) => attachment.filename),
+	};
+}
+
+/* ------------------------------------------------------------- calendar */
+
+/** ical.js and rrule are loaded the first time a calendar file is read. */
+async function calendarEvents(bytes: Uint8Array): Promise<CalendarRead> {
+	const { MAX_EVENTS, parseIcsSafely } = await import("./calendar-preview");
+	return parseIcsSafely(decodeText(bytes), MAX_EVENTS);
+}
+
+/* ------------------------------------------------------- OpenDocument */
+
+async function openSheets(bytes: Uint8Array, limits: SheetLimits): Promise<SheetsResult> {
+	const zip = await JSZip.loadAsync(bytes);
+	const content = zip.file("content.xml");
+	if (!content) throw new Error("This file has no sheets Juno can read.");
+	return readOdsContent(await content.async("string"), limits);
+}
+
 /* ------------------------------------------------------------------ run */
 
 /**
@@ -320,6 +402,14 @@ export async function runFileJob(job: FileJob, bytes: Uint8Array): Promise<FileJ
 			return diffWords(job.before, job.after);
 		case "iwork-text":
 			return iworkText(bytes, job.app, job.limit);
+		case "message":
+			return messageSummary(bytes);
+		case "calendar":
+			return calendarEvents(bytes);
+		case "contacts":
+			return parseVcards(decodeText(bytes));
+		case "open-sheet":
+			return openSheets(bytes, job.limits);
 		default:
 			throw new Error("The file worker was asked for a job it does not know.");
 	}

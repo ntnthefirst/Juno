@@ -6,6 +6,8 @@ import { Button } from "./Button";
 import { HtmlPreview } from "./HtmlPreview";
 import { ImagePreview } from "./ImagePreview";
 import { IworkPreview } from "./IworkPreview";
+import { MarkdownPreview } from "./MarkdownPreview";
+import { MediaPreview } from "./MediaPreview";
 import { PdfBytesViewer } from "./PdfBytesViewer";
 import { PreviewSkeleton } from "./PreviewSkeleton";
 import { SheetPreview } from "./SheetPreview";
@@ -25,8 +27,9 @@ type FilePreviewViewProps = {
  * A file drawn by what it is (decision 76), from what the main process made
  * of it: a PDF in the viewer, a picture as a picture (an SVG through `<img>`
  * only, which runs nothing in it), a Word file as its HTML in a frame with an
- * empty sandbox, a spreadsheet as its cells, text as text, and anything else
- * by the picture Windows draws of it or a sentence saying why not.
+ * empty sandbox, a spreadsheet as its cells, text as text, Markdown drawn, a
+ * recording in the player, and anything else by the picture Windows draws of
+ * it or a sentence saying what it is and why not (decision 95).
  *
  * While the file is read the space holds the shape of a page, so nothing moves
  * when it lands.
@@ -77,6 +80,15 @@ export function FilePreviewView({ state, onOpen, caption, source }: FilePreviewV
 					note={preview.truncated ? "This is the first part of the file. Open it to read the rest." : undefined}
 				/>
 			);
+		case "markdown":
+			return (
+				<MarkdownPreview
+					text={preview.text}
+					note={preview.truncated ? "This is the first part of the file. Open it to read the rest." : undefined}
+				/>
+			);
+		case "media":
+			return <MediaPreview key={preview.url} url={preview.url} name={preview.meta.name} media={preview.media} onOpen={onOpen} />;
 		case "table":
 			return (
 				<div className="animate-fade h-full">

@@ -75,7 +75,7 @@ export async function readSheets(
 	if (family === "csv") {
 		const start = leadingBytes(bytes, MAX_CSV_BYTES);
 		return readInWorker(
-			{ kind: "csv", sheetName: fileName.replace(/\.csv$/i, "") || "Sheet", cut: start.cut, limits },
+			{ kind: "csv", sheetName: fileName.replace(/\.(csv|tsv)$/i, "") || "Sheet", cut: start.cut, limits },
 			start.bytes,
 			{ fileName, transfer: options.transfer },
 		);
@@ -165,6 +165,9 @@ export async function readableText(
 				return read.truncated && words.text !== null ? { text: words.text, truncated: true } : words;
 			}
 			case "text":
+			case "markdown":
+			case "calendar":
+			case "contacts":
 			case "svg": {
 				if (looksBinary(bytes)) return { text: null, truncated: false };
 				// No character takes more than four bytes, so this is always enough.

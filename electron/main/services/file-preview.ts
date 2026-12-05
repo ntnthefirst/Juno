@@ -5,8 +5,10 @@
  * What a file is decides what it becomes: a PDF its bytes, a picture or an
  * SVG an address on `app://preview/`, a Word file sanitised HTML at such an
  * address, a spreadsheet its cells, text its text, an iWork file the picture
- * it carries, and anything else the thumbnail Windows makes for it. A file
- * that has none of these says so and still has its name, size and type.
+ * it carries, and anything else the thumbnail Windows makes for it. Decision
+ * 95 adds Markdown, a saved message, a calendar file, contact cards, a ZIP's
+ * list, an OpenDocument sheet, audio and video, and a font. A file that has
+ * none of these says what it is and still has its name, size and type.
  *
  * An address on `app://preview/` is an opaque token for one preview, held in
  * memory for a while and never a name of a file. `servePreview` is what
@@ -38,14 +40,30 @@ import * as versions from "./document-versions";
 import {
 	familyOf,
 	isPdfBytes,
+	isTextual,
 	isZipBytes,
 	mediaTypeFor,
 	safeExtensionOf,
+	unshownReason,
 	ZIP_LIMITS,
 	zipEntrySizes,
 	zipWithin,
 	type FileFamily,
 } from "./file-kind";
+import {
+	calendarAsText,
+	calendarBody,
+	contactsBody,
+	documentPage,
+	FONT_PAGE_POLICY,
+	fontSpecimen,
+	MAX_FONT_BYTES,
+	messageAsText,
+	messageBody,
+	PAGE_POLICY,
+} from "./file-pages";
+import { archiveSheet } from "./archive-list";
+import { vcardsAsText } from "./vcard";
 import { sanitiseDocumentHtml } from "./file-jobs";
 import { FileReadError, readInWorker, type ReadOptions } from "./file-reader";
 import { PREVIEW_LIMITS, readableText, readIwork, readSheets } from "./file-text";
@@ -59,6 +77,8 @@ import * as projectAssets from "./project-assets";
 
 /** A preview reads a file into memory. Past this it shows the file's details and a thumbnail instead. */
 const MAX_PREVIEW_BYTES = 60 * 1024 * 1024;
+/** A calendar or a file of cards past this is not read. A year of a busy diary is a few hundred kilobytes. */
+const MAX_LISTING_BYTES = 8 * 1024 * 1024;
 /** A Word file past this is shown by its thumbnail. Mammoth holds the whole document while it reads. */
 const MAX_WORD_BYTES = 30 * 1024 * 1024;
 /** How many preview addresses are kept at once. The oldest goes first. */
@@ -97,13 +117,17 @@ const IMAGE_CSP = "default-src 'none'; sandbox";
 /** An SVG is a document: styles inside it may apply, and nothing else may run or load. */
 const SVG_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox";
 /**
- * A Word file's page. `sandbox` with no allowances makes it an opaque origin
- * that runs no script, submits no form and cannot navigate the window, so the
- * policy holds even where the sanitiser let something through.
+ * A page made here: a Word file, a message, a calendar, contact cards. The
+ * policy is `file-pages.ts`'s. `sandbox` with no allowances makes the page an
+ * opaque origin that runs no script, submits no form and cannot navigate the
+ * window, so it holds even where the sanitiser let something through. The
+ * page repeats the policy in a meta tag, where `sandbox` is not allowed, so it
+ * is added to the header only.
  */
-const HTML_POLICY = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'";
-/** The page repeats the policy in a meta tag too, where `sandbox` is not allowed, so it is added to the header only. */
-const HTML_CSP = `${HTML_POLICY}; sandbox`;
+const HTML_CSP = `${PAGE_POLICY}; sandbox`;
+const FONT_CSP = `${FONT_PAGE_POLICY}; sandbox`;
+/** Audio and video are only ever the source of a player; a file that is something else is never a document. */
+const MEDIA_CSP = "default-src 'none'; sandbox";
 
 function heldBytes(): number {
 	let total = 0;
@@ -269,28 +293,8 @@ function ownBytes(file: SourceFile): boolean {
 
 /* -------------------------------------------------------- Word as HTML */
 
-const DOCUMENT_CSS = `
-html { background: #ffffff; }
-body { margin: 0 auto; max-width: 760px; padding: 40px 48px; color: #1c1b19; background: #ffffff;
-  font: 15px/1.6 "Segoe UI", -apple-system, Inter, sans-serif; word-wrap: break-word; overflow-wrap: anywhere; }
-h1, h2, h3, h4, h5, h6 { line-height: 1.3; margin: 1.2em 0 0.5em; }
-p { margin: 0 0 0.8em; }
-img { max-width: 100%; height: auto; }
-table { border-collapse: collapse; margin: 0 0 1em; max-width: 100%; }
-td, th { border: 1px solid #d9d6cf; padding: 4px 8px; vertical-align: top; }
-`;
-
 /** Lives with the parsing, in the file worker. Exported here too, where it was first written. */
 export { sanitiseDocumentHtml };
-
-function documentPage(title: string, body: string): string {
-	const escapedTitle = title.replace(/&/g, "&amp;").replace(/</g, "&lt;");
-	return (
-		`<!doctype html><html><head><meta charset="utf-8">` +
-		`<meta http-equiv="Content-Security-Policy" content="${HTML_POLICY}">` +
-		`<title>${escapedTitle}</title><style>${DOCUMENT_CSS}</style></head><body>${body}</body></html>`
-	);
-}
 
 /**
  * A `.docx` as a page of sanitised HTML, the way decision 76 draws one. Read
@@ -368,6 +372,30 @@ const IMAGE_TYPES: Record<string, string> = {
 	avif: "image/avif",
 };
 
+/** What the player is told a file is. Chromium decides from the bytes as well, so a wrong guess still plays. */
+const MEDIA_TYPES: Record<string, string> = {
+	mp3: "audio/mpeg",
+	wav: "audio/wav",
+	m4a: "audio/mp4",
+	aac: "audio/aac",
+	ogg: "audio/ogg",
+	oga: "audio/ogg",
+	opus: "audio/ogg",
+	flac: "audio/flac",
+	mp4: "video/mp4",
+	m4v: "video/mp4",
+	mov: "video/quicktime",
+	webm: "video/webm",
+	ogv: "video/ogg",
+};
+
+/** A page made here, served from its own address with the policy that runs nothing. */
+function pageFor(meta: FilePreviewMeta, title: string, body: string, css?: string, csp = HTML_CSP): FilePreview {
+	const html = documentPage(title, body, { css, policy: csp === FONT_CSP ? FONT_PAGE_POLICY : PAGE_POLICY });
+	const token = issue({ contentType: "text/html; charset=utf-8", csp, body: Buffer.from(html, "utf8") });
+	return { kind: "html", meta, url: urlFor(token) };
+}
+
 async function fallback(file: SourceFile, meta: FilePreviewMeta, reason: string): Promise<FilePreview> {
 	const picture = await systemThumbnail(file);
 	if (picture && picture.length > 0) {
@@ -441,6 +469,74 @@ async function previewOf(file: SourceFile, family: FileFamily, options: FilePrev
 			if (text === null) return fallback(file, meta, "This file has no text Juno can show. Open it to see it.");
 			return { kind: "text", meta, text, truncated };
 		}
+		case "markdown": {
+			const { text, truncated } = await readableText(bytesOf(file), file.name);
+			if (text === null) return fallback(file, meta, "This file has no text Juno can show. Open it to see it.");
+			return { kind: "markdown", meta, text, truncated };
+		}
+		case "open-sheet": {
+			const bytes = bytesOf(file);
+			if (!isZipBytes(bytes) || !zipWithin(bytes, ZIP_LIMITS.sheet)) {
+				return fallback(file, meta, "This spreadsheet is larger than Juno reads. Open it to see it.");
+			}
+			try {
+				const { sheets, truncatedSheets } = await readInWorker(
+					{ kind: "open-sheet", limits: PREVIEW_LIMITS },
+					bytes,
+					{ fileName: file.name, transfer: ownBytes(file) },
+				);
+				return { kind: "table", meta, sheets, truncatedSheets };
+			} catch (error) {
+				return fallback(file, meta, reasonFor(error, "This spreadsheet could not be read. Open it to see it."));
+			}
+		}
+		case "message": {
+			try {
+				const message = await readInWorker({ kind: "message" }, bytesOf(file), { fileName: file.name, transfer: ownBytes(file) });
+				return pageFor(meta, message.subject ?? file.name, messageBody(message));
+			} catch (error) {
+				return fallback(file, meta, reasonFor(error, "This message could not be read. Open it in a mail app to see it."));
+			}
+		}
+		case "calendar": {
+			const bytes = bytesOf(file);
+			if (bytes.length > MAX_LISTING_BYTES) return fallback(file, meta, "This calendar file is larger than Juno reads. Open it to see it.");
+			try {
+				const read = await readInWorker({ kind: "calendar" }, bytes, { fileName: file.name, transfer: ownBytes(file) });
+				return pageFor(meta, file.name, calendarBody(read.events, read.total));
+			} catch (error) {
+				return fallback(file, meta, reasonFor(error, "This calendar file could not be read. Open it to see it."));
+			}
+		}
+		case "contacts": {
+			const bytes = bytesOf(file);
+			if (bytes.length > MAX_LISTING_BYTES) return fallback(file, meta, "This file of cards is larger than Juno reads. Open it to see it.");
+			try {
+				const read = await readInWorker({ kind: "contacts" }, bytes, { fileName: file.name, transfer: ownBytes(file) });
+				return pageFor(meta, file.name, contactsBody(read.cards, read.truncated));
+			} catch (error) {
+				return fallback(file, meta, reasonFor(error, "This file of cards could not be read. Open it to see it."));
+			}
+		}
+		case "archive": {
+			// Listed from the directory at its end; nothing in it is inflated or written out.
+			const listed = archiveSheet(bytesOf(file), file.name, PREVIEW_LIMITS.maxRows);
+			if (!listed) return fallback(file, meta, "This ZIP could not be read. Open it to see what is inside.");
+			return { kind: "table", meta, sheets: [listed], truncatedSheets: false };
+		}
+		case "audio":
+		case "video": {
+			const contentType = MEDIA_TYPES[meta.extension] ?? "application/octet-stream";
+			const token = issue(
+				file.path ? { contentType, csp: MEDIA_CSP, path: file.path } : { contentType, csp: MEDIA_CSP, body: file.bytes! },
+			);
+			return { kind: "media", meta, url: urlFor(token), media: family };
+		}
+		case "font": {
+			if (file.size > MAX_FONT_BYTES) return fallback(file, meta, "This font is larger than Juno draws. Open it to see it.");
+			const { body, css } = fontSpecimen(file.name, meta.extension, bytesOf(file));
+			return pageFor(meta, file.name, body, css, FONT_CSP);
+		}
 		case "iwork": {
 			// The picture it carries of its first page, then its words (decision 83).
 			const bytes = bytesOf(file);
@@ -455,7 +551,7 @@ async function previewOf(file: SourceFile, family: FileFamily, options: FilePrev
 			return fallback(file, meta, "This file carries no preview. Open it to see it.");
 		}
 		default:
-			return fallback(file, meta, "Juno has no preview for this kind of file. Open it to see it.");
+			return fallback(file, meta, unshownReason(file.name));
 	}
 }
 
@@ -492,6 +588,39 @@ export async function preview(
 	return previewOf(file, familyOf(file.name), options);
 }
 
+/** Which preview a family gets, said to an agent, which reads words and cells and never an address. */
+function agentKindOf(family: FileFamily): FilePreview["kind"] {
+	switch (family) {
+		case "pdf":
+			return "pdf";
+		case "image":
+		case "svg":
+			return "image";
+		case "word":
+		case "message":
+		case "calendar":
+		case "contacts":
+		case "font":
+			return "html";
+		case "sheet":
+		case "csv":
+		case "open-sheet":
+		case "archive":
+			return "table";
+		case "text":
+			return "text";
+		case "markdown":
+			return "markdown";
+		case "iwork":
+			return "iwork";
+		case "audio":
+		case "video":
+			return "media";
+		default:
+			return "none";
+	}
+}
+
 /**
  * The same decision for an agent: the file's details, which kind of preview
  * it has, and its words or cells, never an address (mcp.md section 3).
@@ -500,21 +629,43 @@ export async function previewForAgent(source: FilePreviewSource, db: Db = getDb(
 	const file = await resolve(source, db);
 	const meta = metaOf(file);
 	const family = familyOf(file.name);
-	const kind: FilePreview["kind"] =
-		family === "pdf"
-			? "pdf"
-			: family === "image" || family === "svg"
-				? "image"
-				: family === "word"
-					? "html"
-					: family === "sheet" || family === "csv"
-						? "table"
-						: family === "text"
-							? "text"
-							: family === "iwork"
-								? "iwork"
-								: "none";
+	const kind = agentKindOf(family);
 	if (file.size > MAX_PREVIEW_BYTES) return { meta, kind: "none", text: null, truncated: false, sheets: null };
+	const none = { meta, kind: "none" as const, text: null, truncated: false, sheets: null };
+	if (family === "open-sheet") {
+		const bytes = bytesOf(file);
+		if (!isZipBytes(bytes) || !zipWithin(bytes, ZIP_LIMITS.sheet)) return none;
+		try {
+			const { sheets } = await readInWorker({ kind: "open-sheet", limits: PREVIEW_LIMITS }, bytes, {
+				fileName: file.name,
+				transfer: ownBytes(file),
+			});
+			return { meta, kind, text: null, truncated: false, sheets };
+		} catch {
+			return none;
+		}
+	}
+	if (family === "archive") {
+		const listed = archiveSheet(bytesOf(file), file.name, PREVIEW_LIMITS.maxRows);
+		return listed ? { meta, kind, text: null, truncated: false, sheets: [listed] } : none;
+	}
+	if (family === "message" || family === "calendar" || family === "contacts") {
+		const bytes = bytesOf(file);
+		if (family !== "message" && bytes.length > MAX_LISTING_BYTES) return none;
+		try {
+			const options = { fileName: file.name, transfer: ownBytes(file) };
+			const text =
+				family === "message"
+					? messageAsText(await readInWorker({ kind: "message" }, bytes, options))
+					: family === "calendar"
+						? calendarAsText((await readInWorker({ kind: "calendar" }, bytes, options)).events)
+						: vcardsAsText(await readInWorker({ kind: "contacts" }, bytes, options));
+			const limit = PREVIEW_LIMITS.maxTextCharacters;
+			return { meta, kind, text: text ? text.slice(0, limit) : null, truncated: text.length > limit, sheets: null };
+		} catch {
+			return none;
+		}
+	}
 	if (family === "iwork") {
 		// The same words the window shows under the cover picture (decision 83).
 		const read = await readIwork(bytesOf(file), file.name, PREVIEW_LIMITS.maxTextCharacters, { transfer: ownBytes(file) });
@@ -529,7 +680,7 @@ export async function previewForAgent(source: FilePreviewSource, db: Db = getDb(
 			return { meta, kind: "none", text: null, truncated: false, sheets: null };
 		}
 	}
-	if (family === "image" || family === "svg" || family === "other" || family === "legacy-word" || family === "presentation") {
+	if (!(isTextual(family) || family === "pdf" || family === "word")) {
 		return { meta, kind, text: null, truncated: false, sheets: null };
 	}
 	const { text, truncated } = await readableText(bytesOf(file), file.name, PREVIEW_LIMITS.maxTextCharacters, {

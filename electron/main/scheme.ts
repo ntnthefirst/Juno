@@ -33,6 +33,7 @@ import { renderBody } from "./services/mail-threads";
 import { frameCsp } from "./services/mail-sanitise";
 import * as projectAssets from "./services/project-assets";
 import * as pageImages from "./services/page-images";
+import { byteRange } from "./byte-range";
 import { servePreview } from "./services/file-preview";
 
 export const APP_ORIGIN = "app://bundle";
@@ -141,26 +142,39 @@ async function serveAsset(url: URL): Promise<Response> {
 }
 
 /**
- * A file's preview (decision 76): a Word file as sanitised HTML, a picture, an
- * SVG or a thumbnail, by an opaque token the preview service issued. The
+ * A file's preview (decisions 76 and 95): a page made in the main process, a
+ * picture, an SVG, a thumbnail, or a recording for the player, by an opaque token the preview service issued. The
  * answer carries the policy that service chose for it, and `nosniff`, so a
  * picture can never be read as a page.
  */
-function servePreviewFile(url: URL): Response {
+function servePreviewFile(url: URL, range: string | null): Response {
 	if (isLocked()) return new Response("Locked", { status: 423 });
 	const match = /^\/([a-f0-9]{48})$/.exec(url.pathname);
 	const found = match ? servePreview(match[1]!) : null;
 	if (!found) return new Response("Not found", { status: 404 });
-	return new Response(new Uint8Array(found.body), {
-		status: 200,
-		headers: {
-			"Content-Type": found.contentType,
-			"Content-Security-Policy": found.csp,
-			"X-Content-Type-Options": "nosniff",
-			"Cache-Control": "no-store",
-		},
-	});
+	const headers: Record<string, string> = {
+		"Content-Type": found.contentType,
+		"Content-Security-Policy": found.csp,
+		"X-Content-Type-Options": "nosniff",
+		"Cache-Control": "no-store",
+		"Accept-Ranges": "bytes",
+	};
+	// A player asks for parts of a recording as it is played and when it is
+	// moved along; answering with the whole file each time leaves it unable
+	// to skip ahead.
+	const part = byteRange(range, found.body.length);
+	if (part === "unsatisfiable") {
+		return new Response(null, { status: 416, headers: { ...headers, "Content-Range": `bytes */${found.body.length}` } });
+	}
+	if (part) {
+		return new Response(new Uint8Array(found.body.subarray(part.start, part.end + 1)), {
+			status: 206,
+			headers: { ...headers, "Content-Range": `bytes ${part.start}-${part.end}/${found.body.length}` },
+		});
+	}
+	return new Response(new Uint8Array(found.body), { status: 200, headers });
 }
+
 
 /**
  * `rootDir` is the built renderer, or null in development, where the window
@@ -173,7 +187,7 @@ export function registerAppScheme(rootDir: string | null): void {
 		const url = new URL(request.url);
 		if (url.host === "mail") return serveMail(url);
 		if (url.host === "asset") return serveAsset(url);
-		if (url.host === "preview") return servePreviewFile(url);
+		if (url.host === "preview") return servePreviewFile(url, request.headers.get("range"));
 		if (url.host === "bundle" && root) return serveBundle(root, url);
 		return new Response("Not found", { status: 404 });
 	});

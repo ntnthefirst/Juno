@@ -2313,6 +2313,10 @@ export type FilePreview =
 	| { kind: "image"; meta: FilePreviewMeta; url: string }
 	| { kind: "html"; meta: FilePreviewMeta; url: string }
 	| { kind: "text"; meta: FilePreviewMeta; text: string; truncated: boolean }
+	/** Markdown, drawn by the window with no raw HTML, no link to follow and no picture to fetch. */
+	| { kind: "markdown"; meta: FilePreviewMeta; text: string; truncated: boolean }
+	/** Audio or video on an `app://preview/` address, for the player Chromium has. */
+	| { kind: "media"; meta: FilePreviewMeta; url: string; media: "audio" | "video" }
 	| { kind: "table"; meta: FilePreviewMeta; sheets: PreviewSheet[]; truncatedSheets: boolean }
 	| { kind: "thumbnail"; meta: FilePreviewMeta; url: string; from: "iwork" | "system" }
 	| { kind: "none"; meta: FilePreviewMeta; reason: string }

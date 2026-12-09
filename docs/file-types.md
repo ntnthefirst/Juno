@@ -67,6 +67,15 @@ commit.
 | 53 | Ogg video | ogv | The player | video |
 | 54 | TrueType, OpenType | ttf, otf | A specimen | font |
 | 55 | Web fonts | woff, woff2 | A specimen | font |
+| 56 | TIFF | tif, tiff | The first page, decoded to a picture. Tiled, 16-bit and CMYK files show the thumbnail | picture |
+| 57 | Photoshop | psd | Its flattened picture, or the thumbnail inside when that is not RGB or grey | picture |
+| 58 | Camera raw | dng, cr2, cr3, nef, arw, orf, rw2 | The largest JPEG the file carries, never developed | picture |
+| 59 | Older Excel | xls, xlt | Its cells, from Excel 97 to 2003; a protected or older workbook says so | legacy-sheet |
+| 60 | Outlook message | msg | The message, as a saved mail is | message |
+| 61 | EPUB | epub | Its chapters in order as one page, with only the pictures inside the book | ebook |
+| 62 | 7-Zip | 7z | What is inside, never unpacked; a locked header says so | archive |
+| 63 | RAR | rar | What is inside, never unpacked; a locked header says so | archive |
+| 64 | TAR and GZip | tar, gz, tgz | What is inside, read from the headers as the stream passes | archive |
 
 ## Not shown yet, and why
 
@@ -75,48 +84,42 @@ and otherwise a sentence that names the kind of file and offers Open.
 
 | # | Type | Extensions | What it would take |
 | --- | --- | --- | --- |
-| 56 | HEIC and HEIF photos | heic, heif | A decoder in the main process |
-| 57 | TIFF | tif, tiff | A decoder in the main process |
-| 58 | Photoshop | psd | A decoder for its flattened picture |
-| 59 | Camera raw | dng, cr2, cr3, nef, arw, orf, rw2, raw | The preview picture inside, read out |
-| 60 | Illustrator, EPS | ai, eps | A PostScript reader; Windows often has a thumbnail |
-| 61 | InDesign | indd | Its own app |
-| 62 | Older Excel | xls, xlt | A reader for the binary format, or Excel itself |
-| 63 | Outlook message | msg | A reader for Outlook's compound file |
-| 64 | E-book | epub, mobi | Its chapters, sanitised as a page |
-| 65 | 7-Zip | 7z | A reader for its directory |
-| 66 | RAR | rar | A reader for its directory |
-| 67 | TAR and GZip | tar, gz, tgz, bz2, xz | A reader for the stream |
-| 68 | Matroska, AVI, WMV and older video | mkv, avi, wmv, flv, mpg, mpeg, 3gp | Chromium does not play them |
-| 69 | WMA, AIFF and older audio | wma, aiff, aif, amr | Chromium does not play them |
-| 70 | MIDI | mid, midi | A synthesiser; not worth it |
-| 71 | STL | stl | A 3D viewer bundled in the window (decided separately) |
-| 72 | OBJ | obj | The same viewer |
-| 73 | PLY | ply | The same viewer |
-| 74 | 3MF | 3mf | The same viewer |
-| 75 | glTF | gltf, glb | The same viewer; a compressed GLB also needs WebAssembly, which the content policy refuses |
-| 76 | FBX | fbx | No small honest reader. Open |
-| 77 | STEP | step, stp | No small honest reader. Open |
-| 78 | IGES | iges, igs | No small honest reader. Open |
-| 79 | SketchUp | skp | Its own app |
-| 80 | Blender | blend | Its own app |
-| 81 | DXF | dxf | Can be drawn as lines; not yet |
-| 82 | DWG | dwg | No open reader. Open |
-| 83 | Visio | vsd, vsdx | Its own app |
-| 84 | OneNote | one | Its own app |
-| 85 | Publisher | pub | Its own app |
-| 86 | Design files | sketch, fig, xd | Their own apps |
-| 87 | Access and other databases | mdb, accdb, db, sqlite | Not something to preview |
-| 88 | Certificates and keys | p12, pfx, pem, cer, crt | Not something to preview |
-| 89 | Shortcuts | lnk, url, webloc | Not something to preview |
-| 90 | Disk images | iso, dmg | Not something to preview |
-| 91 | Windows programs | exe, msi, dll, scr, com, cmd | Never previewed |
-| 92 | Other programs | app, apk, jar | Never previewed |
-| 93 | Word and Excel templates | dot, dotx, xltx | Open; Word lays out a template only once it is a document |
-| 94 | XPS | xps, oxps | Windows can print it to PDF; not yet |
-| 95 | PostScript | ps | A PostScript reader |
-| 96 | Animated PNG | apng | Not named yet; most arrive as png |
-| 97 | JPEG XL | jxl | Chromium does not draw it |
-| 98 | Windows metafile | wmf, emf | Windows often has a thumbnail |
-| 99 | Comic book archive | cbz, cbr | A ZIP or RAR of pictures; not yet |
-| 100 | Unknown | anything else | A sentence and Open |
+| 65 | HEIC and HEIF photos | heic, heif | A decoder; the one that works is LGPL and carries HEVC, which is a decision |
+| 66 | Plain raw | raw | No header to say which camera wrote it |
+| 67 | Illustrator, EPS | ai, eps | A PostScript reader; Windows often has a thumbnail |
+| 68 | Kindle e-book | mobi | Its own format |
+| 69 | bzip2 and xz | bz2, xz | A decompressor for each |
+| 70 | InDesign | indd | Its own app |
+| 71 | Matroska, AVI, WMV and older video | mkv, avi, wmv, flv, mpg, mpeg, 3gp | Chromium does not play them |
+| 72 | WMA, AIFF and older audio | wma, aiff, aif, amr | Chromium does not play them |
+| 73 | MIDI | mid, midi | A synthesiser; not worth it |
+| 74 | STL | stl | A 3D viewer bundled in the window (decided separately) |
+| 75 | OBJ | obj | The same viewer |
+| 76 | PLY | ply | The same viewer |
+| 77 | 3MF | 3mf | The same viewer |
+| 78 | glTF | gltf, glb | The same viewer; a compressed GLB also needs WebAssembly, which the content policy refuses |
+| 79 | FBX | fbx | No small honest reader. Open |
+| 80 | STEP | step, stp | No small honest reader. Open |
+| 81 | IGES | iges, igs | No small honest reader. Open |
+| 82 | SketchUp | skp | Its own app |
+| 83 | Blender | blend | Its own app |
+| 84 | DXF | dxf | Can be drawn as lines; not yet |
+| 85 | DWG | dwg | No open reader. Open |
+| 86 | Visio | vsd, vsdx | Its own app |
+| 87 | OneNote | one | Its own app |
+| 88 | Publisher | pub | Its own app |
+| 89 | Design files | sketch, fig, xd | Their own apps |
+| 90 | Access and other databases | mdb, accdb, db, sqlite | Not something to preview |
+| 91 | Certificates and keys | p12, pfx, pem, cer, crt | Not something to preview |
+| 92 | Shortcuts | lnk, url, webloc | Not something to preview |
+| 93 | Disk images | iso, dmg | Not something to preview |
+| 94 | Windows programs | exe, msi, dll, scr, com, cmd | Never previewed |
+| 95 | Other programs | app, apk, jar | Never previewed |
+| 96 | Word and Excel templates | dot, dotx, xltx | Open; Word lays out a template only once it is a document |
+| 97 | XPS | xps, oxps | Windows can print it to PDF; not yet |
+| 98 | PostScript | ps | A PostScript reader |
+| 99 | Animated PNG | apng | Not named yet; most arrive as png |
+| 100 | JPEG XL | jxl | Chromium does not draw it |
+| 101 | Windows metafile | wmf, emf | Windows often has a thumbnail |
+| 102 | Comic book archive | cbz, cbr | A ZIP or RAR of pictures; not yet |
+| 103 | Unknown | anything else | A sentence and Open |

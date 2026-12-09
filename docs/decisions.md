@@ -3658,9 +3658,32 @@ They are listed, each with what Juno does with it, in `docs/file-types.md`.
   `documents.preview`. A recording and a font have no words, and say which
   kind of preview they have.
 
+- **A picture Chromium cannot draw is decoded in the file worker.** A TIFF
+  and a Photoshop file's flattened picture become a PNG through a small
+  writer of Juno's own; a camera raw file shows the largest JPEG it
+  carries, as it is, never developed. Each is served as a picture is, and
+  an agent's `documents.view` and Copy as picture get the same result. A
+  picture past 100 megapixels or 400 MB once decoded is not decoded, and
+  every decompressor stops at the size it was told to expect.
+- **Older Excel, Outlook and EPUB are read in the file worker.** One reader
+  of the compound file format serves `.xls` and `.msg`. A workbook is its
+  cells, as an `.xlsx` is; a `.msg` is the same page as an `.eml`, with
+  the same rules; an EPUB is its chapters in order as one sanitised page,
+  keeping only the pictures inside the book, checked like any ZIP before
+  anything is inflated.
+- **7-Zip, RAR, TAR and GZip are listed as a ZIP is**, in the file worker,
+  because a 7-Zip header may be compressed and a `.tar.gz` is a stream.
+  Nothing is unpacked, written out or run; a `.tar.gz` is inflated only to
+  read its headers, with a ceiling, and an archive with a locked header
+  says so.
+- **An agent can look at the pages too.** `documents.view` draws a saved
+  message, a calendar file, a file of cards, Markdown and a font from the
+  page its preview serves, in the hidden window that draws pictures
+  (decision 87), with no script and no network, first screenful only.
+
 Left for later, each with what it would take in `docs/file-types.md`:
-pictures that need a decoder (HEIC, TIFF, PSD, camera raw), older `.xls`,
-Outlook's `.msg`, EPUB, 7-Zip and RAR, and the 3D viewer. The viewer needs
+HEIC, whose only working decoder is LGPL and carries HEVC, which is the
+owner's call; bzip2, xz and Kindle books; and the 3D viewer. The viewer needs
 a library bundled in the window and, for a compressed GLB, WebAssembly,
 which the content policy refuses; that is its own decision. New icons for
 fonts, messages and models are drawn in the Figma file first; until then

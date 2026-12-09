@@ -61,24 +61,28 @@ Decision 95 gave a preview to the kinds that fit a shape Juno already has:
 TSV and ODS as cells, Markdown drawn, a saved message, a calendar file and
 contact cards as pages, a ZIP as its list, audio and video in the player, a
 font as a specimen, and a sentence that says what any other file is. The
-list of a hundred, with what each still needs, is `docs/file-types.md`.
+decoders after it added TIFF, PSD, camera raw, `.xls`, `.msg`, EPUB, 7-Zip,
+RAR, TAR and GZip, and an agent's drawing of a message, a calendar, cards,
+Markdown and a font. The list of a hundred, with what each still needs,
+is `docs/file-types.md`.
 Still to do, each drawn first where it shows something new:
 
-- **Decoders**, in the main process or the file worker, with no network:
-  HEIC and HEIF, TIFF, PSD, the preview picture inside a camera raw file,
-  older `.xls`, Outlook `.msg`, EPUB as a sanitised page, and the
-  directories of 7z and RAR.
+- **HEIC and HEIF.** The decoder that works (`heic-decode` over
+  `libheif-js`) is LGPL-3.0, about 9 MB of WebAssembly, and carries the
+  HEVC codec. Whether that ships in Juno is the owner's call; the code is a
+  small step after it.
+- **bzip2, xz and Kindle books** (`.mobi`), each a reader of its own.
 - **JSON and XML folded and coloured.** They are shown as their source.
 - **3D.** STL, OBJ, PLY, 3MF, glTF and GLB with a viewer bundled in the
   window. A compressed GLB needs WebAssembly, which the content policy
   refuses, so that is its own decision. DXF as lines.
-- **Icons** for a font, a message, a contact card and a 3D model, drawn in
-  the Figma file, then in `scripts/make-file-icons.mjs`. They take the
-  blank page until then.
-- **A drawing for an agent's `documents.view`** of a message, a calendar or
-  a font, through the hidden window that draws pictures (decision 87).
-- **The smoke walk** opens a preview of each new kind on a client's
-  Documents tab. Today only the file worker's line checks the new readers.
+- **Icons** for a font, a message, a contact card, an e-book and a 3D model,
+  drawn in the Figma file, then in `scripts/make-file-icons.mjs`. They take
+  the blank page until then.
+- **Looking at the new previews in both themes.** The smoke walk opens each
+  of them and checks its shape; the Markdown view, the player and the new
+  pages have not yet been looked at by a person, and none was drawn in
+  Figma first.
 
 ### 3. An attachment's preview without the column beside it
 

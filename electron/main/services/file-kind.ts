@@ -36,7 +36,7 @@ export type FileFamily =
 	| "open-sheet"
 	/** An Excel 97 to 2003 workbook (`.xls`), shown as its cells. */
 	| "legacy-sheet"
-	/** An e-book (`.epub`), drawn as its chapters in order. */
+	/** An e-book (`.epub`, or a Kindle `.mobi` or `.azw`), drawn as its chapters in order. */
 	| "ebook"
 	/** Played by the player Chromium has. */
 	| "audio"
@@ -134,7 +134,7 @@ export function familyOf(fileName: string): FileFamily {
 	if (extension === "csv" || extension === "tsv") return "csv";
 	if (extension === "ods") return "open-sheet";
 	if (extension === "xls" || extension === "xlt") return "legacy-sheet";
-	if (extension === "epub") return "ebook";
+	if (extension === "epub" || extension === "mobi" || extension === "azw") return "ebook";
 	if (extension === "md" || extension === "markdown") return "markdown";
 	if (extension === "eml" || extension === "msg") return "message";
 	if (extension === "ics") return "calendar";
@@ -172,7 +172,6 @@ const KNOWN_UNSHOWN: [string[], string][] = [
 	[["wma", "aiff", "aif", "amr", "mid", "midi"], "Juno cannot play this kind of audio"],
 	[["stl", "obj", "ply", "3mf", "gltf", "glb", "fbx", "step", "stp", "iges", "igs", "blend", "skp", "3ds", "dae"], "This is a 3D model, which Juno cannot draw yet"],
 	[["dwg", "dxf"], "This is a CAD drawing, which Juno cannot draw"],
-	[["mobi"], "This is a Kindle e-book, which Juno does not read"],
 	[["exe", "msi", "dmg", "app", "apk", "cmd", "com", "scr", "jar", "dll"], "This is a program, which Juno does not preview"],
 	[["db", "sqlite", "mdb", "accdb"], "This is a database file"],
 	[["one"], "This is a OneNote notebook"],

@@ -121,6 +121,8 @@ const NAMES: Record<string, string> = {
 	igs: "CAD model",
 	skp: "SketchUp",
 	epub: "E-book",
+	mobi: "Kindle e-book",
+	azw: "Kindle e-book",
 	exe: "Program",
 	msi: "Installer",
 	dmg: "Disk image",

@@ -85,6 +85,8 @@ const BY_EXTENSION: Record<string, string> = {
 	step: "model/step",
 	stp: "model/step",
 	epub: "application/epub+zip",
+	mobi: "application/x-mobipocket-ebook",
+	azw: "application/vnd.amazon.ebook",
 	rar: "application/vnd.rar",
 	gz: "application/gzip",
 	bz2: "application/x-bzip2",

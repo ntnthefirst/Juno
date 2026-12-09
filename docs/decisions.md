@@ -3676,6 +3676,15 @@ They are listed, each with what Juno does with it, in `docs/file-types.md`.
   Nothing is unpacked, written out or run; a `.tar.gz` is inflated only to
   read its headers, with a ceiling, and an archive with a locked header
   says so.
+- **bzip2, xz and Kindle books are read by decoders of Juno's own**, in the
+  file worker, with no new dependency. A `.tar.bz2` and a `.tar.xz` are
+  decoded as a stream into the tar scanner and a plain `.xz` is sized from
+  its index; each stops at a ceiling of 128 MB unpacked and a time limit, and
+  says the list is partial. An `.xz` is read only when it holds LZMA2
+  alone and its dictionary is at most 64 MB. A `.mobi` or `.azw` is one
+  sanitised page like an EPUB, from PalmDOC records and the pictures inside
+  the book; a locked book, the Huffman compression and the KF8 layout of an
+  `.azw3` are named in a sentence and not read.
 - **An agent can look at the pages too.** `documents.view` draws a saved
   message, a calendar file, a file of cards, Markdown and a font from the
   page its preview serves, in the hidden window that draws pictures
@@ -3683,7 +3692,7 @@ They are listed, each with what Juno does with it, in `docs/file-types.md`.
 
 Left for later, each with what it would take in `docs/file-types.md`:
 HEIC, whose only working decoder is LGPL and carries HEVC, which is the
-owner's call; bzip2, xz and Kindle books; and the 3D viewer. The viewer needs
+owner's call; and the 3D viewer. The viewer needs
 a library bundled in the window and, for a compressed GLB, WebAssembly,
 which the content policy refuses; that is its own decision. New icons for
 fonts, messages and models are drawn in the Figma file first; until then

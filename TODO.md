@@ -71,7 +71,6 @@ Still to do, each drawn first where it shows something new:
   `libheif-js`) is LGPL-3.0, about 9 MB of WebAssembly, and carries the
   HEVC codec. Whether that ships in Juno is the owner's call; the code is a
   small step after it.
-- **bzip2, xz and Kindle books** (`.mobi`), each a reader of its own.
 - **JSON and XML folded and coloured.** They are shown as their source.
 - **3D.** STL, OBJ, PLY, 3MF, glTF and GLB with a viewer bundled in the
   window. A compressed GLB needs WebAssembly, which the content policy

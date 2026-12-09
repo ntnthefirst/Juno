@@ -76,7 +76,9 @@ export type FileJob =
 	| { kind: "legacy-sheet"; limits: SheetLimits }
 	/** An `.epub` as one sanitised page of its chapters and the same words as text, cut at `limit` characters. */
 	| { kind: "ebook"; limit: number }
-	/** A 7-Zip, RAR, TAR or GZip archive's file names and sizes (`archive-read.ts`). Nothing is unpacked. */
+	/** A Kindle `.mobi` or `.azw` as the same page and words (`mobi-read.ts`). */
+	| { kind: "kindle"; limit: number }
+	/** A 7-Zip, RAR, TAR, GZip, bzip2 or xz archive's file names and sizes (`archive-read.ts`). Nothing is unpacked. */
 	| { kind: "archive"; fileName: string; maxRows: number };
 
 /** What each kind of job answers with. Plain data, so it crosses between threads as it is. */
@@ -95,6 +97,7 @@ export interface FileJobOutput {
 	picture: DecodedPicture | null;
 	"legacy-sheet": SheetsResult;
 	ebook: EbookRead;
+	kindle: EbookRead;
 	archive: ArchiveListing | null;
 }
 
@@ -395,6 +398,11 @@ async function readEbook(bytes: Uint8Array, limit: number): Promise<EbookRead> {
 	return readEpub(bytes, sanitiseDocumentHtml, limit);
 }
 
+async function readKindle(bytes: Uint8Array, limit: number): Promise<EbookRead> {
+	const { readMobi } = await import("./mobi-read");
+	return readMobi(bytes, sanitiseDocumentHtml, limit);
+}
+
 /* ------------------------------------------------------------------ run */
 
 /**
@@ -431,6 +439,8 @@ export async function runFileJob(job: FileJob, bytes: Uint8Array): Promise<FileJ
 			return readXls(bytes, job.limits);
 		case "ebook":
 			return readEbook(bytes, job.limit);
+		case "kindle":
+			return readKindle(bytes, job.limit);
 		case "archive":
 			return readArchive(bytes, job.fileName, job.maxRows);
 		default:

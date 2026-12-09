@@ -12,7 +12,7 @@ import { isZipBytes, zipEntrySizes } from "./file-kind";
 
 /** The name a listing is headed with: the file, without the extension that made it an archive. */
 function sheetName(fileName: string): string {
-	return fileName.replace(/(\.tar)?\.(zip|7z|rar|tar|gz|tgz|taz)$/i, "") || "Archive";
+	return fileName.replace(/(\.tar)?\.(zip|7z|rar|tar|gz|tgz|taz|bz2|tbz2|tbz|xz|txz)$/i, "") || "Archive";
 }
 
 /** A size as a person reads it in a list: "820 bytes", "14.2 KB", "3.1 MB". */

@@ -321,3 +321,77 @@ export function decodeLzma2(data: Uint8Array, size: number): Uint8Array {
 	if (decoder.outPos !== size) throw new LzmaError("The LZMA2 stream is shorter than its stated size.");
 	return decoder.out;
 }
+
+/** The most one LZMA2 chunk unpacks to, which is what a window needs beyond the dictionary. */
+const MAX_LZMA2_CHUNK = 1 << 21;
+
+/**
+ * An LZMA2 stream decoded in pieces, for a stream whose unpacked size is not
+ * known up front (an `.xz` block). The output buffer is a dictionary plus one
+ * chunk: when it is full, the newest `window` bytes slide to its start, so a
+ * stream of any length is decoded in memory of that size. `sink` gets each
+ * chunk as it is made and returns false to stop. Returns where the stream
+ * ended in `data` and whether the sink stopped it.
+ */
+export function decodeLzma2Stream(
+	data: Uint8Array,
+	start: number,
+	window: number,
+	sink: (piece: Uint8Array) => boolean,
+): { end: number; stopped: boolean } {
+	const decoder = new LzmaDecoder(new Uint8Array(window + MAX_LZMA2_CHUNK));
+	let pos = start;
+	let propsSet = false;
+	for (;;) {
+		if (pos >= data.length) throw new LzmaError("The LZMA2 stream ends too soon.");
+		const control = data[pos] ?? 0;
+		pos += 1;
+		if (control === 0) return { end: pos, stopped: false };
+		let unpacked: number;
+		let packed = 0;
+		if (control < 0x80) {
+			if (control > 2) throw new LzmaError("Invalid LZMA2 data.");
+			unpacked = (((data[pos] ?? 0) << 8) | (data[pos + 1] ?? 0)) + 1;
+			pos += 2;
+		} else {
+			unpacked = (((control & 0x1f) << 16) | ((data[pos] ?? 0) << 8) | (data[pos + 1] ?? 0)) + 1;
+			packed = (((data[pos + 2] ?? 0) << 8) | (data[pos + 3] ?? 0)) + 1;
+			pos += 4;
+		}
+		if (decoder.outPos + unpacked > decoder.out.length) {
+			// Slide the newest `window` bytes to the front to make room for the chunk.
+			const keep = Math.min(window, decoder.outPos);
+			decoder.out.copyWithin(0, decoder.outPos - keep, decoder.outPos);
+			decoder.outPos = keep;
+		}
+		const before = decoder.outPos;
+		if (control < 0x80) {
+			decoder.copy(data, pos, unpacked);
+			pos += unpacked;
+		} else {
+			const mode = (control >> 5) & 3;
+			if (mode >= 2) {
+				const { lc, lp, pb } = splitProps(data[pos] ?? 0);
+				if (lc + lp > 4) throw new LzmaError("Invalid LZMA2 properties.");
+				pos += 1;
+				decoder.setProps(lc, lp, pb);
+				propsSet = true;
+			} else if (!propsSet) {
+				throw new LzmaError("Invalid LZMA2 data.");
+			} else if (mode === 1) {
+				decoder.resetState();
+			}
+			if (pos + packed > data.length) throw new LzmaError("The LZMA2 stream ends too soon.");
+			decoder.decode(data, pos, pos + packed, before + unpacked);
+			pos += packed;
+		}
+		if (!sink(decoder.out.slice(before, decoder.outPos))) return { end: pos, stopped: true };
+	}
+}
+
+/** The dictionary size an LZMA2 filter's property byte stands for, or null when the byte is not valid. */
+export function lzma2DictionarySize(property: number): number | null {
+	if (property > 40) return null;
+	if (property === 40) return 0xffffffff;
+	return (2 | (property & 1)) * 2 ** (Math.floor(property / 2) + 11);
+}

@@ -162,6 +162,12 @@ export async function readableText(
 				]);
 				return cut(lines.join("\n"), limit);
 			}
+			case "ebook": {
+				if (!isZipBytes(bytes) || !zipWithin(bytes, ZIP_LIMITS.ebook)) return { text: null, truncated: false };
+				const book = await readInWorker({ kind: "ebook", limit }, bytes, { fileName, transfer: options.transfer });
+				const words = cut(book.text, limit);
+				return book.truncated && words.text !== null ? { text: words.text, truncated: true } : words;
+			}
 			case "iwork": {
 				const read = await readIwork(bytes, fileName, limit, options);
 				if (!read) return { text: null, truncated: false };

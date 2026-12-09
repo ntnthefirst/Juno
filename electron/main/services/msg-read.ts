@@ -74,7 +74,7 @@ function hex(id: number): string {
 	return id.toString(16).toUpperCase().padStart(4, "0");
 }
 
-function decoderFor(codepage: number | null): TextDecoder {
+function decoderFor(codepage: number | null): { decode(input: Uint8Array): string } {
 	if (codepage === 65001) return new TextDecoder("utf-8");
 	for (const label of codepage ? [`windows-${codepage}`, `iso-8859-${codepage - 28590}`] : []) {
 		try {

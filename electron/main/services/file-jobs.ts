@@ -20,6 +20,7 @@ import sanitizeHtml from "sanitize-html";
 import type { PreviewSheet } from "../../shared/types";
 import type { CalendarRead } from "./calendar-preview";
 import { parseCsv } from "./csv";
+import type { EbookRead } from "./epub-read";
 import type { MessageSummary } from "./file-pages";
 import { readOdsContent } from "./ods-read";
 import { readXls } from "./xls-read";
@@ -67,7 +68,9 @@ export type FileJob =
 	/** An `.ods` workbook as rows of the text its cells show. */
 	| { kind: "open-sheet"; limits: SheetLimits }
 	/** An `.xls` workbook (Excel 97 to 2003) as rows of the text its cells show. */
-	| { kind: "legacy-sheet"; limits: SheetLimits };
+	| { kind: "legacy-sheet"; limits: SheetLimits }
+	/** An `.epub` as one sanitised page of its chapters and the same words as text, cut at `limit` characters. */
+	| { kind: "ebook"; limit: number };
 
 /** What each kind of job answers with. Plain data, so it crosses between threads as it is. */
 export interface FileJobOutput {
@@ -83,6 +86,7 @@ export interface FileJobOutput {
 	contacts: VcardResult;
 	"open-sheet": SheetsResult;
 	"legacy-sheet": SheetsResult;
+	ebook: EbookRead;
 }
 
 export type FileJobKind = FileJob["kind"];
@@ -374,6 +378,14 @@ async function openSheets(bytes: Uint8Array, limits: SheetLimits): Promise<Sheet
 	return readOdsContent(await content.async("string"), limits);
 }
 
+/* --------------------------------------------------------------- e-book */
+
+async function readEbook(bytes: Uint8Array, limit: number): Promise<EbookRead> {
+	// Loaded the first time a book is read, so the worker starts as quickly as it did.
+	const { readEpub } = await import("./epub-read");
+	return readEpub(bytes, sanitiseDocumentHtml, limit);
+}
+
 /* ------------------------------------------------------------------ run */
 
 /**
@@ -406,6 +418,8 @@ export async function runFileJob(job: FileJob, bytes: Uint8Array): Promise<FileJ
 			return openSheets(bytes, job.limits);
 		case "legacy-sheet":
 			return readXls(bytes, job.limits);
+		case "ebook":
+			return readEbook(bytes, job.limit);
 		default:
 			throw new Error("The file worker was asked for a job it does not know.");
 	}

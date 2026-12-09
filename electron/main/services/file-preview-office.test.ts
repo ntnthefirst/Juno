@@ -4,6 +4,7 @@
  * draws, what is served carries a policy that runs nothing, and an agent is
  * given its words or cells.
  */
+import JSZip from "jszip";
 import { afterEach, describe, expect, it } from "vitest";
 import type { FilePreview } from "../../shared/types";
 import { familyOf, unshownReason } from "./file-kind";
@@ -108,6 +109,51 @@ describe("an Outlook message", () => {
 
 	it("falls back for a file that is not a message", async () => {
 		const shown = await preview(bytes("stuk.msg", OUTLOOK_MESSAGE().subarray(0, 700)));
+		expect(shown.kind).toBe("none");
+		expect("reason" in shown && shown.reason).toContain("could not be read");
+	});
+});
+
+async function book(): Promise<Uint8Array> {
+	const zip = new JSZip();
+	zip.file("META-INF/container.xml", '<container><rootfiles><rootfile full-path="content.opf"/></rootfiles></container>');
+	zip.file(
+		"content.opf",
+		'<package><metadata xmlns:dc="x"><dc:title>De Lange Reis</dc:title></metadata><manifest><item id="a" href="a.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="a"/></spine></package>',
+	);
+	zip.file("a.xhtml", '<html><body><p onclick="x()">Eerste <a href="https://evil.example">zin</a>.</p><script>x()</script></body></html>');
+	return zip.generateAsync({ type: "uint8array" });
+}
+
+describe("an e-book", () => {
+	it("is an e-book, and a Kindle book still has no preview", () => {
+		expect(familyOf("reis.epub")).toBe("ebook");
+		expect(familyOf("reis.mobi")).toBe("other");
+		expect(unshownReason("reis.mobi")).toContain("Kindle");
+	});
+
+	it("is drawn as one page that runs nothing", async () => {
+		const shown = await preview(bytes("reis.epub", await book()));
+		expect(shown.kind).toBe("html");
+		const page = served(shown);
+		expect(page.text).toContain("De Lange Reis");
+		expect(page.text).toContain("Eerste <a>zin</a>.");
+		expect(page.text).not.toContain("onclick");
+		expect(page.text).not.toContain("evil.example");
+		expect(page.text).not.toContain("<script");
+		expect(page.csp).toContain("default-src 'none'");
+	});
+
+	it("gives an agent its words", async () => {
+		const read = await previewForAgent(bytes("reis.epub", await book()));
+		expect(read.kind).toBe("html");
+		expect(read.text).toContain("Eerste zin.");
+	});
+
+	it("falls back for a ZIP that is not a book", async () => {
+		const zip = new JSZip();
+		zip.file("hello.txt", "hi");
+		const shown = await preview(bytes("stuk.epub", await zip.generateAsync({ type: "uint8array" })));
 		expect(shown.kind).toBe("none");
 		expect("reason" in shown && shown.reason).toContain("could not be read");
 	});

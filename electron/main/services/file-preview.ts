@@ -68,6 +68,7 @@ import { sanitiseDocumentHtml } from "./file-jobs";
 import { FileReadError, readInWorker, type ReadOptions } from "./file-reader";
 import { PREVIEW_LIMITS, readableText, readIwork, readSheets } from "./file-text";
 import { iworkAppOf } from "./iwork-read";
+import { ebookBody, ebookAsText } from "./epub-read";
 import { XLS_PROTECTED, XLS_TOO_OLD } from "./xls-read";
 import { MAX_IMPORT_BYTES } from "./document-import";
 import { get as getDocument } from "./documents";
@@ -495,6 +496,21 @@ async function previewOf(file: SourceFile, family: FileFamily, options: FilePrev
 				return fallback(file, meta, reasonFor(error, "This spreadsheet could not be read. Open it to see it."));
 			}
 		}
+		case "ebook": {
+			const bytes = bytesOf(file);
+			if (!isZipBytes(bytes) || !zipWithin(bytes, ZIP_LIMITS.ebook)) {
+				return fallback(file, meta, "This e-book is larger than Juno reads. Open it in an e-book reader to see it.");
+			}
+			try {
+				const book = await readInWorker({ kind: "ebook", limit: PREVIEW_LIMITS.maxTextCharacters }, bytes, {
+					fileName: file.name,
+					transfer: ownBytes(file),
+				});
+				return pageFor(meta, book.title ?? file.name, ebookBody(book));
+			} catch (error) {
+				return fallback(file, meta, reasonFor(error, "This e-book could not be read. Open it in an e-book reader to see it."));
+			}
+		}
 		case "message": {
 			try {
 				const message = await readInWorker({ kind: "message" }, bytesOf(file), { fileName: file.name, transfer: ownBytes(file) });
@@ -602,6 +618,7 @@ function agentKindOf(family: FileFamily): FilePreview["kind"] {
 		case "svg":
 			return "image";
 		case "word":
+		case "ebook":
 		case "message":
 		case "calendar":
 		case "contacts":
@@ -647,6 +664,20 @@ export async function previewForAgent(source: FilePreviewSource, db: Db = getDb(
 				transfer: ownBytes(file),
 			});
 			return { meta, kind, text: null, truncated: false, sheets };
+		} catch {
+			return none;
+		}
+	}
+	if (family === "ebook") {
+		const bytes = bytesOf(file);
+		if (!isZipBytes(bytes) || !zipWithin(bytes, ZIP_LIMITS.ebook)) return none;
+		try {
+			const book = await readInWorker({ kind: "ebook", limit: PREVIEW_LIMITS.maxTextCharacters }, bytes, {
+				fileName: file.name,
+				transfer: ownBytes(file),
+			});
+			const text = ebookAsText(book);
+			return { meta, kind, text: text || null, truncated: book.truncated, sheets: null };
 		} catch {
 			return none;
 		}

@@ -68,13 +68,13 @@ export function decompressRtf(data: Uint8Array): Uint8Array | null {
 
 /** Named characters RTF has for punctuation. */
 const SYMBOLS: Record<string, string> = {
-	bullet: "•",
-	endash: "–",
-	emdash: "—",
-	lquote: "‘",
-	rquote: "’",
-	ldblquote: "“",
-	rdblquote: "”",
+	bullet: "\u2022",
+	endash: "\u2013",
+	emdash: "\u2014",
+	lquote: "\u2018",
+	rquote: "\u2019",
+	ldblquote: "\u201c",
+	rdblquote: "\u201d",
 	emspace: " ",
 	enspace: " ",
 };

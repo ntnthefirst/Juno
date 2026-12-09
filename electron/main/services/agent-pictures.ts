@@ -180,7 +180,7 @@ export async function view(request: PictureRequest, db: Db = getDb()): Promise<A
 							: {
 									kind: "image",
 									data: file.bytes,
-									mediaType: MEDIA_TYPES[file.meta.extension] ?? "application/octet-stream",
+									mediaType: file.mediaType ?? MEDIA_TYPES[file.meta.extension] ?? "application/octet-stream",
 									maxEdge: PICTURE_LIMITS.maxEdge,
 									maxBytesEach,
 								},

@@ -65,6 +65,7 @@ import {
 import { archiveSheet } from "./archive-list";
 import { vcardsAsText } from "./vcard";
 import { sanitiseDocumentHtml } from "./file-jobs";
+import { pictureFormatOf, type DecodedPicture } from "./picture-decode";
 import { FileReadError, readInWorker, type ReadOptions } from "./file-reader";
 import { PREVIEW_LIMITS, readableText, readIwork, readSheets } from "./file-text";
 import { iworkAppOf } from "./iwork-read";
@@ -396,6 +397,21 @@ function pageFor(meta: FilePreviewMeta, title: string, body: string, css?: strin
 	return { kind: "html", meta, url: urlFor(token) };
 }
 
+/**
+ * A TIFF, Photoshop or camera file as a PNG or JPEG, made in the file worker,
+ * or null when it is not a kind that reads, is past a limit, or ran out of
+ * time. Never throws: the caller falls back to the thumbnail.
+ */
+async function decodedPicture(file: SourceFile): Promise<DecodedPicture | null> {
+	const format = pictureFormatOf(file.name);
+	if (!format) return null;
+	try {
+		return await readInWorker({ kind: "picture", format }, bytesOf(file), { fileName: file.name, transfer: ownBytes(file) });
+	} catch {
+		return null;
+	}
+}
+
 async function fallback(file: SourceFile, meta: FilePreviewMeta, reason: string): Promise<FilePreview> {
 	const picture = await systemThumbnail(file);
 	if (picture && picture.length > 0) {
@@ -420,6 +436,12 @@ async function previewOf(file: SourceFile, family: FileFamily, options: FilePrev
 			const token = issue(
 				file.path ? { contentType, csp: IMAGE_CSP, path: file.path } : { contentType, csp: IMAGE_CSP, body: file.bytes! },
 			);
+			return { kind: "image", meta, url: urlFor(token) };
+		}
+		case "picture": {
+			const decoded = await decodedPicture(file);
+			if (!decoded) return fallback(file, meta, unshownReason(file.name));
+			const token = issue({ contentType: decoded.mime, csp: IMAGE_CSP, body: Buffer.from(decoded.bytes) });
 			return { kind: "image", meta, url: urlFor(token) };
 		}
 		case "svg": {
@@ -563,6 +585,12 @@ async function previewOf(file: SourceFile, family: FileFamily, options: FilePrev
  */
 export async function pictureOf(source: FilePreviewSource, db: Db = getDb()): Promise<{ name: string; bytes: Buffer }> {
 	const file = await resolve(source, db);
+	if (familyOf(file.name) === "picture") {
+		if (file.size > MAX_PREVIEW_BYTES) throw new Error(`"${file.name}" is too large to copy as a picture.`);
+		const decoded = await decodedPicture(file);
+		if (!decoded) throw new Error(`"${file.name}" is not a picture Juno can copy. Open it and copy it from its own app.`);
+		return { name: file.name, bytes: Buffer.from(decoded.bytes) };
+	}
 	if (familyOf(file.name) !== "image") {
 		throw new Error(`"${file.name}" is not a picture Juno can copy. Open it and copy it from its own app.`);
 	}
@@ -594,6 +622,7 @@ function agentKindOf(family: FileFamily): FilePreview["kind"] {
 		case "pdf":
 			return "pdf";
 		case "image":
+		case "picture":
 		case "svg":
 			return "image";
 		case "word":
@@ -753,6 +782,8 @@ export interface ViewableFile {
 	meta: FilePreviewMeta;
 	kind: "image" | "pdf";
 	bytes: Buffer;
+	/** The media type of `bytes` when the file's own extension does not say it, as for a decoded TIFF. */
+	mediaType?: string;
 }
 
 /**
@@ -771,6 +802,11 @@ export async function fileForView(source: FilePreviewSource, db: Db = getDb()): 
 		throw new Error(`"${file.name}" is larger than 25 MB, which is too large to show as a picture.`);
 	}
 	if (family === "image" || family === "svg") return { meta, kind: "image", bytes: bytesOf(file) };
+	if (family === "picture") {
+		const decoded = await decodedPicture(file);
+		if (!decoded) throw new Error(`Juno could not draw "${file.name}" as a picture.`);
+		return { meta, kind: "image", bytes: Buffer.from(decoded.bytes), mediaType: decoded.mime };
+	}
 	if (family === "pdf") {
 		const bytes = bytesOf(file);
 		if (!isPdfBytes(bytes)) throw new Error(`"${file.name}" is not a PDF Juno can read.`);

@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import type { FilePreviewSource } from "@shared/types";
 import { useFilePreview } from "../lib/use-file-preview";
 import { FilePreviewView } from "./FilePreviewView";
@@ -24,8 +24,8 @@ type FileQuickLookProps = {
 	onOpen?: (file: QuickLookFile) => void;
 	/** The file's own actions in the header. */
 	actions?: (file: QuickLookFile) => ReactNode;
-	/** A column at the right, such as where to keep a mail attachment. */
-	column?: (file: QuickLookFile) => ReactNode;
+	/** Where the file is kept or would be, in the header: a mail attachment's place. */
+	place?: (file: QuickLookFile) => ReactNode;
 };
 
 /**
@@ -33,10 +33,9 @@ type FileQuickLookProps = {
  * the mail reader, a file of a project. The same frame the explorer uses, so
  * a click on a file looks the same wherever the file is (decision 75).
  */
-export function FileQuickLook({ files, index, onIndex, onClose, closeLabel, onOpen, actions, column }: FileQuickLookProps) {
+export function FileQuickLook({ files, index, onIndex, onClose, closeLabel, onOpen, actions, place }: FileQuickLookProps) {
 	const file = files[Math.min(Math.max(0, index), files.length - 1)];
 	const state = useFilePreview(file ? file.source : null);
-	const [columnOpen, setColumnOpen] = useState(true);
 	if (!file) return null;
 	const at = files.indexOf(file);
 	return (
@@ -56,10 +55,8 @@ export function FileQuickLook({ files, index, onIndex, onClose, closeLabel, onOp
 						}
 					: null
 			}
+			place={place?.(file)}
 			actions={actions?.(file)}
-			column={column?.(file)}
-			columnOpen={columnOpen}
-			onToggleColumn={() => setColumnOpen((open) => !open)}
 		>
 			<FilePreviewView state={state} source={file.source} {...(onOpen ? { onOpen: () => onOpen(file) } : {})} />
 		</FullPreview>

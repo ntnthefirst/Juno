@@ -6,6 +6,7 @@ import { Dialog } from "../../components/Dialog";
 import { FilePreviewView } from "../../components/FilePreviewView";
 import { FileTypeIcon } from "../../components/FileTypeIcon";
 import { FullPreview } from "../../components/FullPreview";
+import { Icon } from "../../components/Icon";
 import { IconAction } from "../../components/IconAction";
 import { MenuButton, type MenuItem } from "../../components/Menu";
 import { PdfViewer } from "../../components/PdfViewer";
@@ -17,11 +18,13 @@ import { announceDocumentsChanged, onDocumentsChanged } from "../../lib/pdf-drop
 import { useFilePreview } from "../../lib/use-file-preview";
 import { formatBytes } from "../projects/format";
 import { convertedSentence } from "./document-flows";
-import { DocumentOwnerFields, type DocumentOwnerChoice } from "./DocumentOwnerFields";
+import type { DocumentOwnerChoice } from "./DocumentOwnerFields";
 import { DocumentTimeline } from "./DocumentTimeline";
 import { RenameField } from "./RenameField";
 import { SpecimenMark } from "./SpecimenMark";
 import { useDocumentHistory } from "./use-document-history";
+import { PlacePicker } from "./PlacePicker";
+import { usePlaces } from "./use-places";
 import { KIND_LABELS } from "./version-format";
 import { VersionSwitcher } from "./VersionSwitcher";
 
@@ -234,6 +237,7 @@ export function DocumentDetail({
 	// Any change to the documents reads this one again: a move or a copy made
 	// from the explorer behind the preview changes where it is kept.
 	useEffect(() => onDocumentsChanged(refresh), [refresh]);
+	const places = usePlaces();
 
 	const changed = () => {
 		announceDocumentsChanged();
@@ -436,12 +440,6 @@ export function DocumentDetail({
 					<Fact label="Issued on">
 						<span className="tabular">{formatDate(record.issuedOn) || "Not set"}</span>
 					</Fact>
-					<div className="col-span-2">
-						<DocumentOwnerFields
-							value={{ clientId: record.clientId ?? "", projectId: record.projectId ?? "" }}
-							onChange={relink}
-						/>
-					</div>
 					{latest ? (
 						<div className="col-span-2">
 							<Fact label="File">
@@ -499,6 +497,32 @@ export function DocumentDetail({
 			column={column}
 			columnOpen={details}
 			onToggleColumn={onToggleDetails}
+			place={
+				<>
+					<span className="flex-none text-sm text-[var(--ink-muted)]">In</span>
+					<PlacePicker
+						value={{ clientId: record.clientId ?? "", projectId: record.projectId ?? "" }}
+						onChange={relink}
+						places={places}
+						label="Move to another client or project"
+						disabled={busy !== null}
+						extra={(close) => (
+							<button
+								type="button"
+								disabled={!record.clientId && !record.projectId}
+								onClick={() => {
+									close();
+									relink({ clientId: "", projectId: "" });
+								}}
+								className="flex h-[36px] w-full items-center gap-2.5 rounded-[var(--radius-md)] px-2.5 text-left text-base transition-colors duration-[var(--duration-fast)] ease-[var(--ease)] hover:bg-[var(--hover)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--focus)] disabled:opacity-50"
+							>
+								<Icon name="file" size={16} />
+								<span className="min-w-0 flex-1 truncate">Keep under no client, in Files</span>
+							</button>
+						)}
+					/>
+				</>
+			}
 			actions={
 				<>
 					<IconAction icon="external" label="Open in its app" tooltip="bottom" disabled={!hasFile || busy !== null} onClick={openOutside} />

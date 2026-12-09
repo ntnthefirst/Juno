@@ -5114,6 +5114,49 @@ if (!app.requestSingleInstanceLock()) {
 									);
 									if (offerOpened !== "ok") throw new Error(`Smoke: attachment save ${offerOpened}`);
 									await shoot("mail-attachment-save");
+									// The preview's header says where the file will be kept and keeps
+									// it there, with a menu to change the place (the column it replaced
+									// is gone).
+									const previewOf = `async () => {
+										const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+										const chip = document.querySelector("[data-attachment-chip] button[title^='Preview ']");
+										if (!chip) return "no preview button on the attachment";
+										chip.focus();
+										chip.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true }));
+										for (let i = 0; i < 30 && !document.querySelector("[data-full-preview]"); i++) await wait(100);
+										return document.querySelector("[data-full-preview]") ? "ok" : "Space opened no preview of the attachment";
+									}`;
+									const keepHeader = await window.webContents.executeJavaScript(
+										`(async () => {
+											const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+											const opened = await (${previewOf})();
+											if (opened !== "ok") return opened;
+											const frame = document.querySelector("[data-full-preview]");
+											if (frame.querySelector("aside")) return "the preview still has a column";
+											const picker = frame.querySelector("button[aria-label='Where to keep this file']");
+											if (!picker) return "no place to keep it in the header";
+											for (let i = 0; i < 20 && !picker.textContent.includes(${JSON.stringify(offerProject.name)}); i++) await wait(150);
+											if (!picker.textContent.includes(${JSON.stringify(offerProject.name)})) return "the place reads " + picker.textContent;
+											if (![...frame.querySelectorAll("button")].some((el) => el.textContent.trim() === "Keep")) return "no Keep beside the place";
+											picker.click();
+											await wait(400);
+											const menu = document.querySelector("[role='dialog'][aria-label='Where to keep it']");
+											if (!menu) return "the place opened no menu";
+											if (!menu.textContent.includes("Keep under no client, in Files")) return "the menu has no way to keep it in Files";
+											return "ok";
+										})()`,
+									);
+									if (keepHeader !== "ok") throw new Error(`Smoke: attachment preview ${keepHeader}`);
+									await shoot("mail-attachment-keep-menu");
+									await window.webContents.executeJavaScript(
+										`(async () => {
+											const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+											document.querySelector("[data-popover-root]")?.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+											await wait(300);
+											document.querySelector("[data-full-preview] button[aria-label='Back to the message']")?.click();
+											await wait(400);
+										})()`,
+									);
 									const offerSaved = await window.webContents.executeJavaScript(
 										`(async () => {
 											const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -5130,6 +5173,23 @@ if (!app.requestSingleInstanceLock()) {
 									const offerKept = (await smokeMailDocuments.forThread(offerThread.id)).attachments[0]?.document;
 									if (offerKept?.projectId !== offerProject.id) throw new Error("Smoke: the attachment was not kept under the conversation's project");
 									await shoot("mail-attachment-in-documents");
+									const keptHeader = await window.webContents.executeJavaScript(
+										`(async () => {
+											const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+											const opened = await (${previewOf})();
+											if (opened !== "ok") return opened;
+											const frame = document.querySelector("[data-full-preview]");
+											for (let i = 0; i < 20 && !frame.textContent.includes("Kept in"); i++) await wait(150);
+											if (!frame.textContent.includes("Kept in")) return "the header does not say where it was kept";
+											if (![...frame.querySelectorAll("button")].some((el) => el.textContent.trim() === "Open document")) return "no Open document in the header";
+											return "ok";
+										})()`,
+									);
+									if (keptHeader !== "ok") throw new Error(`Smoke: kept attachment preview ${keptHeader}`);
+									await shoot("mail-attachment-kept");
+									await window.webContents.executeJavaScript(
+										`document.querySelector("[data-full-preview] button[aria-label='Back to the message']")?.click()`,
+									);
 									console.log("SMOKE_DEMO attachment saved to the conversation's project in one click");
 								}
 								for (const theme of ["light", "dark"] as const) {

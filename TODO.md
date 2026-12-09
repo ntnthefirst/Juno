@@ -83,23 +83,6 @@ Still to do, each drawn first where it shows something new:
   pages have not yet been looked at by a person, and none was drawn in
   Figma first.
 
-### 3. An attachment's preview without the column beside it
-
-In Mail, an attachment's full preview has a column at its right for keeping
-it in Documents: the client, the project, the link to the conversation, and
-Add to project files (`features/mail/AttachmentSaveColumn.tsx`, placed by
-`MessageView.tsx` through `FullPreview`'s `column`). The owner wants the
-column gone and the same thing shown better. Nothing it does may be lost:
-keeping the file, choosing where, linking the conversation, opening the
-document it already is, and adding it to the project.
-
-Draw it first. One direction to try: the preview takes the whole width, and
-its header says where the file will be kept as one line ("Keep in Noir
-koffiebar, Website") with Keep beside it and a small menu to change the
-place, turning into "Kept in Noir koffiebar, open it" once it is. The same
-header then serves a document's and a project file's preview, which have no
-column today.
-
 ---
 
 ## A. Only you can do these

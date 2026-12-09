@@ -31,7 +31,7 @@ import { FileQuickLook } from "../../components/FileQuickLook";
 import type { AttachmentDocument, DocumentPlace, SaveThreadAttachmentsResult, ThreadAttachments } from "@shared/types";
 import { AttachmentPlacePage } from "./AttachmentPlacePage";
 import { AddFilesFlow } from "../documents/AddFilesFlow";
-import { AttachmentSaveColumn } from "./AttachmentSaveColumn";
+import { AttachmentKeep } from "./AttachmentKeep";
 import { FileTypeIcon } from "../../components/FileTypeIcon";
 import { LinkPopover } from "./LinkPopover";
 import { PersonChip } from "./PersonChip";
@@ -1039,10 +1039,10 @@ export function MessageView({
 							</>
 						) : null;
 					}}
-					column={(file) => {
+					place={(file) => {
 						const attachment = visibleAttachments.find((entry) => entry.id === file.key);
 						return attachment ? (
-							<AttachmentSaveColumn
+							<AttachmentKeep
 								key={`${attachment.id}:${kept ? "read" : "reading"}`}
 								document={documentOf(attachment.id)}
 								onOpenDocument={openDocument}

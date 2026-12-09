@@ -80,6 +80,9 @@ export async function readSheets(
 			{ fileName, transfer: options.transfer },
 		);
 	}
+	if (family === "legacy-sheet") {
+		return readInWorker({ kind: "legacy-sheet", limits }, bytes, { fileName, transfer: options.transfer });
+	}
 	if (family !== "sheet" || !isZipBytes(bytes)) {
 		throw new Error(`"${fileName}" is not a spreadsheet Juno can read.`);
 	}
@@ -150,6 +153,7 @@ export async function readableText(
 				return cut(await readInWorker({ kind: "word-text" }, bytes, { fileName, transfer: options.transfer }), limit);
 			}
 			case "sheet":
+			case "legacy-sheet":
 			case "csv": {
 				const { sheets } = await readSheets(bytes, fileName, PREVIEW_LIMITS, options);
 				const lines = sheets.flatMap((sheet) => [
@@ -157,6 +161,12 @@ export async function readableText(
 					...sheet.rows.map((row) => row.join("\t")),
 				]);
 				return cut(lines.join("\n"), limit);
+			}
+			case "ebook": {
+				if (!isZipBytes(bytes) || !zipWithin(bytes, ZIP_LIMITS.ebook)) return { text: null, truncated: false };
+				const book = await readInWorker({ kind: "ebook", limit }, bytes, { fileName, transfer: options.transfer });
+				const words = cut(book.text, limit);
+				return book.truncated && words.text !== null ? { text: words.text, truncated: true } : words;
 			}
 			case "iwork": {
 				const read = await readIwork(bytes, fileName, limit, options);

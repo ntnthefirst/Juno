@@ -34,6 +34,10 @@ export type FileFamily =
 	| "archive"
 	/** An OpenDocument spreadsheet, shown as its cells like a workbook. */
 	| "open-sheet"
+	/** An Excel 97 to 2003 workbook (`.xls`), shown as its cells. */
+	| "legacy-sheet"
+	/** An e-book (`.epub`), drawn as its chapters in order. */
+	| "ebook"
 	/** Played by the player Chromium has. */
 	| "audio"
 	| "video"
@@ -126,8 +130,10 @@ export function familyOf(fileName: string): FileFamily {
 	// A TSV is a CSV with tabs, and the CSV reader finds the separator itself.
 	if (extension === "csv" || extension === "tsv") return "csv";
 	if (extension === "ods") return "open-sheet";
+	if (extension === "xls" || extension === "xlt") return "legacy-sheet";
+	if (extension === "epub") return "ebook";
 	if (extension === "md" || extension === "markdown") return "markdown";
-	if (extension === "eml") return "message";
+	if (extension === "eml" || extension === "msg") return "message";
 	if (extension === "ics") return "calendar";
 	if (extension === "vcf") return "contacts";
 	if (extension === "zip") return "archive";
@@ -157,8 +163,6 @@ export function mediaTypeFor(fileName: string): string {
 
 /** Kinds of file Juno knows but does not draw, each with what it is called in a sentence. */
 const KNOWN_UNSHOWN: [string[], string][] = [
-	[["msg"], "Outlook keeps this message in its own format"],
-	[["xls", "xlt"], "This is an older Excel workbook, which Juno does not read"],
 	[["7z", "rar", "tar", "gz", "tgz", "bz2", "xz"], "Juno lists what is inside a ZIP, and this archive is another kind"],
 	[["heic", "heif", "ai", "eps", "indd", "raw"], "Juno cannot draw this kind of picture itself"],
 	[["tif", "tiff", "psd", "cr2", "cr3", "nef", "arw", "dng", "orf", "rw2"], "Juno could not draw this picture"],
@@ -166,7 +170,7 @@ const KNOWN_UNSHOWN: [string[], string][] = [
 	[["wma", "aiff", "aif", "amr", "mid", "midi"], "Juno cannot play this kind of audio"],
 	[["stl", "obj", "ply", "3mf", "gltf", "glb", "fbx", "step", "stp", "iges", "igs", "blend", "skp", "3ds", "dae"], "This is a 3D model, which Juno cannot draw yet"],
 	[["dwg", "dxf"], "This is a CAD drawing, which Juno cannot draw"],
-	[["epub", "mobi"], "This is an e-book, which Juno does not read"],
+	[["mobi"], "This is a Kindle e-book, which Juno does not read"],
 	[["exe", "msi", "dmg", "app", "apk", "cmd", "com", "scr", "jar", "dll"], "This is a program, which Juno does not preview"],
 	[["db", "sqlite", "mdb", "accdb"], "This is a database file"],
 	[["one"], "This is a OneNote notebook"],
@@ -276,6 +280,8 @@ export function zipEntrySizes(bytes: Uint8Array): ZipEntrySize[] | null {
 export const ZIP_LIMITS = {
 	word: { maxInflated: 256 * 1024 * 1024, maxEntries: 10_000 },
 	sheet: { maxInflated: 64 * 1024 * 1024, maxEntries: 10_000 },
+	/** An e-book: its chapters and the pictures in them. */
+	ebook: { maxInflated: 128 * 1024 * 1024, maxEntries: 20_000 },
 	/** One picture inside an iWork file. */
 	picture: { maxInflated: 20 * 1024 * 1024, maxEntries: 100_000 },
 	/** The `Index/*.iwa` entries of an iWork file together, which is all that is inflated to read its words. */

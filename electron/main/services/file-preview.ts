@@ -69,6 +69,8 @@ import { pictureFormatOf, type DecodedPicture } from "./picture-decode";
 import { FileReadError, readInWorker, type ReadOptions } from "./file-reader";
 import { PREVIEW_LIMITS, readableText, readIwork, readSheets } from "./file-text";
 import { iworkAppOf } from "./iwork-read";
+import { ebookBody, ebookAsText } from "./epub-read";
+import { XLS_PROTECTED, XLS_TOO_OLD } from "./xls-read";
 import { MAX_IMPORT_BYTES } from "./document-import";
 import { get as getDocument } from "./documents";
 import { attachmentPath } from "./mail-threads";
@@ -313,7 +315,10 @@ export async function wordToHtml(
 
 /** What a person is told when a file could not be read: the reader's own sentence, when it has one. */
 function reasonFor(error: unknown, otherwise: string): string {
-	return error instanceof FileReadError ? error.message : otherwise;
+	if (error instanceof FileReadError) return error.message;
+	// The sentences a workbook reader writes for a person, which cross from the worker as they are.
+	if (error instanceof Error && [XLS_PROTECTED, XLS_TOO_OLD].includes(error.message)) return error.message;
+	return otherwise;
 }
 
 /* ------------------------------------------------- pictures in files */
@@ -476,6 +481,7 @@ async function previewOf(file: SourceFile, family: FileFamily, options: FilePrev
 			}
 		}
 		case "sheet":
+		case "legacy-sheet":
 		case "csv": {
 			try {
 				const { sheets, truncatedSheets } = await readSheets(bytesOf(file), file.name, PREVIEW_LIMITS, {
@@ -510,6 +516,21 @@ async function previewOf(file: SourceFile, family: FileFamily, options: FilePrev
 				return { kind: "table", meta, sheets, truncatedSheets };
 			} catch (error) {
 				return fallback(file, meta, reasonFor(error, "This spreadsheet could not be read. Open it to see it."));
+			}
+		}
+		case "ebook": {
+			const bytes = bytesOf(file);
+			if (!isZipBytes(bytes) || !zipWithin(bytes, ZIP_LIMITS.ebook)) {
+				return fallback(file, meta, "This e-book is larger than Juno reads. Open it in an e-book reader to see it.");
+			}
+			try {
+				const book = await readInWorker({ kind: "ebook", limit: PREVIEW_LIMITS.maxTextCharacters }, bytes, {
+					fileName: file.name,
+					transfer: ownBytes(file),
+				});
+				return pageFor(meta, book.title ?? file.name, ebookBody(book));
+			} catch (error) {
+				return fallback(file, meta, reasonFor(error, "This e-book could not be read. Open it in an e-book reader to see it."));
 			}
 		}
 		case "message": {
@@ -626,12 +647,14 @@ function agentKindOf(family: FileFamily): FilePreview["kind"] {
 		case "svg":
 			return "image";
 		case "word":
+		case "ebook":
 		case "message":
 		case "calendar":
 		case "contacts":
 		case "font":
 			return "html";
 		case "sheet":
+		case "legacy-sheet":
 		case "csv":
 		case "open-sheet":
 		case "archive":
@@ -674,6 +697,20 @@ export async function previewForAgent(source: FilePreviewSource, db: Db = getDb(
 			return none;
 		}
 	}
+	if (family === "ebook") {
+		const bytes = bytesOf(file);
+		if (!isZipBytes(bytes) || !zipWithin(bytes, ZIP_LIMITS.ebook)) return none;
+		try {
+			const book = await readInWorker({ kind: "ebook", limit: PREVIEW_LIMITS.maxTextCharacters }, bytes, {
+				fileName: file.name,
+				transfer: ownBytes(file),
+			});
+			const text = ebookAsText(book);
+			return { meta, kind, text: text || null, truncated: book.truncated, sheets: null };
+		} catch {
+			return none;
+		}
+	}
 	if (family === "archive") {
 		const listed = archiveSheet(bytesOf(file), file.name, PREVIEW_LIMITS.maxRows);
 		return listed ? { meta, kind, text: null, truncated: false, sheets: [listed] } : none;
@@ -701,7 +738,7 @@ export async function previewForAgent(source: FilePreviewSource, db: Db = getDb(
 		const text = read ? read.sections.map((section) => section.text).join("\n\n") : "";
 		return { meta, kind, text: text || null, truncated: read?.truncated ?? false, sheets: null };
 	}
-	if (family === "sheet" || family === "csv") {
+	if (family === "sheet" || family === "legacy-sheet" || family === "csv") {
 		try {
 			const { sheets } = await readSheets(bytesOf(file), file.name, PREVIEW_LIMITS, { transfer: ownBytes(file) });
 			return { meta, kind, text: null, truncated: false, sheets };

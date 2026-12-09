@@ -18,9 +18,12 @@ import { withoutPictures } from "../../shared/agent-content";
 import { instructionsText } from "../../shared/agent-permissions";
 import type { AgentActionSource, McpServerStatus } from "../../shared/types";
 import * as actions from "../services/agent-actions";
+import { resolveLimit } from "../services/agent-grant-limits";
+import * as grants from "../services/agent-grants";
 import * as permissions from "../services/agent-permissions";
 import * as connections from "../services/agent-connections";
 import * as automations from "../services/automations";
+import * as lock from "../services/lock";
 import { isLocked } from "../services/lock";
 import * as settings from "../services/settings";
 import { callTool, executeApproved, listTools, toolCount } from "./host";
@@ -65,6 +68,8 @@ function removeLeftovers(dir: string): void {
 
 let scheduler: NodeJS.Timeout | null = null;
 let unsubscribe: (() => void) | null = null;
+let endGrantsOnLock: (() => void) | null = null;
+let endGrantsOnDisconnect: (() => void) | null = null;
 
 /** Checked every minute, so a trigger at 08:30 fires within the minute. */
 const TICK_MS = 60_000;
@@ -75,6 +80,22 @@ export async function startAgentSurface(next: AgentSurfaceConfig): Promise<void>
 	removeLeftovers(next.userDataDir);
 
 	actions.configureAgentActions((tool, args, seal) => executeApproved(tool, args, seal));
+
+	// A grant is one yes that covers more than one request (decision 96). It
+	// ends on every way a client or Juno can stop being what was approved: a
+	// lock, a quit, a client taken out, the server stopped. All of it is memory.
+	grants.configureAgentGrants({
+		resolveLimit: (tool, args) => resolveLimit(tool, args),
+		connectionName: (id) => connections.list().find((connection) => connection.id === id)?.name ?? null,
+	});
+	endGrantsOnLock?.();
+	endGrantsOnLock = lock.onChange((state) => {
+		if (state.locked) grants.endAll("locked");
+	});
+	endGrantsOnDisconnect?.();
+	endGrantsOnDisconnect = connections.onChange(() => {
+		grants.endWithoutConnection(new Set(connections.list().map((connection) => connection.id)));
+	});
 
 	automations.configureAutomations({
 		// A run's log is words. A picture a step read is not kept in it.
@@ -109,12 +130,15 @@ function applyServer(): Promise<McpServerStatus> {
 	const run = queue.then(async () => {
 		if (!config) throw new Error("startAgentSurface has not been called.");
 		await stopHttpServer();
+		// Every client was dropped with the listener, so nothing one of them was
+		// granted outlives it.
+		grants.endAll("disconnected");
 		const stored = await settings.getMcpServer();
 		if (stored.enabled) {
 			const port = config.ephemeralPort ? 0 : (stored.port ?? config.defaultPort);
 			await startHttpServer(port, {
 				listTools,
-				callTool: (name, args) => callTool(name, args, { source: "mcp" }),
+				callTool: (name, args, connectionId) => callTool(name, args, { source: "mcp", connectionId }),
 				isLocked,
 				version: config.version,
 				instructions: async () => instructionsText(await permissions.getInstructions()),
@@ -206,5 +230,10 @@ export function stopAgentSurface(): void {
 	scheduler = null;
 	unsubscribe?.();
 	unsubscribe = null;
+	endGrantsOnLock?.();
+	endGrantsOnLock = null;
+	endGrantsOnDisconnect?.();
+	endGrantsOnDisconnect = null;
+	grants.endAll("quit");
 	void stopHttpServer();
 }

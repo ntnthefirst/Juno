@@ -42,6 +42,7 @@ function toRecord(row: Row): AuditEvent {
 		entityType: row.entityType,
 		entityId: row.entityId,
 		actionId: row.actionId,
+		grantId: row.grantId,
 		error: row.error,
 	};
 }
@@ -74,6 +75,8 @@ export interface RecordInput {
 	entityType?: string | null;
 	entityId?: string | null;
 	actionId?: string | null;
+	/** The grant the call ran under, when one yes covered it (decision 96). */
+	grantId?: string | null;
 	error?: string | null;
 }
 
@@ -137,6 +140,7 @@ export function record(input: RecordInput, db: Db = getDb()): AuditEvent | null 
 				entityType: input.entityType ?? null,
 				entityId: input.entityId ?? null,
 				actionId: input.actionId ?? null,
+				grantId: input.grantId ?? null,
 				error: input.error ?? null,
 			})
 			.returning()

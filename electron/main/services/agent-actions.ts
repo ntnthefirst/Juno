@@ -12,8 +12,12 @@
  *   and no MCP tool, exactly like the outbox's approval (decision 22). Adding
  *   one would make the gate decorative, because the thing being gated is what
  *   would call it.
- * - **Consent is per action.** There is no "approve this tool from now on".
- *   A rejected or expired action is never retried on its own.
+ * - **Consent is per action, unless a person widens one yes.** There is no
+ *   "approve this tool from now on". A person may choose, on a request, that
+ *   one yes also covers a bounded number of like requests for a bounded time
+ *   (decision 96, `agent-grants.ts`). That grant lives in memory, ends on its
+ *   own, and is never reachable from a tool. A rejected or expired action is
+ *   never retried on its own.
  * - **A stale request is not a standing permission.** An action nobody
  *   answered expires, and expired cannot be approved.
  *
@@ -22,17 +26,24 @@
  * beside. Same reason the mailbox source and the PDF renderer are injected.
  */
 import { and, desc, eq, inArray, isNull, lt, type SQL } from "drizzle-orm";
+import { limitPhrase, minutesPhrase, unitOf } from "../../shared/agent-grants";
 import type {
 	AgentAction,
 	AgentActionListQuery,
 	AgentActionSource,
 	AgentActionState,
+	AgentApproveOptions,
+	AgentGrantOption,
+	AgentGrantOptions,
+	AgentGrantScope,
 } from "../../shared/types";
 import { withoutPictures } from "../../shared/agent-content";
 import { getDb, type Db } from "../db";
 import { now } from "../db/columns";
 import { agentActions } from "../db/schema";
 import * as audit from "./agent-audit";
+import * as grants from "./agent-grants";
+import { rowOf } from "./agent-permissions";
 
 type Row = typeof agentActions.$inferSelect;
 
@@ -120,6 +131,8 @@ function toRecord(row: Row): AgentAction {
 		executedAt: row.executedAt,
 		result,
 		error: row.error,
+		connectionId: row.connectionId,
+		grantId: row.grantId,
 	};
 }
 
@@ -174,6 +187,8 @@ export interface RequestInput {
 	seal?: string | null;
 	source: AgentActionSource;
 	automationRunId?: string | null;
+	/** The MCP connection that asked, which is what a grant is tied to. */
+	connectionId?: string | null;
 }
 
 /**
@@ -193,6 +208,7 @@ export async function request(input: RequestInput, db: Db = getDb()): Promise<Ag
 			state: "pending",
 			source: input.source,
 			automationRunId: input.automationRunId ?? null,
+			connectionId: input.connectionId ?? null,
 			expiresAt: new Date(Date.now() + EXPIRES_AFTER_MS).toISOString(),
 		})
 		.returning()
@@ -271,12 +287,29 @@ export async function approve(id: string, db: Db = getDb()): Promise<AgentAction
 				: `That request was already ${row.state}.`,
 		);
 	}
+	return (await runApproved(row, null, db)).action;
+}
+
+/**
+ * Runs a request that is already approved, by a person's press or by a grant a
+ * person made, and writes down what came of it. The grant id, when there is
+ * one, goes on the request and on every audit row, so the log says which yes
+ * covered which action. Returns the raw result as well, for the caller that
+ * made the call under a grant and is owed what it would have got.
+ */
+async function runApproved(
+	row: Row,
+	grantId: string | null,
+	db: Db,
+): Promise<{ action: AgentAction; result: unknown }> {
 	if (!execute) throw new Error("The tool surface is not ready yet. Try again in a moment.");
+	const id = row.id;
 
 	db.update(agentActions)
-		.set({ state: "approved", decidedAt: now(), updatedAt: now() })
+		.set({ state: "approved", decidedAt: now(), updatedAt: now(), grantId })
 		.where(eq(agentActions.id, id))
 		.run();
+	if (grantId) grants.noteAction(grantId, id);
 
 	const args = parseArgs(row.argsJson);
 	try {
@@ -303,11 +336,12 @@ export async function approve(id: string, db: Db = getDb()): Promise<AgentAction
 				summary: row.summary,
 				result: "ok",
 				actionId: id,
+				grantId,
 				...entityOf(result),
 			},
 			db,
 		);
-		return announce(action);
+		return { action: announce(action), result };
 	} catch (cause: unknown) {
 		const message = cause instanceof Error ? cause.message : String(cause);
 		const [updated] = db
@@ -324,6 +358,7 @@ export async function approve(id: string, db: Db = getDb()): Promise<AgentAction
 				summary: row.summary,
 				result: "failed",
 				actionId: id,
+				grantId,
 				error: message,
 			},
 			db,
@@ -331,6 +366,189 @@ export async function approve(id: string, db: Db = getDb()): Promise<AgentAction
 		announce(toRecord(updated!));
 		throw cause;
 	}
+}
+
+/* ---------------------------------------------------------------- grants */
+
+/**
+ * What a yes covers, in words, for each choice a request offers.
+ *
+ * A kind that can never be granted offers "this one only" and the reason, so
+ * the window shows no wider button for it. Only a person's window asks.
+ */
+export async function describeGrantOptions(id: string, db: Db = getDb()): Promise<AgentGrantOptions> {
+	expireStale(db);
+	const row = requireRow(id, db);
+	const args = parseArgs(row.argsJson);
+	const base = {
+		actionId: id,
+		defaultCeiling: grants.BOUNDS.defaultCeiling,
+		defaultMinutes: grants.BOUNDS.defaultMinutes,
+		maxCeiling: grants.BOUNDS.maxCeiling,
+		maxMinutes: grants.BOUNDS.maxMinutes,
+	};
+	const one: AgentGrantOption = {
+		scope: "one",
+		label: "This one only",
+		detail: null,
+		sentence: "Approve runs this one request and nothing else.",
+	};
+	if (row.state !== "pending") return { ...base, options: [one], reason: "This request has been answered." };
+
+	const refusal = await grants.refusalFor({
+		toolName: row.toolName,
+		row: rowOf(row.toolName),
+		args,
+		connectionId: row.connectionId,
+		source: row.source as AgentActionSource,
+	});
+	if (refusal) return { ...base, options: [one], reason: refusal.message };
+
+	const limit = (await grants.limitFor(row.toolName, args))!;
+	const unit = unitOf(limit.kind === "account" ? "mail.file" : row.toolName);
+	const phrase = limitPhrase(limit, row.toolName);
+	const count = base.defaultCeiling;
+	const time = minutesPhrase(base.defaultMinutes);
+	const trail = unit.one === "send" ? "Each one is in the log and in Sent." : "Each one is in the log.";
+
+	const wide = (scope: Exclude<AgentGrantScope, "one">, label: string, like: string): AgentGrantOption => ({
+		scope,
+		label,
+		detail: `Up to ${count} ${unit.many} ${phrase} for ${time}`,
+		sentence: `Approve ${unit.verb} this and up to ${count - 1} more${like} ${phrase} for the next ${time}. ${trail}`,
+	});
+	return {
+		...base,
+		options: [
+			one,
+			wide("batch", "This and the rest of the batch", ""),
+			wide("conversation", "Anything like it in this conversation", " like it from this agent"),
+		],
+		reason: null,
+	};
+}
+
+/**
+ * Approves a request with the choice a person made beside the button.
+ *
+ * "one" is `approve`. A wider choice makes a grant, runs this request under
+ * it, and then runs the other requests already waiting that the grant covers.
+ * Anything outside it stays parked. A refusal (the never-list, an automation,
+ * a request with no limit to narrow it to) throws before anything runs, so a
+ * person who pressed a wider button is told no instead of getting less than
+ * they asked for.
+ *
+ * **Only a person reaches this**, over IPC, like `approve`.
+ */
+export async function approveWith(
+	id: string,
+	options: AgentApproveOptions = {},
+	db: Db = getDb(),
+): Promise<AgentAction> {
+	const scope = options.scope ?? "one";
+	if (scope === "one") return approve(id, db);
+	if (scope !== "batch" && scope !== "conversation") throw new Error(`"${String(scope)}" is not a choice.`);
+
+	expireStale(db);
+	const row = requireRow(id, db);
+	if (row.state !== "pending") {
+		throw new Error(
+			row.state === "expired"
+				? "That request is too old to approve. Ask the agent to make it again."
+				: `That request was already ${row.state}.`,
+		);
+	}
+	if (!execute) throw new Error("The tool surface is not ready yet. Try again in a moment.");
+
+	const grant = await grants.create({
+		scope,
+		toolName: row.toolName,
+		row: rowOf(row.toolName),
+		args: parseArgs(row.argsJson),
+		connectionId: row.connectionId,
+		source: row.source as AgentActionSource,
+		...(options.ceiling !== undefined ? { ceiling: options.ceiling } : {}),
+		...(options.minutes !== undefined ? { minutes: options.minutes } : {}),
+	});
+	// This request is the first place on the grant, so the count is one number.
+	grants.reserveOwn(grant.id);
+
+	try {
+		return (await runApproved(row, grant.id, db)).action;
+	} finally {
+		await sweepPending(grant.id, row, db);
+	}
+}
+
+/**
+ * Runs the other waiting requests from the same client that the grant covers,
+ * oldest first, one after another. A request that fails is its own failure and
+ * does not stop the rest.
+ */
+async function sweepPending(grantId: string, approved: Row, db: Db): Promise<void> {
+	if (!approved.connectionId) return;
+	const waiting = db
+		.select()
+		.from(agentActions)
+		.where(
+			and(
+				eq(agentActions.state, "pending"),
+				eq(agentActions.source, "mcp"),
+				eq(agentActions.connectionId, approved.connectionId),
+				isNull(agentActions.deletedAt),
+			),
+		)
+		.orderBy(agentActions.createdAt, agentActions.id)
+		.all();
+	for (const row of waiting) {
+		if (row.id === approved.id || !grants.get(grantId)) continue;
+		const covered = await grants.match(
+			{
+				toolName: row.toolName,
+				row: rowOf(row.toolName),
+				args: parseArgs(row.argsJson),
+				connectionId: row.connectionId,
+				source: "mcp",
+			},
+			grantId,
+		);
+		if (!covered) continue;
+		// A person may have answered it while the limit was being read.
+		const fresh = db.select().from(agentActions).where(eq(agentActions.id, row.id)).get();
+		if (!fresh || fresh.state !== "pending") continue;
+		await runApproved(fresh, covered.id, db).catch(() => undefined);
+	}
+}
+
+/**
+ * A call that arrived while a live grant covers it. It is recorded as a
+ * request approved by that grant and runs at once, so the Agent tab, the audit
+ * log and Sent show it like any other. The caller has already taken the
+ * grant's place (`grants.match`). Returns what the tool returned, which is
+ * what the caller would have got had its row been Allow.
+ */
+export async function runUnderGrant(
+	input: RequestInput,
+	grantId: string,
+	db: Db = getDb(),
+): Promise<unknown> {
+	const [row] = db
+		.insert(agentActions)
+		.values({
+			toolName: input.toolName,
+			argsJson: JSON.stringify(input.args ?? {}),
+			summary: input.summary,
+			preview: input.preview ?? null,
+			seal: input.seal ?? null,
+			state: "pending",
+			source: input.source,
+			automationRunId: null,
+			connectionId: input.connectionId ?? null,
+			expiresAt: new Date(Date.now() + EXPIRES_AFTER_MS).toISOString(),
+		})
+		.returning()
+		.all();
+	return (await runApproved(row!, grantId, db)).result;
 }
 
 export async function reject(id: string, db: Db = getDb()): Promise<AgentAction> {

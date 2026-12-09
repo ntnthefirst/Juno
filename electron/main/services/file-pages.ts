@@ -231,3 +231,96 @@ export function fontSpecimen(name: string, extension: string, bytes: Uint8Array)
 		`</div>`;
 	return { body, css };
 }
+
+/* ------------------------------------------------------------- markdown */
+
+/** Inline marks of an already escaped line. A link keeps its words and loses its target, a picture its description. */
+function markdownInline(escaped: string): string {
+	return escaped
+		.replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")
+		.replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+		.replace(/`([^`]+)`/g, "<code>$1</code>")
+		.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+		.replace(/(^|[^*])\*([^*\s][^*]*)\*/g, "$1<em>$2</em>");
+}
+
+/** The most characters of Markdown drawn for an agent. A longer file is cut, and the page says so. */
+const MAX_MARKDOWN_CHARACTERS = 60_000;
+
+/**
+ * Markdown as a page for the drawing window. Every character of the source is
+ * escaped before any mark is read, so HTML written in the file is text on the
+ * page, a link has no address, and a picture is its description: nothing
+ * points anywhere. Headings, lists, quotes, rules and code blocks are the
+ * parts that decide how it looks.
+ */
+export function markdownBody(source: string): string {
+	const cut = source.length > MAX_MARKDOWN_CHARACTERS;
+	const lines = (cut ? source.slice(0, MAX_MARKDOWN_CHARACTERS) : source).replace(/\r\n?/g, "\n").split("\n");
+	const out: string[] = [];
+	let paragraph: string[] = [];
+	let list: { tag: "ul" | "ol"; items: string[] } | null = null;
+	const flushParagraph = () => {
+		if (paragraph.length > 0) out.push(`<p>${markdownInline(paragraph.map(escapeHtml).join(" "))}</p>`);
+		paragraph = [];
+	};
+	const flushList = () => {
+		if (list) {
+			out.push(`<${list.tag}>${list.items.map((item) => `<li>${markdownInline(escapeHtml(item))}</li>`).join("")}</${list.tag}>`);
+		}
+		list = null;
+	};
+	for (let index = 0; index < lines.length; index += 1) {
+		const line = lines[index]!;
+		if (/^\s*(```|~~~)/.test(line)) {
+			flushParagraph();
+			flushList();
+			const code: string[] = [];
+			index += 1;
+			while (index < lines.length && !/^\s*(```|~~~)/.test(lines[index]!)) {
+				code.push(lines[index]!);
+				index += 1;
+			}
+			out.push(`<pre class="juno-code">${escapeHtml(code.join("\n"))}</pre>`);
+			continue;
+		}
+		const heading = /^(#{1,6})\s+(.*?)\s*#*\s*$/.exec(line);
+		const bullet = /^\s*[-*+]\s+(.*)$/.exec(line);
+		const numbered = /^\s*\d+[.)]\s+(.*)$/.exec(line);
+		const quote = /^\s*>\s?(.*)$/.exec(line);
+		if (heading) {
+			flushParagraph();
+			flushList();
+			const level = heading[1]!.length;
+			out.push(`<h${level}>${markdownInline(escapeHtml(heading[2]!))}</h${level}>`);
+		} else if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(line)) {
+			flushParagraph();
+			flushList();
+			out.push("<hr>");
+		} else if (bullet || numbered) {
+			flushParagraph();
+			const tag = bullet ? "ul" : "ol";
+			if (list && list.tag !== tag) flushList();
+			list ??= { tag, items: [] };
+			list.items.push((bullet ?? numbered)![1]!);
+		} else if (quote) {
+			flushParagraph();
+			flushList();
+			out.push(`<blockquote>${markdownInline(escapeHtml(quote[1]!))}</blockquote>`);
+		} else if (line.trim() === "") {
+			flushParagraph();
+			flushList();
+		} else {
+			flushList();
+			paragraph.push(line.trim());
+		}
+	}
+	flushParagraph();
+	flushList();
+	if (cut) out.push('<p class="juno-muted">The file is longer. This is the start of it.</p>');
+	const css =
+		"<style>.juno-code{background:#f3f1ec;padding:12px;border-radius:6px;white-space:pre-wrap;font:13px/1.5 Consolas,monospace}" +
+		"blockquote{margin:0 0 0.8em;padding-left:12px;border-left:3px solid #d9d6cf;color:#6b6862}" +
+		"code{font:13px Consolas,monospace;background:#f3f1ec;padding:0 3px}</style>";
+	return css + out.join("");
+}

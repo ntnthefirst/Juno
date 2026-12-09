@@ -81,6 +81,17 @@ const DRAWING =
 	'<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200"><script>window.x = 1</script>' +
 	'<rect width="400" height="200" fill="#28456c"/><circle cx="200" cy="100" r="60" fill="#ffffff"/></svg>';
 
+const SMOKE_EML = [
+	"From: Jan Janssens <jan@example.be>",
+	"To: info@example.be",
+	"Subject: Offerte keuken",
+	"Date: Tue, 01 Dec 2026 09:00:00 +0100",
+	"MIME-Version: 1.0",
+	"Content-Type: text/html; charset=utf-8",
+	"",
+	"<h2>Offerte keuken</h2><p>Dag, hierbij de offerte voor de keuken. Laat gerust weten of het past.</p>",
+].join("\r\n");
+
 function isJpeg(bytes: Buffer): boolean {
 	return bytes[0] === 0xff && bytes[1] === 0xd8;
 }
@@ -208,10 +219,36 @@ export async function checkAgentReads(): Promise<void> {
 		if (drawnLogo.width !== 400 || drawnLogo.share < 0.5) {
 			throw new Error(`Smoke: the SVG was drawn ${drawnLogo.width} wide with ${Math.round(drawnLogo.share * 100)}% of it painted`);
 		}
-		const total = pages.concat(pictures).reduce((sum, block) => sum + (block.data?.length ?? 0), 0);
+		// A saved message and a font are drawn from their preview pages (decision 95).
+		const messageId = await keep("Smoke agent bericht.eml", new Uint8Array(Buffer.from(SMOKE_EML)));
+		// The copy the build puts beside the main process, since node_modules is not
+		// what a packaged app ships for the renderer's fonts.
+		const fontPath = join(__dirname, "..", "fonts", "inter-latin-400-normal.woff2");
+		const fontId = await keep("Smoke agent Inter.woff2", new Uint8Array(readFileSync(fontPath)));
+		const looks = await call(status.url, made.token, "documents.view", { document_ids: [messageId, fontId] });
+		if (looks.map((block) => block.type).join(",") !== "text,image,image") {
+			throw new Error(`Smoke: a message and a font came back as ${looks.map((block) => block.type).join(",")}`);
+		}
+		const pageSizes: string[] = [];
+		for (const [index, label] of ["message", "font"].entries()) {
+			const block = looks[index + 1]!;
+			const bytes = Buffer.from(block.data ?? "", "base64");
+			if (!(block.mimeType === "image/png" ? isPng(bytes) : isJpeg(bytes))) throw new Error(`Smoke: the ${label} came back as a ${block.mimeType}`);
+			const drawn = inked(bytes);
+			const longer = Math.max(drawn.width, drawn.height);
+			if (longer > 1568 || longer < 800) throw new Error(`Smoke: the ${label} was drawn ${drawn.width} by ${drawn.height}`);
+			// Text on a white page paints a few percent of it. A page that never laid out paints none.
+			if (drawn.share < 0.005) throw new Error(`Smoke: the ${label} was drawn blank`);
+			pageSizes.push(`${drawn.width}x${drawn.height}/${bytes.length}`);
+			if (process.env.JUNO_SMOKE_SHOT && process.env.JUNO_SMOKE_DEMO) {
+				mkdirSync(process.env.JUNO_SMOKE_SHOT, { recursive: true });
+				writeFileSync(join(process.env.JUNO_SMOKE_SHOT, `agent-view-${label}.${block.mimeType === "image/png" ? "png" : "jpg"}`), bytes);
+			}
+		}
+		const total = pages.concat(pictures, looks).reduce((sum, block) => sum + (block.data?.length ?? 0), 0);
 		const mail = await keepNewestMail(status.url, made.token, kept);
 		console.log(
-			`SMOKE_AGENT batch=text pdf=${sizes.join(",")} picture=${scaled.width}x${scaled.height} svg=png base64=${total} mail=${mail}`,
+			`SMOKE_AGENT batch=text pdf=${sizes.join(",")} picture=${scaled.width}x${scaled.height} svg=png page=${pageSizes.join(",")} base64=${total} mail=${mail}`,
 		);
 	} finally {
 		for (const id of kept) await documents.remove(id).catch(() => undefined);

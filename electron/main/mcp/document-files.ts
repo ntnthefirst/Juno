@@ -217,6 +217,8 @@ export const documentFileTools: ToolDescriptor[] = [
 			"Shows a file as pictures you can see: a photo or a drawing (a mail attachment, an inline picture " +
 			"of a message, a document or a project file) or pages of a PDF, such as a scan that has no words " +
 			"for documents.preview. A Word file or a deck is shown only when Juno already has a PDF preview of it. " +
+			"A saved message, a calendar file, a file of contact cards, a Markdown file or a font is drawn as its " +
+			"preview page (the first screenful). A ZIP, a sheet, audio and video have words or cells in documents.preview. " +
 			"One file gives one picture, or up to 3 pages of a PDF from page on; a list of up to 3 files gives " +
 			"one picture each. Every picture is scaled to at most 1568 pixels on its longer edge and encoded " +
 			"again, so it is for reading and not a copy of the file. Nothing is fetched: a picture a mail only " +

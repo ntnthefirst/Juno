@@ -18,10 +18,17 @@ import JSZip from "jszip";
 import mammoth from "mammoth";
 import sanitizeHtml from "sanitize-html";
 import type { PreviewSheet } from "../../shared/types";
+import { readArchive } from "./archive-read";
+import type { ArchiveListing } from "./archive-listing";
 import type { CalendarRead } from "./calendar-preview";
 import { parseCsv } from "./csv";
+import type { EbookRead } from "./epub-read";
 import type { MessageSummary } from "./file-pages";
 import { readOdsContent } from "./ods-read";
+import { decodePicture, type DecodedPicture, type PictureFormat } from "./picture-decode";
+import { readXls } from "./xls-read";
+import { isCompoundBytes } from "./cfb-read";
+import { withInlinePictures } from "./cid-pictures";
 import { parseVcards, type VcardResult } from "./vcard";
 import { readIworkText, type IwaFile, type IworkApp, type IworkText } from "./iwork-read";
 import { diffWords, type WordDiff } from "./text-diff";
@@ -62,7 +69,15 @@ export type FileJob =
 	/** A `.vcf` file's cards. */
 	| { kind: "contacts" }
 	/** An `.ods` workbook as rows of the text its cells show. */
-	| { kind: "open-sheet"; limits: SheetLimits };
+	| { kind: "open-sheet"; limits: SheetLimits }
+	/** A TIFF, a Photoshop file or a camera file as a PNG or JPEG the window draws, or null when it cannot be read. */
+	| { kind: "picture"; format: PictureFormat }
+	/** An `.xls` workbook (Excel 97 to 2003) as rows of the text its cells show. */
+	| { kind: "legacy-sheet"; limits: SheetLimits }
+	/** An `.epub` as one sanitised page of its chapters and the same words as text, cut at `limit` characters. */
+	| { kind: "ebook"; limit: number }
+	/** A 7-Zip, RAR, TAR or GZip archive's file names and sizes (`archive-read.ts`). Nothing is unpacked. */
+	| { kind: "archive"; fileName: string; maxRows: number };
 
 /** What each kind of job answers with. Plain data, so it crosses between threads as it is. */
 export interface FileJobOutput {
@@ -77,6 +92,10 @@ export interface FileJobOutput {
 	calendar: CalendarRead;
 	contacts: VcardResult;
 	"open-sheet": SheetsResult;
+	picture: DecodedPicture | null;
+	"legacy-sheet": SheetsResult;
+	ebook: EbookRead;
+	archive: ArchiveListing | null;
 }
 
 export type FileJobKind = FileJob["kind"];
@@ -316,10 +335,6 @@ async function iworkText(bytes: Uint8Array, app: IworkApp, limit: number): Promi
 
 /* -------------------------------------------------------------- message */
 
-/** Pictures a message carries inside it, as the only pictures its preview draws. */
-const INLINE_PICTURE = /^image\/(png|jpeg|gif|webp)$/i;
-const MAX_INLINE_PICTURE = 5 * 1024 * 1024;
-
 function addressList(addresses: { name: string | null; address: string }[]): string | null {
 	const shown = addresses.map((entry) => (entry.name ? `${entry.name} <${entry.address}>` : entry.address));
 	return shown.length > 0 ? shown.join(", ") : null;
@@ -334,23 +349,15 @@ function addressList(addresses: { name: string | null; address: string }[]): str
  */
 async function messageSummary(bytes: Uint8Array): Promise<MessageSummary> {
 	// Loaded the first time a message is read, as ExcelJS is, so the worker starts as quickly as it did.
+	// An Outlook message is a compound file, and is read from its properties.
+	if (isCompoundBytes(bytes)) {
+		const { msgSummary } = await import("./msg-read");
+		return msgSummary(bytes, sanitiseDocumentHtml);
+	}
 	const { parseMessage } = await import("./mail-parse");
 	const parsed = await parseMessage(asBuffer(bytes));
 	let html = parsed.html;
-	if (html) {
-		const pictures = new Map<string, string>();
-		for (const attachment of parsed.attachments) {
-			if (!attachment.contentId || !INLINE_PICTURE.test(attachment.mimeType)) continue;
-			if (attachment.content.length > MAX_INLINE_PICTURE) continue;
-			const id = attachment.contentId.replace(/^<|>$/g, "");
-			pictures.set(id.toLowerCase(), `data:${attachment.mimeType.toLowerCase()};base64,${attachment.content.toString("base64")}`);
-		}
-		html = html.replace(/(\bsrc\s*=\s*["']?)cid:([^"'\s>]+)/gi, (whole, start: string, id: string) => {
-			const data = pictures.get(id.toLowerCase());
-			return data ? `${start}${data}` : whole;
-		});
-		html = sanitiseDocumentHtml(html);
-	}
+	if (html) html = sanitiseDocumentHtml(withInlinePictures(html, parsed.attachments));
 	return {
 		subject: parsed.subject || null,
 		from: parsed.from ? addressList([parsed.from]) : null,
@@ -378,6 +385,14 @@ async function openSheets(bytes: Uint8Array, limits: SheetLimits): Promise<Sheet
 	const content = zip.file("content.xml");
 	if (!content) throw new Error("This file has no sheets Juno can read.");
 	return readOdsContent(await content.async("string"), limits);
+}
+
+/* --------------------------------------------------------------- e-book */
+
+async function readEbook(bytes: Uint8Array, limit: number): Promise<EbookRead> {
+	// Loaded the first time a book is read, so the worker starts as quickly as it did.
+	const { readEpub } = await import("./epub-read");
+	return readEpub(bytes, sanitiseDocumentHtml, limit);
 }
 
 /* ------------------------------------------------------------------ run */
@@ -410,6 +425,14 @@ export async function runFileJob(job: FileJob, bytes: Uint8Array): Promise<FileJ
 			return parseVcards(decodeText(bytes));
 		case "open-sheet":
 			return openSheets(bytes, job.limits);
+		case "picture":
+			return decodePicture(job.format, bytes);
+		case "legacy-sheet":
+			return readXls(bytes, job.limits);
+		case "ebook":
+			return readEbook(bytes, job.limit);
+		case "archive":
+			return readArchive(bytes, job.fileName, job.maxRows);
 		default:
 			throw new Error("The file worker was asked for a job it does not know.");
 	}

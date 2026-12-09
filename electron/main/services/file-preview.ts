@@ -34,6 +34,7 @@ import type {
 	FilePreviewMeta,
 	FilePreviewOptions,
 	FilePreviewSource,
+	PreviewSheet,
 } from "../../shared/types";
 import { getDb, type Db } from "../db";
 import * as versions from "./document-versions";
@@ -58,16 +59,21 @@ import {
 	FONT_PAGE_POLICY,
 	fontSpecimen,
 	MAX_FONT_BYTES,
+	markdownBody,
 	messageAsText,
 	messageBody,
 	PAGE_POLICY,
 } from "./file-pages";
-import { archiveSheet } from "./archive-list";
+import { archiveSheet, listingSheet } from "./archive-list";
+import { archiveFormatOf, lockedSentence } from "./archive-read";
 import { vcardsAsText } from "./vcard";
 import { sanitiseDocumentHtml } from "./file-jobs";
+import { pictureFormatOf, type DecodedPicture } from "./picture-decode";
 import { FileReadError, readInWorker, type ReadOptions } from "./file-reader";
 import { PREVIEW_LIMITS, readableText, readIwork, readSheets } from "./file-text";
 import { iworkAppOf } from "./iwork-read";
+import { ebookBody, ebookAsText } from "./epub-read";
+import { XLS_PROTECTED, XLS_TOO_OLD } from "./xls-read";
 import { MAX_IMPORT_BYTES } from "./document-import";
 import { get as getDocument } from "./documents";
 import { attachmentPath } from "./mail-threads";
@@ -291,6 +297,30 @@ function ownBytes(file: SourceFile): boolean {
 	return file.bytes === null;
 }
 
+/**
+ * An archive as the sheet of its files, or the sentence for why it has none.
+ * A ZIP is read here from its directory; the others may hold a compressed
+ * header or a stream to inflate, so the worker does them.
+ */
+async function archiveSheetOf(file: SourceFile): Promise<PreviewSheet | string> {
+	const bytes = bytesOf(file);
+	const format = archiveFormatOf(file.name);
+	if (format === "zip") {
+		return archiveSheet(bytes, file.name, PREVIEW_LIMITS.maxRows) ?? "This ZIP could not be read. Open it to see what is inside.";
+	}
+	try {
+		const listing = await readInWorker({ kind: "archive", fileName: file.name, maxRows: PREVIEW_LIMITS.maxRows }, bytes, {
+			fileName: file.name,
+			transfer: ownBytes(file),
+		});
+		if (!listing) return "This archive could not be read. Open it to see what is inside.";
+		if (listing.locked) return lockedSentence(file.name);
+		return listingSheet(listing, file.name);
+	} catch (error) {
+		return reasonFor(error, "This archive could not be read. Open it to see what is inside.");
+	}
+}
+
 /* -------------------------------------------------------- Word as HTML */
 
 /** Lives with the parsing, in the file worker. Exported here too, where it was first written. */
@@ -312,7 +342,10 @@ export async function wordToHtml(
 
 /** What a person is told when a file could not be read: the reader's own sentence, when it has one. */
 function reasonFor(error: unknown, otherwise: string): string {
-	return error instanceof FileReadError ? error.message : otherwise;
+	if (error instanceof FileReadError) return error.message;
+	// The sentences a workbook reader writes for a person, which cross from the worker as they are.
+	if (error instanceof Error && [XLS_PROTECTED, XLS_TOO_OLD].includes(error.message)) return error.message;
+	return otherwise;
 }
 
 /* ------------------------------------------------- pictures in files */
@@ -396,6 +429,21 @@ function pageFor(meta: FilePreviewMeta, title: string, body: string, css?: strin
 	return { kind: "html", meta, url: urlFor(token) };
 }
 
+/**
+ * A TIFF, Photoshop or camera file as a PNG or JPEG, made in the file worker,
+ * or null when it is not a kind that reads, is past a limit, or ran out of
+ * time. Never throws: the caller falls back to the thumbnail.
+ */
+async function decodedPicture(file: SourceFile): Promise<DecodedPicture | null> {
+	const format = pictureFormatOf(file.name);
+	if (!format) return null;
+	try {
+		return await readInWorker({ kind: "picture", format }, bytesOf(file), { fileName: file.name, transfer: ownBytes(file) });
+	} catch {
+		return null;
+	}
+}
+
 async function fallback(file: SourceFile, meta: FilePreviewMeta, reason: string): Promise<FilePreview> {
 	const picture = await systemThumbnail(file);
 	if (picture && picture.length > 0) {
@@ -420,6 +468,12 @@ async function previewOf(file: SourceFile, family: FileFamily, options: FilePrev
 			const token = issue(
 				file.path ? { contentType, csp: IMAGE_CSP, path: file.path } : { contentType, csp: IMAGE_CSP, body: file.bytes! },
 			);
+			return { kind: "image", meta, url: urlFor(token) };
+		}
+		case "picture": {
+			const decoded = await decodedPicture(file);
+			if (!decoded) return fallback(file, meta, unshownReason(file.name));
+			const token = issue({ contentType: decoded.mime, csp: IMAGE_CSP, body: Buffer.from(decoded.bytes) });
 			return { kind: "image", meta, url: urlFor(token) };
 		}
 		case "svg": {
@@ -454,6 +508,7 @@ async function previewOf(file: SourceFile, family: FileFamily, options: FilePrev
 			}
 		}
 		case "sheet":
+		case "legacy-sheet":
 		case "csv": {
 			try {
 				const { sheets, truncatedSheets } = await readSheets(bytesOf(file), file.name, PREVIEW_LIMITS, {
@@ -490,6 +545,21 @@ async function previewOf(file: SourceFile, family: FileFamily, options: FilePrev
 				return fallback(file, meta, reasonFor(error, "This spreadsheet could not be read. Open it to see it."));
 			}
 		}
+		case "ebook": {
+			const bytes = bytesOf(file);
+			if (!isZipBytes(bytes) || !zipWithin(bytes, ZIP_LIMITS.ebook)) {
+				return fallback(file, meta, "This e-book is larger than Juno reads. Open it in an e-book reader to see it.");
+			}
+			try {
+				const book = await readInWorker({ kind: "ebook", limit: PREVIEW_LIMITS.maxTextCharacters }, bytes, {
+					fileName: file.name,
+					transfer: ownBytes(file),
+				});
+				return pageFor(meta, book.title ?? file.name, ebookBody(book));
+			} catch (error) {
+				return fallback(file, meta, reasonFor(error, "This e-book could not be read. Open it in an e-book reader to see it."));
+			}
+		}
 		case "message": {
 			try {
 				const message = await readInWorker({ kind: "message" }, bytesOf(file), { fileName: file.name, transfer: ownBytes(file) });
@@ -519,9 +589,9 @@ async function previewOf(file: SourceFile, family: FileFamily, options: FilePrev
 			}
 		}
 		case "archive": {
-			// Listed from the directory at its end; nothing in it is inflated or written out.
-			const listed = archiveSheet(bytesOf(file), file.name, PREVIEW_LIMITS.maxRows);
-			if (!listed) return fallback(file, meta, "This ZIP could not be read. Open it to see what is inside.");
+			// Listed from its headers; nothing in it is inflated to disk, written out or run.
+			const listed = await archiveSheetOf(file);
+			if (typeof listed === "string") return fallback(file, meta, listed);
 			return { kind: "table", meta, sheets: [listed], truncatedSheets: false };
 		}
 		case "audio":
@@ -563,6 +633,12 @@ async function previewOf(file: SourceFile, family: FileFamily, options: FilePrev
  */
 export async function pictureOf(source: FilePreviewSource, db: Db = getDb()): Promise<{ name: string; bytes: Buffer }> {
 	const file = await resolve(source, db);
+	if (familyOf(file.name) === "picture") {
+		if (file.size > MAX_PREVIEW_BYTES) throw new Error(`"${file.name}" is too large to copy as a picture.`);
+		const decoded = await decodedPicture(file);
+		if (!decoded) throw new Error(`"${file.name}" is not a picture Juno can copy. Open it and copy it from its own app.`);
+		return { name: file.name, bytes: Buffer.from(decoded.bytes) };
+	}
 	if (familyOf(file.name) !== "image") {
 		throw new Error(`"${file.name}" is not a picture Juno can copy. Open it and copy it from its own app.`);
 	}
@@ -594,15 +670,18 @@ function agentKindOf(family: FileFamily): FilePreview["kind"] {
 		case "pdf":
 			return "pdf";
 		case "image":
+		case "picture":
 		case "svg":
 			return "image";
 		case "word":
+		case "ebook":
 		case "message":
 		case "calendar":
 		case "contacts":
 		case "font":
 			return "html";
 		case "sheet":
+		case "legacy-sheet":
 		case "csv":
 		case "open-sheet":
 		case "archive":
@@ -645,9 +724,23 @@ export async function previewForAgent(source: FilePreviewSource, db: Db = getDb(
 			return none;
 		}
 	}
+	if (family === "ebook") {
+		const bytes = bytesOf(file);
+		if (!isZipBytes(bytes) || !zipWithin(bytes, ZIP_LIMITS.ebook)) return none;
+		try {
+			const book = await readInWorker({ kind: "ebook", limit: PREVIEW_LIMITS.maxTextCharacters }, bytes, {
+				fileName: file.name,
+				transfer: ownBytes(file),
+			});
+			const text = ebookAsText(book);
+			return { meta, kind, text: text || null, truncated: book.truncated, sheets: null };
+		} catch {
+			return none;
+		}
+	}
 	if (family === "archive") {
-		const listed = archiveSheet(bytesOf(file), file.name, PREVIEW_LIMITS.maxRows);
-		return listed ? { meta, kind, text: null, truncated: false, sheets: [listed] } : none;
+		const listed = await archiveSheetOf(file);
+		return typeof listed === "string" ? none : { meta, kind, text: null, truncated: false, sheets: [listed] };
 	}
 	if (family === "message" || family === "calendar" || family === "contacts") {
 		const bytes = bytesOf(file);
@@ -672,7 +765,7 @@ export async function previewForAgent(source: FilePreviewSource, db: Db = getDb(
 		const text = read ? read.sections.map((section) => section.text).join("\n\n") : "";
 		return { meta, kind, text: text || null, truncated: read?.truncated ?? false, sheets: null };
 	}
-	if (family === "sheet" || family === "csv") {
+	if (family === "sheet" || family === "legacy-sheet" || family === "csv") {
 		try {
 			const { sheets } = await readSheets(bytesOf(file), file.name, PREVIEW_LIMITS, { transfer: ownBytes(file) });
 			return { meta, kind, text: null, truncated: false, sheets };
@@ -748,11 +841,61 @@ export async function readForAgent(
 /** The largest file an agent is shown as a picture. A photo is a few megabytes; a scan of a contract less. */
 export const MAX_VIEW_BYTES = 25 * 1024 * 1024;
 
-/** A file that can be drawn for an agent: a picture, or a PDF. */
-export interface ViewableFile {
-	meta: FilePreviewMeta;
-	kind: "image" | "pdf";
-	bytes: Buffer;
+/** A file that can be drawn for an agent: a picture, a PDF, or a page made here from a file's own data. */
+export type ViewableFile =
+	| {
+			meta: FilePreviewMeta;
+			kind: "image" | "pdf";
+			bytes: Buffer;
+			/** The media type of `bytes` when the file's own extension does not say it, as for a decoded TIFF. */
+			mediaType?: string;
+	  }
+	/** `html` is a whole page with its own content policy, for the drawing window and for nothing else. */
+	| { meta: FilePreviewMeta; kind: "page"; html: string };
+
+/**
+ * The page an agent's look at a message, a calendar, a file of cards, a
+ * Markdown file or a font is drawn from: the one the preview serves, built by
+ * the same readers. Markdown is a page made from the text with every
+ * character escaped, so no HTML written in it is drawn, no link has a target
+ * and no picture is fetched.
+ */
+async function pageForView(file: SourceFile, family: FileFamily, meta: FilePreviewMeta): Promise<ViewableFile | null> {
+	const page = (title: string, body: string, css?: string, font = false): ViewableFile => ({
+		meta,
+		kind: "page",
+		html: documentPage(title, body, { css, policy: font ? FONT_PAGE_POLICY : PAGE_POLICY }),
+	});
+	switch (family) {
+		case "message": {
+			const message = await readInWorker({ kind: "message" }, bytesOf(file), { fileName: file.name, transfer: ownBytes(file) });
+			return page(message.subject ?? file.name, messageBody(message));
+		}
+		case "calendar": {
+			const bytes = bytesOf(file);
+			if (bytes.length > MAX_LISTING_BYTES) throw new Error("It is larger than Juno reads.");
+			const read = await readInWorker({ kind: "calendar" }, bytes, { fileName: file.name, transfer: ownBytes(file) });
+			return page(file.name, calendarBody(read.events, read.total));
+		}
+		case "contacts": {
+			const bytes = bytesOf(file);
+			if (bytes.length > MAX_LISTING_BYTES) throw new Error("It is larger than Juno reads.");
+			const read = await readInWorker({ kind: "contacts" }, bytes, { fileName: file.name, transfer: ownBytes(file) });
+			return page(file.name, contactsBody(read.cards, read.truncated));
+		}
+		case "markdown": {
+			const { text } = await readableText(bytesOf(file), file.name);
+			if (text === null) throw new Error("It has no text Juno can show.");
+			return page(file.name, markdownBody(text));
+		}
+		case "font": {
+			if (file.size > MAX_FONT_BYTES) throw new Error("It is larger than Juno draws.");
+			const { body, css } = fontSpecimen(file.name, meta.extension, bytesOf(file));
+			return page(file.name, body, css, true);
+		}
+		default:
+			return null;
+	}
 }
 
 /**
@@ -771,6 +914,11 @@ export async function fileForView(source: FilePreviewSource, db: Db = getDb()): 
 		throw new Error(`"${file.name}" is larger than 25 MB, which is too large to show as a picture.`);
 	}
 	if (family === "image" || family === "svg") return { meta, kind: "image", bytes: bytesOf(file) };
+	if (family === "picture") {
+		const decoded = await decodedPicture(file);
+		if (!decoded) throw new Error(`Juno could not draw "${file.name}" as a picture.`);
+		return { meta, kind: "image", bytes: Buffer.from(decoded.bytes), mediaType: decoded.mime };
+	}
 	if (family === "pdf") {
 		const bytes = bytesOf(file);
 		if (!isPdfBytes(bytes)) throw new Error(`"${file.name}" is not a PDF Juno can read.`);
@@ -783,5 +931,12 @@ export async function fileForView(source: FilePreviewSource, db: Db = getDb()): 
 		);
 		if (office) return { meta, kind: "pdf", bytes: Buffer.from(office.pdf) };
 	}
+	let drawn: ViewableFile | null;
+	try {
+		drawn = await pageForView(file, family, meta);
+	} catch (cause) {
+		throw new Error(`"${file.name}" could not be drawn. ${cause instanceof Error ? cause.message : ""}`.trim());
+	}
+	if (drawn) return drawn;
 	throw new Error(`Juno has no picture of "${file.name}". Read what it says with documents.preview.`);
 }

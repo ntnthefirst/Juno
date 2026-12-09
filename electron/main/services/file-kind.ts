@@ -30,7 +30,7 @@ export type FileFamily =
 	| "calendar"
 	/** A `.vcf` file, shown as its cards. */
 	| "contacts"
-	/** A ZIP, 7-Zip, RAR, TAR or GZip archive, listed by what is inside it and never unpacked. */
+	/** A ZIP, 7-Zip, RAR, TAR, GZip, bzip2 or xz archive, listed by what is inside it and never unpacked. */
 	| "archive"
 	/** An OpenDocument spreadsheet, shown as its cells like a workbook. */
 	| "open-sheet"
@@ -115,7 +115,7 @@ const VIDEO_EXTENSIONS = new Set(["mp4", "m4v", "mov", "webm", "ogv"]);
 const FONT_EXTENSIONS = new Set(["ttf", "otf", "woff", "woff2"]);
 
 /** The archives Juno lists. A `.tar.gz` ends in `gz`, so the name decides what is inside. */
-const ARCHIVE_EXTENSIONS = new Set(["zip", "7z", "rar", "tar", "gz", "tgz", "taz"]);
+const ARCHIVE_EXTENSIONS = new Set(["zip", "7z", "rar", "tar", "gz", "tgz", "taz", "bz2", "tbz2", "tbz", "xz", "txz"]);
 
 /** Word formats Word itself opens, and that Juno can only convert through it. */
 const LEGACY_WORD = new Set(["doc", "rtf", "odt"]);
@@ -166,7 +166,6 @@ export function mediaTypeFor(fileName: string): string {
 
 /** Kinds of file Juno knows but does not draw, each with what it is called in a sentence. */
 const KNOWN_UNSHOWN: [string[], string][] = [
-	[["bz2", "xz"], "Juno lists what is inside a ZIP, 7-Zip, RAR, TAR or GZip archive, and this archive is another kind"],
 	[["heic", "heif", "ai", "eps", "indd", "raw"], "Juno cannot draw this kind of picture itself"],
 	[["tif", "tiff", "psd", "cr2", "cr3", "nef", "arw", "dng", "orf", "rw2"], "Juno could not draw this picture"],
 	[["mkv", "avi", "wmv", "flv", "mpg", "mpeg", "3gp"], "Juno cannot play this kind of video"],

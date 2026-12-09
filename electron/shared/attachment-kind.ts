@@ -45,6 +45,8 @@ const BY_EXTENSION: Record<string, AttachmentKind> = {
 	"7z": "archive",
 	tar: "archive",
 	gz: "archive",
+	bz2: "archive",
+	xz: "archive",
 	mp3: "audio",
 	wav: "audio",
 	m4a: "audio",

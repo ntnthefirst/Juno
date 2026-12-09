@@ -87,6 +87,8 @@ const BY_EXTENSION: Record<string, string> = {
 	epub: "application/epub+zip",
 	rar: "application/vnd.rar",
 	gz: "application/gzip",
+	bz2: "application/x-bzip2",
+	xz: "application/x-xz",
 	tar: "application/x-tar",
 	css: "text/css",
 	js: "text/javascript",

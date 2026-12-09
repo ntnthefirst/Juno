@@ -76,7 +76,7 @@ export type FileJob =
 	| { kind: "legacy-sheet"; limits: SheetLimits }
 	/** An `.epub` as one sanitised page of its chapters and the same words as text, cut at `limit` characters. */
 	| { kind: "ebook"; limit: number }
-	/** A 7-Zip, RAR, TAR or GZip archive's file names and sizes (`archive-read.ts`). Nothing is unpacked. */
+	/** A 7-Zip, RAR, TAR, GZip, bzip2 or xz archive's file names and sizes (`archive-read.ts`). Nothing is unpacked. */
 	| { kind: "archive"; fileName: string; maxRows: number };
 
 /** What each kind of job answers with. Plain data, so it crosses between threads as it is. */

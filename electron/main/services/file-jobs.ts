@@ -23,6 +23,8 @@ import { parseCsv } from "./csv";
 import type { MessageSummary } from "./file-pages";
 import { readOdsContent } from "./ods-read";
 import { readXls } from "./xls-read";
+import { isCompoundBytes } from "./cfb-read";
+import { withInlinePictures } from "./cid-pictures";
 import { parseVcards, type VcardResult } from "./vcard";
 import { readIworkText, type IwaFile, type IworkApp, type IworkText } from "./iwork-read";
 import { diffWords, type WordDiff } from "./text-diff";
@@ -320,10 +322,6 @@ async function iworkText(bytes: Uint8Array, app: IworkApp, limit: number): Promi
 
 /* -------------------------------------------------------------- message */
 
-/** Pictures a message carries inside it, as the only pictures its preview draws. */
-const INLINE_PICTURE = /^image\/(png|jpeg|gif|webp)$/i;
-const MAX_INLINE_PICTURE = 5 * 1024 * 1024;
-
 function addressList(addresses: { name: string | null; address: string }[]): string | null {
 	const shown = addresses.map((entry) => (entry.name ? `${entry.name} <${entry.address}>` : entry.address));
 	return shown.length > 0 ? shown.join(", ") : null;
@@ -338,23 +336,15 @@ function addressList(addresses: { name: string | null; address: string }[]): str
  */
 async function messageSummary(bytes: Uint8Array): Promise<MessageSummary> {
 	// Loaded the first time a message is read, as ExcelJS is, so the worker starts as quickly as it did.
+	// An Outlook message is a compound file, and is read from its properties.
+	if (isCompoundBytes(bytes)) {
+		const { msgSummary } = await import("./msg-read");
+		return msgSummary(bytes, sanitiseDocumentHtml);
+	}
 	const { parseMessage } = await import("./mail-parse");
 	const parsed = await parseMessage(asBuffer(bytes));
 	let html = parsed.html;
-	if (html) {
-		const pictures = new Map<string, string>();
-		for (const attachment of parsed.attachments) {
-			if (!attachment.contentId || !INLINE_PICTURE.test(attachment.mimeType)) continue;
-			if (attachment.content.length > MAX_INLINE_PICTURE) continue;
-			const id = attachment.contentId.replace(/^<|>$/g, "");
-			pictures.set(id.toLowerCase(), `data:${attachment.mimeType.toLowerCase()};base64,${attachment.content.toString("base64")}`);
-		}
-		html = html.replace(/(\bsrc\s*=\s*["']?)cid:([^"'\s>]+)/gi, (whole, start: string, id: string) => {
-			const data = pictures.get(id.toLowerCase());
-			return data ? `${start}${data}` : whole;
-		});
-		html = sanitiseDocumentHtml(html);
-	}
+	if (html) html = sanitiseDocumentHtml(withInlinePictures(html, parsed.attachments));
 	return {
 		subject: parsed.subject || null,
 		from: parsed.from ? addressList([parsed.from]) : null,

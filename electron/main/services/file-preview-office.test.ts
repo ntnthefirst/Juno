@@ -8,7 +8,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { FilePreview } from "../../shared/types";
 import { familyOf, unshownReason } from "./file-kind";
 import { freshDb } from "./file-fixtures";
-import { configurePreview, preview as previewIn, previewForAgent as agentPreviewIn } from "./file-preview";
+import { configurePreview, preview as previewIn, previewForAgent as agentPreviewIn, servePreview } from "./file-preview";
+import { binary, msgFile, properties, recipient, wideString } from "./msg-fixtures";
 import { file, record, workbook, xlsFile } from "./xls-fixtures";
 
 const db = freshDb();
@@ -53,5 +54,61 @@ describe("an older Excel workbook", () => {
 		const read = await previewForAgent(bytes("uren.xls", xlsFile([["Klant", "Uren"], ["Noir", "12"]])));
 		expect(read.kind).toBe("table");
 		expect(read.sheets?.[0]?.rows[1]).toEqual(["Noir", "12"]);
+	});
+});
+
+function served(result: FilePreview) {
+	if (!("url" in result)) throw new Error(`No address for a ${result.kind} preview.`);
+	const answer = servePreview(result.url.replace("app://preview/", ""));
+	if (!answer) throw new Error("The address answered nothing.");
+	return { ...answer, text: answer.body.toString("utf8") };
+}
+
+const OUTLOOK_MESSAGE = () =>
+	msgFile([
+		wideString(0x0037, "Offerte website"),
+		wideString(0x0c1a, "An Peeters"),
+		wideString(0x5d01, "an@noir.example"),
+		wideString(0x1000, "Hier is de offerte."),
+		binary(
+			0x1013,
+			new Uint8Array(
+				Buffer.from('<p onclick="steal()">Hier is de <b>offerte</b>.</p><script>steal()</script><a href="https://evil.example">link</a>'),
+			),
+		),
+		properties(32, []),
+		recipient(0, "Nathan", "hallo@studio.example", 1),
+	]);
+
+describe("an Outlook message", () => {
+	it("is a message and no longer one with no preview", () => {
+		expect(familyOf("offerte.msg")).toBe("message");
+		expect(unshownReason("offerte.msg")).toContain("no preview");
+	});
+
+	it("is drawn as a message page that runs nothing", async () => {
+		const shown = await preview(bytes("offerte.msg", OUTLOOK_MESSAGE()));
+		expect(shown.kind).toBe("html");
+		const page = served(shown);
+		expect(page.text).toContain("Offerte website");
+		expect(page.text).toContain("An Peeters &lt;an@noir.example&gt;");
+		expect(page.text).toContain("<b>offerte</b>");
+		expect(page.text).not.toContain("script");
+		expect(page.text).not.toContain("onclick");
+		expect(page.text).not.toContain("evil.example");
+		expect(page.csp).toContain("default-src 'none'");
+	});
+
+	it("gives an agent the message as words", async () => {
+		const read = await previewForAgent(bytes("offerte.msg", OUTLOOK_MESSAGE()));
+		expect(read.kind).toBe("html");
+		expect(read.text).toContain("Subject: Offerte website");
+		expect(read.text).toContain("From: An Peeters <an@noir.example>");
+	});
+
+	it("falls back for a file that is not a message", async () => {
+		const shown = await preview(bytes("stuk.msg", OUTLOOK_MESSAGE().subarray(0, 700)));
+		expect(shown.kind).toBe("none");
+		expect("reason" in shown && shown.reason).toContain("could not be read");
 	});
 });

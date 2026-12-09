@@ -58,6 +58,7 @@ import {
 	FONT_PAGE_POLICY,
 	fontSpecimen,
 	MAX_FONT_BYTES,
+	markdownBody,
 	messageAsText,
 	messageBody,
 	PAGE_POLICY,
@@ -748,11 +749,55 @@ export async function readForAgent(
 /** The largest file an agent is shown as a picture. A photo is a few megabytes; a scan of a contract less. */
 export const MAX_VIEW_BYTES = 25 * 1024 * 1024;
 
-/** A file that can be drawn for an agent: a picture, or a PDF. */
-export interface ViewableFile {
-	meta: FilePreviewMeta;
-	kind: "image" | "pdf";
-	bytes: Buffer;
+/** A file that can be drawn for an agent: a picture, a PDF, or a page made here from a file's own data. */
+export type ViewableFile =
+	| { meta: FilePreviewMeta; kind: "image" | "pdf"; bytes: Buffer }
+	/** `html` is a whole page with its own content policy, for the drawing window and for nothing else. */
+	| { meta: FilePreviewMeta; kind: "page"; html: string };
+
+/**
+ * The page an agent's look at a message, a calendar, a file of cards, a
+ * Markdown file or a font is drawn from: the one the preview serves, built by
+ * the same readers. Markdown is a page made from the text with every
+ * character escaped, so no HTML written in it is drawn, no link has a target
+ * and no picture is fetched.
+ */
+async function pageForView(file: SourceFile, family: FileFamily, meta: FilePreviewMeta): Promise<ViewableFile | null> {
+	const page = (title: string, body: string, css?: string, font = false): ViewableFile => ({
+		meta,
+		kind: "page",
+		html: documentPage(title, body, { css, policy: font ? FONT_PAGE_POLICY : PAGE_POLICY }),
+	});
+	switch (family) {
+		case "message": {
+			const message = await readInWorker({ kind: "message" }, bytesOf(file), { fileName: file.name, transfer: ownBytes(file) });
+			return page(message.subject ?? file.name, messageBody(message));
+		}
+		case "calendar": {
+			const bytes = bytesOf(file);
+			if (bytes.length > MAX_LISTING_BYTES) throw new Error("It is larger than Juno reads.");
+			const read = await readInWorker({ kind: "calendar" }, bytes, { fileName: file.name, transfer: ownBytes(file) });
+			return page(file.name, calendarBody(read.events, read.total));
+		}
+		case "contacts": {
+			const bytes = bytesOf(file);
+			if (bytes.length > MAX_LISTING_BYTES) throw new Error("It is larger than Juno reads.");
+			const read = await readInWorker({ kind: "contacts" }, bytes, { fileName: file.name, transfer: ownBytes(file) });
+			return page(file.name, contactsBody(read.cards, read.truncated));
+		}
+		case "markdown": {
+			const { text } = await readableText(bytesOf(file), file.name);
+			if (text === null) throw new Error("It has no text Juno can show.");
+			return page(file.name, markdownBody(text));
+		}
+		case "font": {
+			if (file.size > MAX_FONT_BYTES) throw new Error("It is larger than Juno draws.");
+			const { body, css } = fontSpecimen(file.name, meta.extension, bytesOf(file));
+			return page(file.name, body, css, true);
+		}
+		default:
+			return null;
+	}
 }
 
 /**
@@ -783,5 +828,12 @@ export async function fileForView(source: FilePreviewSource, db: Db = getDb()): 
 		);
 		if (office) return { meta, kind: "pdf", bytes: Buffer.from(office.pdf) };
 	}
+	let drawn: ViewableFile | null;
+	try {
+		drawn = await pageForView(file, family, meta);
+	} catch (cause) {
+		throw new Error(`"${file.name}" could not be drawn. ${cause instanceof Error ? cause.message : ""}`.trim());
+	}
+	if (drawn) return drawn;
 	throw new Error(`Juno has no picture of "${file.name}". Read what it says with documents.preview.`);
 }

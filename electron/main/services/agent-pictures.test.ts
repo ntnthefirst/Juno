@@ -3,7 +3,7 @@
  * not one: the drawing needs a window, and the rules about what may be drawn,
  * how much of it and what may come back do not.
  */
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -25,7 +25,7 @@ function drawing(pages = 5): (asked: RasterJob[]) => Promise<RasterResult[]> {
 	return async (asked) => {
 		jobs.push(...asked);
 		return asked.map((job): RasterResult => {
-			if (job.kind === "image") {
+			if (job.kind === "image" || job.kind === "page") {
 				return { totalPages: null, pictures: [{ mimeType: "image/png", data: PNG, width: 1, height: 1, page: null }] };
 			}
 			const last = Math.min(pages, job.firstPage + job.pageCount - 1);
@@ -124,6 +124,72 @@ describe("looking at a file", () => {
 		expect(jobs[0]).toMatchObject({ kind: "image", mediaType: "image/svg+xml" });
 		expect(result.pictures[0]!.mimeType).toBe("image/png");
 		expect(JSON.stringify(result)).not.toContain("script");
+	});
+
+	describe("files drawn from their preview page", () => {
+		const bytesOf = (text: string) => new Uint8Array(Buffer.from(text));
+		const looked = async (fileName: string, data: Uint8Array) => {
+			const id = await kept(fileName, data);
+			const result = await view({ source: { kind: "document", documentId: id } }, db);
+			const job = jobs[jobs.length - 1]!;
+			if (job.kind !== "page") throw new Error("expected a page job");
+			return { result, html: job.html, job };
+		};
+
+		it("draws a saved message with the mail rules, keeping nothing a link points at", async () => {
+			const eml = [
+				"From: Jan <jan@example.be>",
+				"To: info@example.be",
+				"Subject: Offerte",
+				"Date: Tue, 01 Dec 2026 09:00:00 +0100",
+				"MIME-Version: 1.0",
+				"Content-Type: text/html; charset=utf-8",
+				"",
+				'<p>Dag, zie <a href="https://tracker.example/x">de offerte</a><script>alert(1)</script>' +
+					'<img src="https://tracker.example/pixel.gif"></p>',
+			].join("\r\n");
+			const { result, html, job } = await looked("bericht.eml", bytesOf(eml));
+			expect(result.value.files[0]).toMatchObject({ kind: "page", totalPages: null });
+			expect(result.pictures).toHaveLength(1);
+			expect(job).toMatchObject({ maxEdge: 1568 });
+			expect(html).toContain("Offerte");
+			expect(html).toContain("jan@example.be");
+			expect(html).not.toMatch(/tracker\.example|<script/);
+			expect(html).toContain("default-src 'none'");
+		});
+
+		it("draws calendar events, contact cards and a font specimen", async () => {
+			const ics = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:a1\r\nDTSTART:20261204T090000\r\nDTEND:20261204T100000\r\nSUMMARY:Overleg\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+			expect((await looked("agenda.ics", bytesOf(ics))).html).toContain("Overleg");
+
+			const vcf = "BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Marie Peeters\r\nEMAIL:marie@example.be\r\nEND:VCARD\r\n";
+			expect((await looked("contact.vcf", bytesOf(vcf))).html).toContain("Marie Peeters");
+
+			const font = readFileSync(join(process.cwd(), "node_modules/@fontsource/inter/files/inter-latin-400-normal.woff2"));
+			const specimen = await looked("inter.woff2", new Uint8Array(font));
+			expect(specimen.html).toContain("font-src data:");
+			expect(specimen.html).toContain("data:font/woff2;base64,");
+			expect(specimen.result.pictures).toHaveLength(1);
+		});
+
+		it("draws Markdown as text: no HTML, no link address, no picture address", async () => {
+			const md = "# Titel\n\nEen [link](https://evil.example/x) en ![plaat](https://evil.example/p.png).\n\n<script>alert(1)</script>\n\n- een\n- twee\n";
+			const { html } = await looked("notities.md", bytesOf(md));
+			expect(html).toContain("<h1>Titel</h1>");
+			expect(html).toContain("<li>een</li>");
+			expect(html).toContain("&lt;script&gt;");
+			expect(html).not.toMatch(/evil\.example|<script|<a |<img/);
+		});
+
+		it("still sends a ZIP, a sheet and a recording to documents.preview", async () => {
+			const tsv = await kept("cijfers.tsv", bytesOf("a\tb\n1\t2\n"));
+			await expect(view({ source: { kind: "document", documentId: tsv } }, db)).rejects.toThrow(/documents\.preview/);
+			const zip = await kept("pakket.zip", new Uint8Array([0x50, 0x4b, 0x05, 0x06, ...new Array(18).fill(0)]));
+			await expect(view({ source: { kind: "document", documentId: zip } }, db)).rejects.toThrow(/documents\.preview/);
+			const sound = await kept("klank.wav", new Uint8Array(64));
+			await expect(view({ source: { kind: "document", documentId: sound } }, db)).rejects.toThrow(/documents\.preview/);
+			expect(jobs).toHaveLength(0);
+		});
 	});
 
 	it("refuses a file that is not a picture, a page the PDF does not have, and one that was deleted", async () => {

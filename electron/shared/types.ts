@@ -2358,7 +2358,7 @@ export interface PictureViewFile {
 	name: string | null;
 	mediaType: string | null;
 	size: number | null;
-	kind: "image" | "pdf" | null;
+	kind: "image" | "pdf" | "page" | null;
 	/** Pages in the PDF. Null for a picture. */
 	totalPages: number | null;
 	shown: { page: number | null; width: number; height: number; mimeType: string; bytes: number }[];

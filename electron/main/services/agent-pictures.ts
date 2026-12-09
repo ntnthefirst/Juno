@@ -44,7 +44,9 @@ export const PICTURE_LIMITS = {
 
 export type RasterJob =
 	| { kind: "image"; data: Uint8Array; mediaType: string; maxEdge: number; maxBytesEach: number }
-	| { kind: "pdf"; data: Uint8Array; firstPage: number; pageCount: number; maxEdge: number; maxBytesEach: number };
+	| { kind: "pdf"; data: Uint8Array; firstPage: number; pageCount: number; maxEdge: number; maxBytesEach: number }
+	/** A whole page made here, with its own content policy. It is drawn as it is laid out, top first. */
+	| { kind: "page"; html: string; maxEdge: number; maxBytesEach: number };
 
 export interface RasterPicture {
 	mimeType: AgentPictureType;
@@ -118,6 +120,13 @@ function checked(picture: RasterPicture, maxBytesEach: number): RasterPicture | 
 
 type Prepared = { file: ViewableFile; job: RasterJob } | { name: string | null; error: string };
 
+function jobFor(file: ViewableFile, firstPage: number, pageCount: number, maxBytesEach: number): RasterJob {
+	const maxEdge = PICTURE_LIMITS.maxEdge;
+	if (file.kind === "page") return { kind: "page", html: file.html, maxEdge, maxBytesEach };
+	if (file.kind === "pdf") return { kind: "pdf", data: file.bytes, firstPage, pageCount, maxEdge, maxBytesEach };
+	return { kind: "image", data: file.bytes, mediaType: MEDIA_TYPES[file.meta.extension] ?? "application/octet-stream", maxEdge, maxBytesEach };
+}
+
 function describeFile(file: ViewableFile, result: RasterResult, maxBytesEach: number, out: AgentPicture[]): PictureViewFile {
 	const shown: PictureViewFile["shown"] = [];
 	for (const raw of result.pictures) {
@@ -172,19 +181,7 @@ export async function view(request: PictureRequest, db: Db = getDb()): Promise<A
 		for (const source of sources) {
 			try {
 				const file = await fileForView(source, db);
-				prepared.push({
-					file,
-					job:
-						file.kind === "pdf"
-							? { kind: "pdf", data: file.bytes, firstPage, pageCount, maxEdge: PICTURE_LIMITS.maxEdge, maxBytesEach }
-							: {
-									kind: "image",
-									data: file.bytes,
-									mediaType: MEDIA_TYPES[file.meta.extension] ?? "application/octet-stream",
-									maxEdge: PICTURE_LIMITS.maxEdge,
-									maxBytesEach,
-								},
-				});
+				prepared.push({ file, job: jobFor(file, firstPage, pageCount, maxBytesEach) });
 			} catch (cause) {
 				prepared.push({ name: null, error: cause instanceof Error ? cause.message : "This file could not be read." });
 			}

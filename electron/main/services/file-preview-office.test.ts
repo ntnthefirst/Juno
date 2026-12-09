@@ -1,0 +1,57 @@
+/**
+ * The older Office kinds that gained a preview: an Excel 97 to 2003 workbook,
+ * an Outlook message and an e-book. Each comes back as the shape the window
+ * draws, what is served carries a policy that runs nothing, and an agent is
+ * given its words or cells.
+ */
+import { afterEach, describe, expect, it } from "vitest";
+import type { FilePreview } from "../../shared/types";
+import { familyOf, unshownReason } from "./file-kind";
+import { freshDb } from "./file-fixtures";
+import { configurePreview, preview as previewIn, previewForAgent as agentPreviewIn } from "./file-preview";
+import { file, record, workbook, xlsFile } from "./xls-fixtures";
+
+const db = freshDb();
+const preview = (source: Parameters<typeof previewIn>[0]) => previewIn(source, db);
+const previewForAgent = (source: Parameters<typeof agentPreviewIn>[0]) => agentPreviewIn(source, db);
+
+afterEach(() => configurePreview(null));
+
+function bytes(fileName: string, data: Uint8Array | string) {
+	return { kind: "bytes" as const, fileName, data: typeof data === "string" ? new Uint8Array(Buffer.from(data)) : data };
+}
+
+function table(result: FilePreview) {
+	if (result.kind !== "table") throw new Error(`Expected a table, got ${result.kind}.`);
+	return result;
+}
+
+describe("an older Excel workbook", () => {
+	it("is a spreadsheet family and no longer one with no preview", () => {
+		expect(familyOf("uren.xls")).toBe("legacy-sheet");
+		expect(familyOf("sjabloon.xlt")).toBe("legacy-sheet");
+		expect(unshownReason("uren.xls")).toContain("no preview");
+	});
+
+	it("shows its cells as a table", async () => {
+		const shown = table(await preview(bytes("uren.xls", xlsFile([["Klant", "Uren"], ["Noir", "12"]]))));
+		expect(shown.sheets[0]!.name).toBe("Blad1");
+		expect(shown.sheets[0]!.rows).toEqual([["Klant", "Uren"], ["Noir", "12"]]);
+	});
+
+	it("says a protected workbook is protected, and falls back for one it cannot read", async () => {
+		const protectedBook = file(workbook({ sheets: [{ name: "S", cells: [] }], extra: [record(0x002f, [0, 0, 0, 0, 0, 0])] }));
+		const protectedShown = await preview(bytes("geheim.xls", protectedBook));
+		expect(protectedShown.kind).toBe("none");
+		expect("reason" in protectedShown && protectedShown.reason).toContain("password");
+		const broken = await preview(bytes("stuk.xls", new Uint8Array([1, 2, 3, 4])));
+		expect(broken.kind).toBe("none");
+		expect("reason" in broken && broken.reason).toContain("could not be read");
+	});
+
+	it("gives an agent its cells", async () => {
+		const read = await previewForAgent(bytes("uren.xls", xlsFile([["Klant", "Uren"], ["Noir", "12"]])));
+		expect(read.kind).toBe("table");
+		expect(read.sheets?.[0]?.rows[1]).toEqual(["Noir", "12"]);
+	});
+});

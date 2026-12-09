@@ -32,6 +32,8 @@ export type FileFamily =
 	| "archive"
 	/** An OpenDocument spreadsheet, shown as its cells like a workbook. */
 	| "open-sheet"
+	/** An Excel 97 to 2003 workbook (`.xls`), shown as its cells. */
+	| "legacy-sheet"
 	/** Played by the player Chromium has. */
 	| "audio"
 	| "video"
@@ -121,6 +123,7 @@ export function familyOf(fileName: string): FileFamily {
 	// A TSV is a CSV with tabs, and the CSV reader finds the separator itself.
 	if (extension === "csv" || extension === "tsv") return "csv";
 	if (extension === "ods") return "open-sheet";
+	if (extension === "xls" || extension === "xlt") return "legacy-sheet";
 	if (extension === "md" || extension === "markdown") return "markdown";
 	if (extension === "eml") return "message";
 	if (extension === "ics") return "calendar";
@@ -151,14 +154,13 @@ export function mediaTypeFor(fileName: string): string {
 
 /** Kinds of file Juno knows but does not draw, each with what it is called in a sentence. */
 const KNOWN_UNSHOWN: [string[], string][] = [
-	[["msg"], "Outlook keeps this message in its own format"],
-	[["xls", "xlt"], "This is an older Excel workbook, which Juno does not read"],
 	[["7z", "rar", "tar", "gz", "tgz", "bz2", "xz"], "Juno lists what is inside a ZIP, and this archive is another kind"],
 	[["heic", "heif", "tif", "tiff", "psd", "ai", "eps", "indd", "raw", "cr2", "cr3", "nef", "arw", "dng", "orf", "rw2"], "Juno cannot draw this kind of picture itself"],
 	[["mkv", "avi", "wmv", "flv", "mpg", "mpeg", "3gp"], "Juno cannot play this kind of video"],
 	[["wma", "aiff", "aif", "amr", "mid", "midi"], "Juno cannot play this kind of audio"],
 	[["stl", "obj", "ply", "3mf", "gltf", "glb", "fbx", "step", "stp", "iges", "igs", "blend", "skp", "3ds", "dae"], "This is a 3D model, which Juno cannot draw yet"],
 	[["dwg", "dxf"], "This is a CAD drawing, which Juno cannot draw"],
+	[["msg"], "Outlook keeps this message in its own format"],
 	[["epub", "mobi"], "This is an e-book, which Juno does not read"],
 	[["exe", "msi", "dmg", "app", "apk", "cmd", "com", "scr", "jar", "dll"], "This is a program, which Juno does not preview"],
 	[["db", "sqlite", "mdb", "accdb"], "This is a database file"],

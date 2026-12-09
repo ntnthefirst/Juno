@@ -167,6 +167,7 @@ async function convertInJuno(bytes: Uint8Array, fileName: string, title: string)
 				"Juno can make a PDF of a deck only through Microsoft PowerPoint, which is not installed here. Save it as PDF in the app that made it.",
 			);
 		case "sheet":
+		case "legacy-sheet":
 		case "csv": {
 			if (familyOf(fileName) === "csv" && bytes.length > MAX_CSV_BYTES) throw tooLongToConvert(fileName);
 			const { sheets } = await readSheets(bytes, fileName, PREVIEW_LIMITS, { transfer: true });

@@ -22,6 +22,7 @@ import type { CalendarRead } from "./calendar-preview";
 import { parseCsv } from "./csv";
 import type { MessageSummary } from "./file-pages";
 import { readOdsContent } from "./ods-read";
+import { readXls } from "./xls-read";
 import { parseVcards, type VcardResult } from "./vcard";
 import { readIworkText, type IwaFile, type IworkApp, type IworkText } from "./iwork-read";
 import { diffWords, type WordDiff } from "./text-diff";
@@ -62,7 +63,9 @@ export type FileJob =
 	/** A `.vcf` file's cards. */
 	| { kind: "contacts" }
 	/** An `.ods` workbook as rows of the text its cells show. */
-	| { kind: "open-sheet"; limits: SheetLimits };
+	| { kind: "open-sheet"; limits: SheetLimits }
+	/** An `.xls` workbook (Excel 97 to 2003) as rows of the text its cells show. */
+	| { kind: "legacy-sheet"; limits: SheetLimits };
 
 /** What each kind of job answers with. Plain data, so it crosses between threads as it is. */
 export interface FileJobOutput {
@@ -77,6 +80,7 @@ export interface FileJobOutput {
 	calendar: CalendarRead;
 	contacts: VcardResult;
 	"open-sheet": SheetsResult;
+	"legacy-sheet": SheetsResult;
 }
 
 export type FileJobKind = FileJob["kind"];
@@ -410,6 +414,8 @@ export async function runFileJob(job: FileJob, bytes: Uint8Array): Promise<FileJ
 			return parseVcards(decodeText(bytes));
 		case "open-sheet":
 			return openSheets(bytes, job.limits);
+		case "legacy-sheet":
+			return readXls(bytes, job.limits);
 		default:
 			throw new Error("The file worker was asked for a job it does not know.");
 	}

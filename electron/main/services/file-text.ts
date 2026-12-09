@@ -80,6 +80,9 @@ export async function readSheets(
 			{ fileName, transfer: options.transfer },
 		);
 	}
+	if (family === "legacy-sheet") {
+		return readInWorker({ kind: "legacy-sheet", limits }, bytes, { fileName, transfer: options.transfer });
+	}
 	if (family !== "sheet" || !isZipBytes(bytes)) {
 		throw new Error(`"${fileName}" is not a spreadsheet Juno can read.`);
 	}
@@ -150,6 +153,7 @@ export async function readableText(
 				return cut(await readInWorker({ kind: "word-text" }, bytes, { fileName, transfer: options.transfer }), limit);
 			}
 			case "sheet":
+			case "legacy-sheet":
 			case "csv": {
 				const { sheets } = await readSheets(bytes, fileName, PREVIEW_LIMITS, options);
 				const lines = sheets.flatMap((sheet) => [

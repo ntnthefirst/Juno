@@ -18,6 +18,8 @@ import JSZip from "jszip";
 import mammoth from "mammoth";
 import sanitizeHtml from "sanitize-html";
 import type { PreviewSheet } from "../../shared/types";
+import { readArchive } from "./archive-read";
+import type { ArchiveListing } from "./archive-listing";
 import type { CalendarRead } from "./calendar-preview";
 import { parseCsv } from "./csv";
 import type { MessageSummary } from "./file-pages";
@@ -62,7 +64,9 @@ export type FileJob =
 	/** A `.vcf` file's cards. */
 	| { kind: "contacts" }
 	/** An `.ods` workbook as rows of the text its cells show. */
-	| { kind: "open-sheet"; limits: SheetLimits };
+	| { kind: "open-sheet"; limits: SheetLimits }
+	/** A 7-Zip, RAR, TAR or GZip archive's file names and sizes (`archive-read.ts`). Nothing is unpacked. */
+	| { kind: "archive"; fileName: string; maxRows: number };
 
 /** What each kind of job answers with. Plain data, so it crosses between threads as it is. */
 export interface FileJobOutput {
@@ -77,6 +81,7 @@ export interface FileJobOutput {
 	calendar: CalendarRead;
 	contacts: VcardResult;
 	"open-sheet": SheetsResult;
+	archive: ArchiveListing | null;
 }
 
 export type FileJobKind = FileJob["kind"];
@@ -410,6 +415,8 @@ export async function runFileJob(job: FileJob, bytes: Uint8Array): Promise<FileJ
 			return parseVcards(decodeText(bytes));
 		case "open-sheet":
 			return openSheets(bytes, job.limits);
+		case "archive":
+			return readArchive(bytes, job.fileName, job.maxRows);
 		default:
 			throw new Error("The file worker was asked for a job it does not know.");
 	}

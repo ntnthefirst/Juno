@@ -1008,7 +1008,8 @@ if (!app.requestSingleInstanceLock()) {
 										bodyText: "Beste Laura,\n\nIn bijlage de aangepaste offerte.\n\nMet vriendelijke groeten,\nNathan",
 										clientId: target.id,
 									});
-									const sendRequest = (await callTool("mail.send", { id: offer.id }, { source: "mcp" })) as { status?: string };
+									// From a connected client, so the request offers a yes that covers more (decision 96).
+									const sendRequest = (await callTool("mail.send", { id: offer.id }, { source: "mcp", connectionId: "smoke-demo" })) as { status?: string };
 									if (sendRequest.status !== "pending") {
 										throw new Error(`Smoke: mail.send did not park: ${JSON.stringify(sendRequest)}`);
 									}
@@ -1175,14 +1176,17 @@ if (!app.requestSingleInstanceLock()) {
 							 * the one it expects and closes it.
 							 */
 							const newRecordUrls: string[] = [];
+							// Kept when the load starts, not when it ends: a step closes the window
+							// after a fixed pause, and on a busy machine that can be before it loaded.
 							app.on("browser-window-created", (_event, created) => {
-								created.webContents.on("did-finish-load", () => {
-									const url = created.webContents.getURL();
-									if (url.includes("#/new/")) newRecordUrls.push(url);
+								created.webContents.on("did-start-navigation", (details) => {
+									if (details.isMainFrame && details.url.includes("#/new/")) newRecordUrls.push(details.url);
 								});
 							});
 							const expectNewRecordWindow = async (kind: string, what: string, fragment = "") => {
-								for (let waited = 0; waited < 5000; waited += 250) {
+								// A new window takes longer than five seconds on a machine busy with
+								// something else, which failed whichever step came first.
+								for (let waited = 0; waited < 10000; waited += 250) {
 									if (newRecordUrls.some((url) => url.includes(`#/new/${kind}`) && url.includes(fragment))) break;
 									await new Promise((resolve) => setTimeout(resolve, 250));
 								}
@@ -1662,6 +1666,41 @@ if (!app.requestSingleInstanceLock()) {
 										})()`,
 									);
 									if (shown !== "ok") throw new Error(`Smoke: agent requests ${shown}`);
+									// The send came from a connected client, so it offers a yes that
+									// covers more (decision 96). Picked, it says what it covers.
+									const offered = (await window.webContents.executeJavaScript(
+										`(async () => {
+											const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+											let group = null;
+											for (let i = 0; i < 30 && !group; i++) {
+												group = document.querySelector("main[data-shown] [role=radiogroup][aria-label='What your yes covers']");
+												if (!group) await wait(150);
+											}
+											if (!group) return "the send offers no wider yes";
+											const radios = [...group.querySelectorAll("[role=radio]")];
+											if (radios.length < 2) return "only " + radios.length + " choices";
+											if (radios[0].getAttribute("aria-checked") !== "true") return "the first choice is not the one picked";
+											radios[1].click();
+											await wait(500);
+											const card = group.closest("article");
+											if (!/Approve [0-9]+/.test(card.textContent)) return "the button does not say how many it approves";
+											card.scrollIntoView({ block: "center" });
+											await wait(500);
+											return "ok";
+										})()`,
+									)) as string;
+									if (offered !== "ok") throw new Error(`Smoke: agent grant choice ${offered}`);
+									for (const theme of ["light", "dark"] as const) {
+										nativeTheme.themeSource = theme;
+										await window.webContents.executeJavaScript(
+											`document.documentElement.setAttribute("data-theme", ${JSON.stringify(theme)})`,
+										);
+										await new Promise((r) => setTimeout(r, 450));
+										writeFileSync(joinPath(shotDir, `agent-grant-choice-${theme}.png`), (await capture(window.webContents)).toPNG());
+									}
+									await window.webContents.executeJavaScript(
+										`document.querySelector("main[data-shown] [role=radiogroup][aria-label='What your yes covers'] [role=radio]")?.click()`,
+									);
 								}
 								if (screen === "Projects") {
 									// The cards, with the cover the seed set. A card with no image
@@ -2144,8 +2183,12 @@ if (!app.requestSingleInstanceLock()) {
 											const made = await window.juno.clients.create({ name: "Notes smoke" });
 											window.__notesSmokeClient = made.id;
 											document.querySelector("nav button[data-nav=clients]").click();
-											await wait(900);
-											const row = [...document.querySelectorAll("main[data-shown] table tbody tr[data-list-row]")].find((el) => el.textContent.includes("Notes smoke"));
+											// The list reads again when it is shown, which a busy machine takes a while over.
+											let row = null;
+											for (let waited = 0; waited < 8000 && !row; waited += 250) {
+												row = [...document.querySelectorAll("main[data-shown] table tbody tr[data-list-row]")].find((el) => el.textContent.includes("Notes smoke"));
+												if (!row) await wait(250);
+											}
 											if (!row) return "no client row";
 											row.click();
 											await wait(700);
@@ -5148,21 +5191,28 @@ if (!app.requestSingleInstanceLock()) {
 									);
 									if (keepHeader !== "ok") throw new Error(`Smoke: attachment preview ${keepHeader}`);
 									await shoot("mail-attachment-keep-menu");
-									await window.webContents.executeJavaScript(
+									const keepClosed = await window.webContents.executeJavaScript(
 										`(async () => {
 											const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 											document.querySelector("[data-popover-root]")?.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
-											await wait(300);
+											for (let i = 0; i < 20 && document.querySelector("[role='dialog'][aria-label='Where to keep it']"); i++) await wait(100);
+											if (document.querySelector("[role='dialog'][aria-label='Where to keep it']")) return "the place menu did not close";
 											document.querySelector("[data-full-preview] button[aria-label='Back to the message']")?.click();
-											await wait(400);
+											for (let i = 0; i < 20 && document.querySelector("[data-full-preview]"); i++) await wait(100);
+											return document.querySelector("[data-full-preview]") ? "the preview did not close" : "ok";
 										})()`,
 									);
+									if (keepClosed !== "ok") throw new Error(`Smoke: attachment preview ${keepClosed}`);
 									const offerSaved = await window.webContents.executeJavaScript(
 										`(async () => {
 											const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 											document.querySelector("[data-attachment-chip] button[aria-label^='Save to ']").click();
-											for (let i = 0; i < 30 && !document.querySelector("[data-attachment-chip] button[title$=' in documents']"); i++) await wait(150);
-											if (!document.querySelector("[data-attachment-chip] button[title$=' in documents']")) return "no In documents mark after saving";
+											// The save reads the file in the worker to compare it with what is kept,
+											// which a busy machine takes several seconds over.
+											for (let i = 0; i < 80 && !document.querySelector("[data-attachment-chip] button[title$=' in documents']"); i++) await wait(150);
+											if (!document.querySelector("[data-attachment-chip] button[title$=' in documents']")) {
+												return "no In documents mark after saving, the chip reads " + (document.querySelector("[data-attachment-chip]")?.textContent.trim().slice(0, 80) ?? "nothing") + (document.querySelector("[role=dialog]") ? ", and a dialog is open" : "");
+											}
 											const toast = [...document.querySelectorAll("[data-toast]")].find((el) => el.textContent.includes("Saved"));
 											if (!toast || !toast.textContent.includes("Saved")) return "no toast saying it was saved, only: " + [...document.querySelectorAll("[data-toast]")].map((el) => el.textContent.trim().slice(0, 80)).join(" / ");
 											if (![...toast.querySelectorAll("button")].some((el) => el.textContent.trim() === "Show")) return "the toast has no Show";

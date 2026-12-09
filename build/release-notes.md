@@ -2,6 +2,20 @@
 
 Newest first. The rules for writing an entry are in `.claude/rules/release-notes.md`.
 
+## 1.4.14
+Released: 2026-12-09
+
+The preview opens photos from a camera, older Excel and Outlook files, e-books and more kinds of archive.
+
+### New
+- TIFF pictures and Photoshop files (.psd) show in the preview, a Photoshop file as its flattened image.
+- Raw photos from a camera (DNG, CR2, CR3, NEF, ARW, ORF, RW2) show the picture the camera stored inside them.
+- Older Excel files (.xls) show as a table, like a newer workbook.
+- An Outlook message (.msg) shows as the message, like a saved mail.
+- An EPUB book shows as one page, with its chapters in order.
+- A 7-Zip, RAR, TAR or GZip archive lists what is inside it, without unpacking anything.
+- An agent can look at a saved mail, a calendar file, a contact file, a Markdown file or a font, not only read its words.
+
 ## 1.4.13
 Released: 2026-12-05
 

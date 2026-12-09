@@ -50,9 +50,9 @@ export function AttachmentKeep({
 	if (document) {
 		const kept = placeNames(places, { clientId: document.clientId, projectId: document.projectId });
 		return (
-			<>
+			<span className="animate-fade flex min-w-0 items-center gap-2">
 				<span className="flex flex-none items-center gap-1.5 text-sm text-[var(--ink-muted)]">
-					<span className="text-[var(--ok)]">
+					<span className="animate-scale flex text-[var(--ok)]">
 						<Icon name="check" size={16} />
 					</span>
 					Kept in
@@ -63,7 +63,7 @@ export function AttachmentKeep({
 				<Button size="dense" onClick={() => onOpenDocument(document)}>
 					Open document
 				</Button>
-			</>
+			</span>
 		);
 	}
 

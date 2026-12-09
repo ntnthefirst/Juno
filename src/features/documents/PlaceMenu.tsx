@@ -109,10 +109,11 @@ export function PlaceMenu({ at, value, places, onChange, onClose, extra }: Place
 				aria-label="Where to keep it"
 				tabIndex={-1}
 				className="animate-scale fixed z-[61] flex max-h-[min(480px,calc(100vh-80px))] flex-col rounded-[var(--radius-lg)] border border-[var(--line)] bg-[var(--surface)] p-1.5 focus:outline-none"
-				style={{ left, top: at.y, width: WIDTH, boxShadow: "var(--shadow-popover)" }}
+				// It grows from the corner under the button it hangs from.
+				style={{ left, top: at.y, width: WIDTH, boxShadow: "var(--shadow-popover)", transformOrigin: "top right" }}
 			>
 				{page === "place" ? (
-					<div className="min-h-0 overflow-y-auto">
+					<div key="place" className="animate-fade min-h-0 overflow-y-auto">
 						<p className="px-2.5 pt-1.5 pb-1 text-overline uppercase text-[var(--ink-muted)]">Keep in documents of</p>
 						<button type="button" className={ROW} onClick={() => setPage("client")}>
 							{names.client ? <Avatar name={names.client} size={20} shape="square" /> : EMPTY_MARK}
@@ -134,7 +135,7 @@ export function PlaceMenu({ at, value, places, onChange, onClose, extra }: Place
 						) : null}
 					</div>
 				) : (
-					<>
+					<div key={page} className="animate-push flex min-h-0 flex-1 flex-col">
 						<div className="flex items-center gap-1 pb-1">
 							<button
 								type="button"
@@ -190,7 +191,7 @@ export function PlaceMenu({ at, value, places, onChange, onClose, extra }: Place
 								</li>
 							) : null}
 						</ul>
-					</>
+					</div>
 				)}
 			</div>
 		</>,

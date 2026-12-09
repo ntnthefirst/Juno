@@ -44,12 +44,17 @@ export function PlacePicker({ value, onChange, places, label, disabled = false, 
 				aria-expanded={at !== null}
 				disabled={disabled}
 				onClick={() => (at ? setAt(null) : open())}
-				className={`inline-flex h-[32px] min-w-0 max-w-[320px] items-center gap-1.5 rounded-[var(--radius-md)] border border-[var(--line)] pl-1.5 pr-2 text-base transition-colors duration-[var(--duration-fast)] ease-[var(--ease)] hover:bg-[var(--hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus)] disabled:opacity-50 ${
+				className={`inline-flex h-[32px] min-w-0 max-w-[320px] items-center gap-1.5 rounded-[var(--radius-md)] border border-[var(--line)] pl-1.5 pr-2 text-base transition-[color,background-color,transform] duration-[var(--duration-fast)] ease-[var(--ease)] hover:bg-[var(--hover)] active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus)] disabled:opacity-50 ${
 					at ? "bg-[var(--hover)]" : "bg-[var(--surface)]"
 				}`}
 			>
 				<PlaceLabel client={names.client} project={names.project} />
-				<Icon name="chevron-down" size={16} />
+				<span
+					aria-hidden
+					className={`flex text-[var(--ink-muted)] transition-transform duration-[var(--duration-quick)] ease-[var(--ease-smooth)] ${at ? "rotate-180" : ""}`}
+				>
+					<Icon name="chevron-down" size={16} />
+				</span>
 			</button>
 			{at ? (
 				<PlaceMenu

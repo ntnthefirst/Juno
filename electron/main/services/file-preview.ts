@@ -34,6 +34,7 @@ import type {
 	FilePreviewMeta,
 	FilePreviewOptions,
 	FilePreviewSource,
+	PreviewSheet,
 } from "../../shared/types";
 import { getDb, type Db } from "../db";
 import * as versions from "./document-versions";
@@ -62,7 +63,8 @@ import {
 	messageBody,
 	PAGE_POLICY,
 } from "./file-pages";
-import { archiveSheet } from "./archive-list";
+import { archiveSheet, listingSheet } from "./archive-list";
+import { archiveFormatOf, lockedSentence } from "./archive-read";
 import { vcardsAsText } from "./vcard";
 import { sanitiseDocumentHtml } from "./file-jobs";
 import { pictureFormatOf, type DecodedPicture } from "./picture-decode";
@@ -292,6 +294,30 @@ function bytesOf(file: SourceFile): Buffer {
  */
 function ownBytes(file: SourceFile): boolean {
 	return file.bytes === null;
+}
+
+/**
+ * An archive as the sheet of its files, or the sentence for why it has none.
+ * A ZIP is read here from its directory; the others may hold a compressed
+ * header or a stream to inflate, so the worker does them.
+ */
+async function archiveSheetOf(file: SourceFile): Promise<PreviewSheet | string> {
+	const bytes = bytesOf(file);
+	const format = archiveFormatOf(file.name);
+	if (format === "zip") {
+		return archiveSheet(bytes, file.name, PREVIEW_LIMITS.maxRows) ?? "This ZIP could not be read. Open it to see what is inside.";
+	}
+	try {
+		const listing = await readInWorker({ kind: "archive", fileName: file.name, maxRows: PREVIEW_LIMITS.maxRows }, bytes, {
+			fileName: file.name,
+			transfer: ownBytes(file),
+		});
+		if (!listing) return "This archive could not be read. Open it to see what is inside.";
+		if (listing.locked) return lockedSentence(file.name);
+		return listingSheet(listing, file.name);
+	} catch (error) {
+		return reasonFor(error, "This archive could not be read. Open it to see what is inside.");
+	}
 }
 
 /* -------------------------------------------------------- Word as HTML */
@@ -562,9 +588,9 @@ async function previewOf(file: SourceFile, family: FileFamily, options: FilePrev
 			}
 		}
 		case "archive": {
-			// Listed from the directory at its end; nothing in it is inflated or written out.
-			const listed = archiveSheet(bytesOf(file), file.name, PREVIEW_LIMITS.maxRows);
-			if (!listed) return fallback(file, meta, "This ZIP could not be read. Open it to see what is inside.");
+			// Listed from its headers; nothing in it is inflated to disk, written out or run.
+			const listed = await archiveSheetOf(file);
+			if (typeof listed === "string") return fallback(file, meta, listed);
 			return { kind: "table", meta, sheets: [listed], truncatedSheets: false };
 		}
 		case "audio":
@@ -712,8 +738,8 @@ export async function previewForAgent(source: FilePreviewSource, db: Db = getDb(
 		}
 	}
 	if (family === "archive") {
-		const listed = archiveSheet(bytesOf(file), file.name, PREVIEW_LIMITS.maxRows);
-		return listed ? { meta, kind, text: null, truncated: false, sheets: [listed] } : none;
+		const listed = await archiveSheetOf(file);
+		return typeof listed === "string" ? none : { meta, kind, text: null, truncated: false, sheets: [listed] };
 	}
 	if (family === "message" || family === "calendar" || family === "contacts") {
 		const bytes = bytesOf(file);

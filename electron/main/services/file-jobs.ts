@@ -18,6 +18,8 @@ import JSZip from "jszip";
 import mammoth from "mammoth";
 import sanitizeHtml from "sanitize-html";
 import type { PreviewSheet } from "../../shared/types";
+import { readArchive } from "./archive-read";
+import type { ArchiveListing } from "./archive-listing";
 import type { CalendarRead } from "./calendar-preview";
 import { parseCsv } from "./csv";
 import type { EbookRead } from "./epub-read";
@@ -73,7 +75,9 @@ export type FileJob =
 	/** An `.xls` workbook (Excel 97 to 2003) as rows of the text its cells show. */
 	| { kind: "legacy-sheet"; limits: SheetLimits }
 	/** An `.epub` as one sanitised page of its chapters and the same words as text, cut at `limit` characters. */
-	| { kind: "ebook"; limit: number };
+	| { kind: "ebook"; limit: number }
+	/** A 7-Zip, RAR, TAR or GZip archive's file names and sizes (`archive-read.ts`). Nothing is unpacked. */
+	| { kind: "archive"; fileName: string; maxRows: number };
 
 /** What each kind of job answers with. Plain data, so it crosses between threads as it is. */
 export interface FileJobOutput {
@@ -91,6 +95,7 @@ export interface FileJobOutput {
 	picture: DecodedPicture | null;
 	"legacy-sheet": SheetsResult;
 	ebook: EbookRead;
+	archive: ArchiveListing | null;
 }
 
 export type FileJobKind = FileJob["kind"];
@@ -426,6 +431,8 @@ export async function runFileJob(job: FileJob, bytes: Uint8Array): Promise<FileJ
 			return readXls(bytes, job.limits);
 		case "ebook":
 			return readEbook(bytes, job.limit);
+		case "archive":
+			return readArchive(bytes, job.fileName, job.maxRows);
 		default:
 			throw new Error("The file worker was asked for a job it does not know.");
 	}

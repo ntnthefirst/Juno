@@ -7,7 +7,13 @@
  * No Electron import, so every rule here is covered by a test.
  */
 import type { PreviewSheet } from "../../shared/types";
+import type { ArchiveListing } from "./archive-listing";
 import { isZipBytes, zipEntrySizes } from "./file-kind";
+
+/** The name a listing is headed with: the file, without the extension that made it an archive. */
+function sheetName(fileName: string): string {
+	return fileName.replace(/(\.tar)?\.(zip|7z|rar|tar|gz|tgz|taz)$/i, "") || "Archive";
+}
 
 /** A size as a person reads it in a list: "820 bytes", "14.2 KB", "3.1 MB". */
 export function readableSize(bytes: number): string {
@@ -30,10 +36,22 @@ export function archiveSheet(bytes: Uint8Array, fileName: string, maxRows: numbe
 	const files = entries.filter((entry) => !entry.name.endsWith("/"));
 	const rows = files.slice(0, maxRows).map((entry) => [entry.name, readableSize(entry.inflated)]);
 	return {
-		name: fileName.replace(/\.zip$/i, "") || "Archive",
+		name: sheetName(fileName),
 		rows: [["Name", "Size"], ...rows],
 		truncatedRows: files.length > maxRows,
 		truncatedColumns: false,
 		totalRows: files.length + 1,
+	};
+}
+
+/** What a reader in the worker found, as the same sheet a ZIP gets. A reader that stopped early says the count is a floor. */
+export function listingSheet(listing: ArchiveListing, fileName: string): PreviewSheet {
+	const rows = listing.entries.map((entry) => [entry.name, readableSize(entry.size)]);
+	return {
+		name: sheetName(fileName),
+		rows: [["Name", "Size"], ...rows],
+		truncatedRows: listing.total > listing.entries.length || listing.partial,
+		truncatedColumns: false,
+		totalRows: listing.total + 1,
 	};
 }

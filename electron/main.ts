@@ -893,9 +893,10 @@ if (!app.requestSingleInstanceLock()) {
 								await keep("Werkplaats geluid.wav", new Uint8Array(wav));
 							}
 							{
-								// A font the app already bundles.
+								// A font the app already bundles, from the copy beside the main process:
+								// a packaged app has no @fontsource in its node_modules.
 								const { readFileSync } = await import("node:fs");
-								const font = readFileSync(join(app.getAppPath(), "node_modules", "@fontsource", "inter", "files", "inter-latin-400-normal.woff2"));
+								const font = readFileSync(join(__dirname, "fonts", "inter-latin-400-normal.woff2"));
 								await keep("Lettertype Inter.woff2", new Uint8Array(font));
 							}
 							// The owner's own files, kept under no client and no project: Files.

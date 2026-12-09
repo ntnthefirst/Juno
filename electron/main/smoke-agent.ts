@@ -15,7 +15,6 @@
  */
 import { nativeImage } from "electron";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { createRequire } from "node:module";
 import { join } from "node:path";
 import { PDFDocument, StandardFonts } from "pdf-lib";
 import { serverStatus } from "./mcp";
@@ -222,7 +221,9 @@ export async function checkAgentReads(): Promise<void> {
 		}
 		// A saved message and a font are drawn from their preview pages (decision 95).
 		const messageId = await keep("Smoke agent bericht.eml", new Uint8Array(Buffer.from(SMOKE_EML)));
-		const fontPath = createRequire(__filename).resolve("@fontsource/inter/files/inter-latin-400-normal.woff2");
+		// The copy the build puts beside the main process, since node_modules is not
+		// what a packaged app ships for the renderer's fonts.
+		const fontPath = join(__dirname, "..", "fonts", "inter-latin-400-normal.woff2");
 		const fontId = await keep("Smoke agent Inter.woff2", new Uint8Array(readFileSync(fontPath)));
 		const looks = await call(status.url, made.token, "documents.view", { document_ids: [messageId, fontId] });
 		if (looks.map((block) => block.type).join(",") !== "text,image,image") {

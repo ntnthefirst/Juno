@@ -14,47 +14,6 @@ app and what still differs is listed at the end, with the reason it was left.
 Asked for on 2026-12-04. Each is drawn in the Figma file and agreed before any
 code is written.
 
-### 1. An approval that covers more than one action
-
-Today a person approves each thing an agent sends, signs, files or deletes,
-one at a time. A bulk call is already one request that lists every row, but
-nothing is remembered from one request to the next (decisions 44 and 57, and
-`.claude/rules/mcp.md` section 4: "No confirm once, apply to all. No remembered
-consent"). The owner wants that to give: one yes can cover a batch, such as
-twenty mails, or a stretch of work, such as one conversation with an agent.
-
-This replaces a rule, so it starts with a new decision that amends 44 and 57
-and rewrites that section. What the decision has to say:
-
-- **What a yes covers.** A grant is offered on the request itself, beside
-  Approve: this one only, the rest of this batch, or this conversation. It
-  names the permission row (send, file and so on), a ceiling on the count, and
-  what it is limited to (these recipients, this client, this project, this
-  account). Anything outside it parks as it does now.
-- **How it ends.** When the count is used up, after a set time, when Juno is
-  locked or quit, when the client disconnects, and whenever the owner ends it
-  from the Agent tab. It is never kept across a restart and never becomes a
-  setting.
-- **What it can never cover.** Proposed: signing, a permanent delete, mailbox
-  rules, calendar subscriptions, and anything an automation runs. Sending and
-  filing are what it is for. The owner picks the list.
-- **Where it is enforced.** In the service, with the gate
-  (`services/agent-actions.ts`, `services/agent-permissions.ts`), so IPC and
-  MCP read the same grant. No tool makes, widens or renews one: that is a
-  person in the window, as `agent.approve` is.
-- **What the owner still sees.** Every action done under a grant is in the
-  audit log with the grant it ran under, the Agent tab shows live grants with
-  what is left of each and a button to end it, and a mail sent this way is in
-  Sent like any other.
-- **Wording.** The request says what the yes covers in plain words before it
-  is given ("Send this and up to 19 more to clients of Noir koffiebar, for the
-  next 30 minutes").
-
-Then: the grant table or in-memory store (it does not outlive the run, so
-likely memory, with the audit rows in the database), the gate, the Agent tab,
-`host.test.ts` and the permission tests, the rules files, and release notes
-that say plainly what changed about approvals.
-
 ### 2. The rest of the hundred file types
 
 Decision 95 gave a preview to the kinds that fit a shape Juno already has:

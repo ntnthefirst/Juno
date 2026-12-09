@@ -11,6 +11,7 @@
 import { BrowserWindow, ipcMain } from "electron";
 import type {
 	AgentActionListQuery,
+	AgentApproveOptions,
 	AgentInstructions,
 	AgentPermissions,
 	AuditListQuery,
@@ -19,6 +20,7 @@ import type {
 } from "../../shared/types";
 import * as actions from "../services/agent-actions";
 import * as audit from "../services/agent-audit";
+import * as grants from "../services/agent-grants";
 import * as permissions from "../services/agent-permissions";
 import * as describe from "../services/agent-describe";
 import * as connections from "../services/agent-connections";
@@ -87,7 +89,14 @@ export function registerAgentIpc(): void {
 	ipcMain.handle("agent.actions.forDraft", (_event, draftId: string) => actions.requestForDraft(draftId));
 	ipcMain.handle("agent.actions.pendingCount", () => actions.pendingCount());
 	// A person's press. There is no tool for this, and there will not be one.
-	ipcMain.handle("agent.actions.approve", (_event, id: string) => actions.approve(id));
+	ipcMain.handle("agent.actions.approve", (_event, id: string, options?: AgentApproveOptions) =>
+		actions.approveWith(id, options),
+	);
+	ipcMain.handle("agent.actions.grantOptions", (_event, id: string) => actions.describeGrantOptions(id));
+	// Making, listing and ending a grant are a person in the window, as approving is.
+	// There is no tool for any of them (decision 96).
+	ipcMain.handle("agent.grants.list", () => grants.list());
+	ipcMain.handle("agent.grants.end", (_event, id: string) => grants.end(id));
 	ipcMain.handle("agent.actions.reject", (_event, id: string) => actions.reject(id));
 	ipcMain.handle("agent.actions.remove", (_event, id: string) => actions.remove(id));
 
@@ -127,6 +136,12 @@ export function registerAgentIpc(): void {
 	actions.onChange((action) => {
 		for (const window of BrowserWindow.getAllWindows()) {
 			if (!window.isDestroyed()) window.webContents.send("agent.actionChanged", action);
+		}
+	});
+	// A grant is made, used or ended: the list is read again on the other end.
+	grants.onChange(() => {
+		for (const window of BrowserWindow.getAllWindows()) {
+			if (!window.isDestroyed()) window.webContents.send("agent.grantsChanged");
 		}
 	});
 	automations.onRunChange((run) => {

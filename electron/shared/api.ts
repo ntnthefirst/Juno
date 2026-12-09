@@ -36,6 +36,9 @@ import type {
 	ClaudeDesktopSetup,
 	AgentAction,
 	AgentActionListQuery,
+	AgentApproveOptions,
+	AgentGrant,
+	AgentGrantOptions,
 	AppInfo,
 	PageDetail,
 	PageInput,
@@ -748,7 +751,12 @@ export interface JunoApi {
 			 * Runs what an agent asked for. There is no MCP equivalent and there
 			 * will not be: the thing being gated is what would call it.
 			 */
-			approve(id: string): Promise<AgentAction>;
+			approve(id: string, options?: AgentApproveOptions): Promise<AgentAction>;
+			/**
+			 * What each choice beside Approve covers, in words. A request that can
+			 * never be granted comes back with one option and the reason.
+			 */
+			grantOptions(id: string): Promise<AgentGrantOptions>;
 			reject(id: string): Promise<AgentAction>;
 			/** Clears an answered request from the list. The audit row stays. */
 			remove(id: string): Promise<AgentAction>;
@@ -756,6 +764,18 @@ export interface JunoApi {
 			describe(ids: string[]): Promise<AgentActionView[]>;
 			/** Fires when a request appears or is answered. */
 			onChange(listener: (action: AgentAction) => void): () => void;
+		};
+		/**
+		 * The grants that are live: one yes covering more than one request
+		 * (decision 96). Held in memory, so the list is empty after a restart.
+		 * There is no MCP equivalent of any of these and there will not be.
+		 */
+		grants: {
+			list(): Promise<AgentGrant[]>;
+			/** Ends one now. Throws when it has already ended. */
+			end(id: string): Promise<AgentGrant>;
+			/** Fires when a grant is made, used or ended. Read the list again. */
+			onChange(listener: () => void): () => void;
 		};
 		audit: {
 			list(query?: AuditListQuery): Promise<AuditEvent[]>;

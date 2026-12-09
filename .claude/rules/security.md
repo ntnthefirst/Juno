@@ -244,7 +244,10 @@ and by any web page in the browser, so:
 - **A client is sent back to this machine or an app address, never a web address.**
   Otherwise the authorisation code is delivered to a server somewhere.
 - **No tool lets a client in, makes a token, removes one or switches the server.**
-  IPC only, like `agent.approve`.
+  IPC only, like `agent.approve`. The same goes for a grant, the one yes that
+  covers more than one request (decision 96): it is made, listed and ended by
+  a person in the window, it lives in memory and ends when Juno locks or quits
+  or when its client is taken out, and no tool reaches it.
 - **Refuse the handshake while locked**, and keep checking the lock on every call.
 - Everything a client chose to call itself (its name, its redirect) is escaped
   where it is drawn, in the app and in the page the server serves.

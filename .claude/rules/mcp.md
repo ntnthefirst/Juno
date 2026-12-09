@@ -120,9 +120,32 @@ In practice:
   can be made to send without an approval record is the bug; the adapter cannot be
   the only gate, because IPC would then skip it.
 - A rejected or expired pending action is never retried automatically.
-- No "confirm once, apply to all". No remembered consent. Per action, every time.
+- **Consent is per action unless a person widens one yes on the request**
+  (decision 96, amending 44 and 57). Beside Approve the window offers this one
+  only, this and the rest of the batch, and anything like it in this
+  conversation, and says in a sentence what each covers before it is given. A
+  wider choice makes a **grant**: a permission row, a ceiling on the count
+  (20 unless changed, 100 at most), a time (30 minutes unless changed, four
+  hours at most), what it is limited to (the clients the recipients belong to,
+  else the exact addresses, else the mailbox) and the one client that asked.
+  Anything outside it parks as before. It ends when the count is used, when
+  the time passes, when Juno locks or quits, when the client is taken out or
+  the server stops, and when the owner ends it. It lives in memory, never in
+  a setting, and every action under it writes an audit row with the grant id.
+  There is still no standing permission: a grant is a short, narrow, visible
+  yes that a person gave on one request.
+- **A grant can never cover** a signature, anything in the Delete row, a
+  mailbox rule, a calendar subscription, or anything an automation runs. The
+  service refuses to make one, and the call is checked again when it is
+  matched (`grantRefusal` in `shared/agent-grants.ts`).
+- **No tool makes, widens, renews, lists or ends a grant.** That is IPC only,
+  a person in the window, as approving is. A grant is made and matched in the
+  services (`agent-grants.ts`, `agent-actions.ts`, `agent-permissions.ts`),
+  never in an adapter.
 - Bulk operations are one pending action listing every affected row, not N
-  approvals and not one blanket yes.
+  approvals and not one blanket yes. A grant is how twenty separate requests
+  get one yes, and it is chosen, bounded and shown; a bulk tool is not a
+  grant.
 - **A tool has one permission row, so a call that mixes kinds is two tools.**
   The gate judges a call by its tool's name. Adding and editing a client's
   details is `clients.update_details`, in the change row; taking some away is
@@ -180,6 +203,9 @@ calls with their arguments, replayed in order.
 - **A level of Allow does not apply to a step.** An automation is unattended, so
   any step that is not a plain read parks, whatever the permission says
   (decision 57).
+- **A grant never covers a step** (decision 96). A step's call is matched
+  against no grant, whatever the owner granted a client a moment before, and a
+  request an automation made offers only "this one only".
 - Every run writes a log row: which steps ran, what they returned, where it
   stopped. An automation nobody can audit is an automation nobody should trust.
 
@@ -219,5 +245,6 @@ If step 3 cannot be one line, stop and fix the service first.
 - Don't version tools by suffix (`clients.list_v2`). Change the schema and the
   description together, in one commit.
 - Don't add a tool that lets a client in, makes an access token, removes one or
-  switches the server on or off. Those are a person's decisions, over IPC only,
+  switches the server on or off, or that makes, widens, renews, lists or ends a
+  grant. Those are a person's decisions, over IPC only,
   for the reason `agent.approve` has no tool ([security.md](security.md) section 9).

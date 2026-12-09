@@ -3697,3 +3697,69 @@ a library bundled in the window and, for a compressed GLB, WebAssembly,
 which the content policy refuses; that is its own decision. New icons for
 fonts, messages and models are drawn in the Figma file first; until then
 they take the blank page.
+
+## 96. One yes may cover more than one request, for a while and no further
+
+Amends decisions 44 and 57. Both said consent is per action: a person read
+each message an agent asked to send and approved it, one at a time, and
+`.claude/rules/mcp.md` said "No confirm once, apply to all. No remembered
+consent." That is right for a signature and wrong for twenty mails the owner
+has already read the first of. The owner asked for a yes that can cover a
+batch or a stretch of work, and agreed the shape below.
+
+- **A grant is offered on the request itself, beside Approve.** Three
+  choices: this one only (what Approve did until now), this and the rest of
+  the batch, anything like it in this conversation. A batch covers the same
+  tool; a conversation covers any tool in the same permission row that may be
+  granted. Both cover the requests already waiting, which run at once, and
+  the ones that arrive until the grant ends. Anything outside it parks as it
+  did.
+- **A grant names four things, and the person sees all four.** The
+  permission row (send); a ceiling on the count, 20 unless changed, with a
+  hard maximum of 100, this request included; a time, 30 minutes unless
+  changed, with a maximum of four hours; and what it is limited to, the
+  narrowest thing the request carries. For a mail that is the clients its
+  recipients belong to, and when any recipient belongs to no client the exact
+  addresses. For a filing it is the mailbox. A request that carries nothing
+  narrower than everything is approved one at a time. A grant is also tied to
+  the one client (MCP connection) that made the request.
+- **It ends in six ways:** the count is used, the time passes, Juno locks,
+  Juno quits, the client that asked is taken out or the server stops, and the
+  owner ends it from the Agent tab. It is in memory only, so a restart ends
+  it, and it is never a setting. A place is taken before a call runs and is
+  not given back, so a failing tool cannot stretch the ceiling.
+- **It can never cover** a signature, anything deleted (permanent or not:
+  every tool in the Delete row), a mailbox rule (`mail.rules.*`), a calendar
+  subscription (`calendar.subscriptions.*`), or anything an automation runs.
+  Sending and filing are what it is for. The service refuses to make a grant
+  for these, and the check is made again when a call is matched, so a grant
+  made for one tool cannot reach another that is on the list. A level of Off
+  still refuses and a locked row still parks for anything the grant does not
+  cover.
+- **Where it is enforced.** In the services, so the window and an agent read
+  the same grant: the store is `services/agent-grants.ts`, a call is matched
+  in `services/agent-permissions.ts` after the gate parked it and its own
+  `prepare` accepted it, and the choice is taken in `services/agent-actions.ts`.
+  Making, listing and ending a grant are IPC only, like `agent.approve`. No
+  tool makes, widens, renews, lists or ends one, and `host.test.ts` holds that.
+- **What the owner still sees.** A request that is run under a grant is a row
+  in `agent_actions` with the grant id, and so is its audit row, so the log
+  says which yes covered what. The Agent tab lists live grants with what is
+  left of each, what each did and a button to end it. A mail sent this way is
+  in the queue and then in Sent like any other.
+- **The request says what a yes covers before it is given**, in the words
+  `describeGrantOptions` returns: "Approve sends this and up to 19 more to
+  clients of Noir koffiebar for the next 30 minutes. Each one is in the log
+  and in Sent." A kind that can never be granted offers only the first choice
+  and the reason, for instance "A signature is always approved one at a
+  time."
+
+Two columns on `agent_actions` (`connection_id`, `grant_id`) and one on
+`audit_events` (`grant_id`) carry this. The grant itself has no table.
+
+**What would reverse this:** a grant being used for something the owner
+would have refused had they seen it, which means the limit is too wide and
+the answer is a narrower limit and not a longer list of choices; or owners
+who never use it, which says the one-at-a-time rule was fine after all.
+A client that could ask the app to make, widen or renew a grant would end
+it at once, because the thing being gated would be what answers.

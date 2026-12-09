@@ -3709,6 +3709,9 @@ export interface AgentGrantOption {
 	label: string;
 	/** The line under the label, or null for "this one only". */
 	detail: string | null;
+	/** The pieces of that line the window draws as controls: "sends", and "to clients of Noir koffiebar". Null for "this one only". */
+	unit: string | null;
+	subject: string | null;
 	/** What Approve does under this choice, in a sentence, shown before it is given. */
 	sentence: string;
 }

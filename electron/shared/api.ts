@@ -756,7 +756,7 @@ export interface JunoApi {
 			 * What each choice beside Approve covers, in words. A request that can
 			 * never be granted comes back with one option and the reason.
 			 */
-			grantOptions(id: string): Promise<AgentGrantOptions>;
+			grantOptions(id: string, choice?: Pick<AgentApproveOptions, "ceiling" | "minutes">): Promise<AgentGrantOptions>;
 			reject(id: string): Promise<AgentAction>;
 			/** Clears an answered request from the list. The audit row stays. */
 			remove(id: string): Promise<AgentAction>;

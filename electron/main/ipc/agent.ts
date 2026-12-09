@@ -92,7 +92,10 @@ export function registerAgentIpc(): void {
 	ipcMain.handle("agent.actions.approve", (_event, id: string, options?: AgentApproveOptions) =>
 		actions.approveWith(id, options),
 	);
-	ipcMain.handle("agent.actions.grantOptions", (_event, id: string) => actions.describeGrantOptions(id));
+	ipcMain.handle(
+		"agent.actions.grantOptions",
+		(_event, id: string, choice?: Pick<AgentApproveOptions, "ceiling" | "minutes">) => actions.describeGrantOptions(id, choice),
+	);
 	// Making, listing and ending a grant are a person in the window, as approving is.
 	// There is no tool for any of them (decision 96).
 	ipcMain.handle("agent.grants.list", () => grants.list());

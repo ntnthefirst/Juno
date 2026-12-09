@@ -274,7 +274,8 @@ export async function limitFor(toolName: string, args: Record<string, unknown>):
 	}
 }
 
-function bounded(value: number | undefined, fallback: number, max: number): number {
+/** A count or a number of minutes a person picked, held between 1 and the most allowed. */
+export function bounded(value: number | undefined, fallback: number, max: number): number {
 	if (value === undefined || !Number.isFinite(value)) return fallback;
 	return Math.min(Math.max(Math.floor(value), 1), max);
 }

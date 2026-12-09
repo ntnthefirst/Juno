@@ -374,9 +374,14 @@ async function runApproved(
  * What a yes covers, in words, for each choice a request offers.
  *
  * A kind that can never be granted offers "this one only" and the reason, so
- * the window shows no wider button for it. Only a person's window asks.
+ * the window shows no wider button for it. Only a person's window asks, and it
+ * asks again with the count and the time when the person changes either.
  */
-export async function describeGrantOptions(id: string, db: Db = getDb()): Promise<AgentGrantOptions> {
+export async function describeGrantOptions(
+	id: string,
+	choice: Pick<AgentApproveOptions, "ceiling" | "minutes"> = {},
+	db: Db = getDb(),
+): Promise<AgentGrantOptions> {
 	expireStale(db);
 	const row = requireRow(id, db);
 	const args = parseArgs(row.argsJson);
@@ -391,6 +396,8 @@ export async function describeGrantOptions(id: string, db: Db = getDb()): Promis
 		scope: "one",
 		label: "This one only",
 		detail: null,
+		unit: null,
+		subject: null,
 		sentence: "Approve runs this one request and nothing else.",
 	};
 	if (row.state !== "pending") return { ...base, options: [one], reason: "This request has been answered." };
@@ -407,14 +414,17 @@ export async function describeGrantOptions(id: string, db: Db = getDb()): Promis
 	const limit = (await grants.limitFor(row.toolName, args))!;
 	const unit = unitOf(limit.kind === "account" ? "mail.file" : row.toolName);
 	const phrase = limitPhrase(limit, row.toolName);
-	const count = base.defaultCeiling;
-	const time = minutesPhrase(base.defaultMinutes);
+	// The count and the time the person picked, held to the same bounds the grant will be.
+	const count = grants.bounded(choice.ceiling, base.defaultCeiling, base.maxCeiling);
+	const time = minutesPhrase(grants.bounded(choice.minutes, base.defaultMinutes, base.maxMinutes));
 	const trail = unit.one === "send" ? "Each one is in the log and in Sent." : "Each one is in the log.";
 
 	const wide = (scope: Exclude<AgentGrantScope, "one">, label: string, like: string): AgentGrantOption => ({
 		scope,
 		label,
 		detail: `Up to ${count} ${unit.many} ${phrase} for ${time}`,
+		unit: unit.many,
+		subject: phrase,
 		sentence: `Approve ${unit.verb} this and up to ${count - 1} more${like} ${phrase} for the next ${time}. ${trail}`,
 	});
 	return {

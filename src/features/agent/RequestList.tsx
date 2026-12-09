@@ -1,11 +1,14 @@
 import { useEffect, useState, type ReactNode } from "react";
-import type { AgentAction, AgentActionView } from "@shared/types";
+import { DEFAULT_GRANT_CEILING, DEFAULT_GRANT_MINUTES } from "@shared/agent-grants";
+import type { AgentAction, AgentActionView, AgentGrant, AgentGrantOptions, AgentGrantScope } from "@shared/types";
 import { Button } from "../../components/Button";
 import { ContextMenu, type MenuItem } from "../../components/Menu";
 import { Icon } from "../../components/Icon";
 import { messageOf } from "../../lib/errors";
 import { useContextMenu } from "../../lib/use-context-menu";
 import { EntityChip } from "./EntityChip";
+import { GrantCard } from "./GrantCard";
+import { GrantChoice } from "./GrantChoice";
 import { viewSentMail } from "./entity-links";
 import { ACTION_LABELS, ACTION_TONES, formatArgs, formatWhen, parseMailPreview, timeAgo, timeLeft } from "./format";
 import { ToolTile } from "./ToolTile";
@@ -47,12 +50,41 @@ function useViews(actions: AgentAction[] | null): Map<string, AgentActionView> {
 }
 
 /**
+ * The yeses still covering requests. Read again when a grant changes, and when
+ * the requests do, since a request run under one uses up a place in it.
+ */
+function useGrants(actions: AgentAction[] | null): { list: AgentGrant[]; refresh: () => void } {
+	const [list, setList] = useState<AgentGrant[]>([]);
+	const [version, setVersion] = useState(0);
+	const key = actions?.map((action) => `${action.id}:${action.updatedAt}`).join(",") ?? "";
+	useEffect(() => {
+		let cancelled = false;
+		const read = () => {
+			window.juno.agent.grants
+				.list()
+				.then((next) => {
+					if (!cancelled) setList(next);
+				})
+				.catch(() => undefined);
+		};
+		read();
+		const off = window.juno.agent.grants.onChange(read);
+		return () => {
+			cancelled = true;
+			off();
+		};
+	}, [key, version]);
+	return { list, refresh: () => setVersion((value) => value + 1) };
+}
+
+/**
  * What an agent asked for, and the two buttons that are the whole point of
  * the tab: nothing here has happened yet.
  */
 export function RequestList({ actions, error, onChanged, onNotice }: RequestListProps) {
 	const views = useViews(actions);
 	const now = useNow();
+	const grants = useGrants(actions);
 
 	if (error) {
 		return (
@@ -71,6 +103,23 @@ export function RequestList({ actions, error, onChanged, onNotice }: RequestList
 
 	return (
 		<div className="w-full">
+			{grants.list.length > 0 ? (
+				<section className="mb-10">
+					<h2 className="pb-3 text-h3">Covered by a yes you gave</h2>
+					<div className="flex flex-col gap-3">
+						{grants.list.map((grant) => (
+							<GrantCard
+								key={grant.id}
+								grant={grant}
+								actions={actions}
+								now={now}
+								onEnded={grants.refresh}
+								onNotice={onNotice}
+							/>
+						))}
+					</div>
+				</section>
+			) : null}
 			<section>
 				<div className="flex items-baseline gap-3 pb-3">
 					<h2 className="text-h3">Waiting for you</h2>
@@ -140,6 +189,10 @@ type CardShellProps = {
 	tile: ReactNode;
 	subline: ReactNode;
 	trailing: ReactNode;
+	/** A band under the body, the width of the card: what a yes covers. */
+	band?: ReactNode;
+	/** A row at the foot, under a rule: the sentence and the buttons when a request offers a wider yes. */
+	foot?: ReactNode;
 	menuItems: MenuItem[];
 	onNotice: (message: string) => void;
 };
@@ -149,7 +202,7 @@ type CardShellProps = {
  * it: a tile, what it is and when, what to do about it on the right, and under
  * that the records it names, with the full payload one click away.
  */
-function CardShell({ action, view, tile, subline, trailing, menuItems, onNotice }: CardShellProps) {
+function CardShell({ action, view, tile, subline, trailing, band, foot, menuItems, onNotice }: CardShellProps) {
 	const menu = useContextMenu();
 	const [technical, setTechnical] = useState(false);
 	const short = view?.fields.filter((field) => !field.long) ?? [];
@@ -239,6 +292,13 @@ function CardShell({ action, view, tile, subline, trailing, menuItems, onNotice 
 				) : null}
 			</div>
 
+			{band ? <div className="animate-fade -mx-6 border-y border-[var(--line)] bg-[var(--sunken)] px-6 py-4">{band}</div> : null}
+			{foot ? (
+				<div className={`-mx-6 -mb-6 flex flex-wrap items-center gap-x-6 gap-y-3 px-6 py-4 ${band ? "-mt-4" : "border-t border-[var(--line)]"}`}>
+					{foot}
+				</div>
+			) : null}
+
 			{menu.at ? <ContextMenu at={menu.at} items={menuItems} onClose={menu.close} ariaLabel={title} /> : null}
 		</article>
 	);
@@ -248,13 +308,39 @@ function CardShell({ action, view, tile, subline, trailing, menuItems, onNotice 
 function RequestCard({ action, view, now, onChanged, onNotice }: CardProps & { now: number | null }) {
 	const [busy, setBusy] = useState(false);
 	const verb = VERBS[toolVisual(action.toolName).verb];
+	const [scope, setScope] = useState<AgentGrantScope>("one");
+	const [ceiling, setCeiling] = useState(DEFAULT_GRANT_CEILING);
+	const [minutes, setMinutes] = useState(DEFAULT_GRANT_MINUTES);
+	const [offered, setOffered] = useState<AgentGrantOptions | null>(null);
+
+	// The words for each choice come from the service, and are asked for again
+	// when the count or the time changes, so the sentence is the one it will keep to.
+	useEffect(() => {
+		let cancelled = false;
+		window.juno.agent.actions
+			.grantOptions(action.id, { ceiling, minutes })
+			.then((next) => {
+				if (!cancelled) setOffered(next);
+			})
+			.catch(() => {
+				// Without the choices the request is still answered one at a time.
+			});
+		return () => {
+			cancelled = true;
+		};
+	}, [action.id, ceiling, minutes]);
+
+	const wide = offered !== null && offered.options.length > 1;
+	const chosen = offered?.options.find((option) => option.scope === scope) ?? null;
+	const approveLabel = busy ? "Working" : wide && scope !== "one" ? `Approve ${ceiling}` : "Approve";
 
 	async function answer(approve: boolean) {
 		if (busy) return;
 		setBusy(true);
 		try {
-			if (approve) await window.juno.agent.actions.approve(action.id);
-			else await window.juno.agent.actions.reject(action.id);
+			if (!approve) await window.juno.agent.actions.reject(action.id);
+			else if (wide && scope !== "one") await window.juno.agent.actions.approve(action.id, { scope, ceiling, minutes });
+			else await window.juno.agent.actions.approve(action.id);
 			onChanged();
 		} catch (cause: unknown) {
 			onNotice(messageOf(cause));
@@ -268,6 +354,18 @@ function RequestCard({ action, view, now, onChanged, onNotice }: CardProps & { n
 		{ id: "approve", label: "Approve", icon: "check", disabled: busy, onSelect: () => void answer(true) },
 		{ id: "reject", label: "Reject", icon: "close", disabled: busy, onSelect: () => void answer(false) },
 	];
+	const buttons = (
+		<>
+			<Button disabled={busy} onClick={() => void answer(false)}>
+				Reject
+			</Button>
+			<Button variant="primary" disabled={busy} onClick={() => void answer(true)}>
+				{approveLabel}
+			</Button>
+		</>
+	);
+	// "A signature is always approved one at a time." read as the end of the line under the title.
+	const reason = offered?.reason ? offered.reason.charAt(0).toLowerCase() + offered.reason.slice(1).replace(/\.$/, "") : null;
 
 	return (
 		<CardShell
@@ -279,18 +377,34 @@ function RequestCard({ action, view, now, onChanged, onNotice }: CardProps & { n
 					{verb.label}
 					{now !== null ? ` · asked ${timeAgo(action.createdAt, now)} · ${timeLeft(action.expiresAt, now)}` : ""}
 					{action.automationRunId ? " · a step in an automation" : ""}
+					{reason && !action.automationRunId ? ` · ${reason}` : ""}
 				</>
 			}
-			trailing={
-				<>
-					<Button disabled={busy} onClick={() => void answer(false)}>
-						Reject
-					</Button>
-					<Button variant="primary" disabled={busy} onClick={() => void answer(true)}>
-						{busy ? "Working" : "Approve"}
-					</Button>
-				</>
-			}
+			trailing={wide ? null : buttons}
+			{...(wide && offered
+				? {
+						band: (
+							<GrantChoice
+								offered={offered}
+								scope={scope}
+								onScope={setScope}
+								ceiling={ceiling}
+								onCeiling={setCeiling}
+								minutes={minutes}
+								onMinutes={setMinutes}
+								disabled={busy}
+							/>
+						),
+						foot: (
+							<>
+								<p key={chosen?.sentence} aria-live="polite" className="animate-fade min-w-0 flex-1 text-dense text-[var(--ink-muted)]">
+									{chosen?.sentence}
+								</p>
+								<div className="flex shrink-0 items-center gap-3">{buttons}</div>
+							</>
+						),
+					}
+				: {})}
 			menuItems={items}
 			onNotice={onNotice}
 		/>

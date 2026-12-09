@@ -127,7 +127,7 @@ async function covering(
 describe("what a yes covers, in words", () => {
 	it("offers three choices for a send, with the sentence for each", async () => {
 		const parked = await askToSend(["info@noir.be"]);
-		const offered = await actions.describeGrantOptions(parked.id, db);
+		const offered = await actions.describeGrantOptions(parked.id, {}, db);
 
 		expect(offered.reason).toBeNull();
 		expect(offered.options.map((option) => option.label)).toEqual([
@@ -147,16 +147,28 @@ describe("what a yes covers, in words", () => {
 		expect(offered).toMatchObject({ defaultCeiling: 20, defaultMinutes: 30, maxCeiling: 100, maxMinutes: 240 });
 	});
 
+	it("words the count and the time a person picked, held to the bounds", async () => {
+		const parked = await askToSend(["info@noir.be"]);
+		const picked = await actions.describeGrantOptions(parked.id, { ceiling: 5, minutes: 90 }, db);
+		expect(picked.options[1]).toMatchObject({
+			detail: "Up to 5 sends to clients of Noir koffiebar for 1 hour 30 minutes",
+			sentence:
+				"Approve sends this and up to 4 more to clients of Noir koffiebar for the next 1 hour 30 minutes. Each one is in the log and in Sent.",
+		});
+		const held = await actions.describeGrantOptions(parked.id, { ceiling: 500, minutes: 9999 }, db);
+		expect(held.options[1]?.detail).toBe("Up to 100 sends to clients of Noir koffiebar for 4 hours");
+	});
+
 	it("falls back to the exact addresses when someone belongs to no client", async () => {
 		const parked = await askToSend(["info@noir.be", "stranger@example.be"]);
-		const offered = await actions.describeGrantOptions(parked.id, db);
+		const offered = await actions.describeGrantOptions(parked.id, {}, db);
 
 		expect(offered.options[1]?.detail).toBe("Up to 20 sends to info@noir.be and stranger@example.be for 30 minutes");
 	});
 
 	it("names both clients when the recipients belong to two", async () => {
 		const parked = await askToSend(["info@noir.be", "info@jansen.be"]);
-		const offered = await actions.describeGrantOptions(parked.id, db);
+		const offered = await actions.describeGrantOptions(parked.id, {}, db);
 
 		expect(offered.options[1]?.detail).toMatch(/^Up to 20 sends to clients of (Noir koffiebar and Jansen Dakwerken|Jansen Dakwerken and Noir koffiebar) for 30 minutes$/);
 	});
@@ -171,7 +183,7 @@ describe("what a yes covers, in words", () => {
 		];
 		for (const [tool, reason] of cases) {
 			const parked = await actions.request({ toolName: tool, args: {}, summary: tool, source: "mcp", connectionId: "c1" }, db);
-			const offered = await actions.describeGrantOptions(parked.id, db);
+			const offered = await actions.describeGrantOptions(parked.id, {}, db);
 			expect(offered.options.map((option) => option.scope), tool).toEqual(["one"]);
 			expect(offered.reason, tool).toBe(reason);
 		}
@@ -188,7 +200,7 @@ describe("what a yes covers, in words", () => {
 			{ toolName: "mail.send", args: { id }, summary: "Send", source: "automation", connectionId: "c1" },
 			db,
 		);
-		const offered = await actions.describeGrantOptions(parked.id, db);
+		const offered = await actions.describeGrantOptions(parked.id, {}, db);
 		expect(offered.options.map((option) => option.scope)).toEqual(["one"]);
 		expect(offered.reason).toBe("Anything an automation runs is always approved one at a time.");
 	});
@@ -198,14 +210,14 @@ describe("what a yes covers, in words", () => {
 			{ toolName: "mail.file.archive", args: { thread_ids: ["no-such-thread"] }, summary: "Archive", source: "mcp", connectionId: "c1" },
 			db,
 		);
-		const offered = await actions.describeGrantOptions(parked.id, db);
+		const offered = await actions.describeGrantOptions(parked.id, {}, db);
 		expect(offered.options).toHaveLength(1);
 		expect(offered.reason).toMatch(/Nothing narrower/);
 	});
 
 	it("offers only this one when the request has no connected client", async () => {
 		const parked = await askToSend(["info@noir.be"], null);
-		const offered = await actions.describeGrantOptions(parked.id, db);
+		const offered = await actions.describeGrantOptions(parked.id, {}, db);
 		expect(offered.options).toHaveLength(1);
 		expect(offered.reason).toMatch(/no connected client/);
 	});

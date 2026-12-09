@@ -158,7 +158,7 @@ export function readCompound(bytes: Uint8Array): CompoundFile {
 
 	// The mini FAT and the mini stream, which hold the streams under the cutoff.
 	let miniFat = new Uint32Array(0);
-	let miniStream = new Uint8Array(0);
+	let miniStream: Uint8Array = new Uint8Array(0);
 	if (firstMiniFat < MAX_REGULAR && miniFatSectorCount > 0) {
 		const table = fromSectors(chain(firstMiniFat, fat, sectorCount), Number.MAX_SAFE_INTEGER);
 		const tableView = new DataView(table.buffer, table.byteOffset, table.byteLength);

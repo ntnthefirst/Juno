@@ -181,8 +181,7 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
 	{
 		title: "In the documents list",
 		rows: [
-			{ combos: [LIST_COMBOS.preview], label: "Preview" },
-			{ combos: [LIST_COMBOS.open], label: "Open in its app" },
+			{ combos: [LIST_COMBOS.preview, LIST_COMBOS.open], label: "Open" },
 			{ combos: [LIST_COMBOS.rename], label: "Rename" },
 			{ combos: [LIST_COMBOS.remove], label: "Delete" },
 			{ combos: [LIST_COMBOS.selectAll], label: "Select all" },

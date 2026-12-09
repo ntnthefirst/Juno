@@ -2597,6 +2597,8 @@ same list.
   app of the operating system. Ctrl or Cmd and Shift select without opening.
   With the list focused, Space previews and Enter opens. The same holds for a
   mail attachment and a project's file.
+  Amended by decision 97: a double click and Enter open it in Juno too, and
+  its own app is reached from the preview's header and the menu.
 - **An edit made in another app is a new version.** A version's file is never
   written to after it is kept. Opening the newest version in its default app
   opens a working copy beside it; when Juno sees that copy's bytes differ from
@@ -2810,7 +2812,7 @@ thing.
 - **A client's and a project's Documents tab is the explorer, for that
   record.** A list or tiles, sorted by any column, the file type icons, one
   click previews over the content area and closing comes back to the tab, a
-  double click opens the working copy, F2, Ctrl or Cmd D, C, X and V, Delete
+  double click opens it in Juno too (decision 97), F2, Ctrl or Cmd D, C, X and V, Delete
   with an undo, a drop from Windows with the comparison first, a drag out,
   and Copy to and Move to through a picker of clients and their projects
   (`DocumentsPanel.tsx`, `RecordPickerDialog.tsx`). A client's tab lists its
@@ -3763,3 +3765,23 @@ the answer is a narrower limit and not a longer list of choices; or owners
 who never use it, which says the one-at-a-time rule was fine after all.
 A client that could ask the app to make, widen or renew a grant would end
 it at once, because the thing being gated would be what answers.
+
+## 97. A double click opens a file in Juno, never in another app
+
+Amends decisions 75 and 82. A click on a file in a Documents tab, in Files,
+in a project's own files or on a mail attachment opened it in Juno's
+preview after a short wait, and a double click opened it in the app the
+system picked. The owner wants the second one gone: a double click is what a
+person does without thinking, and it took them out of Juno into Word or a
+picture viewer they did not ask for.
+
+- **A click, a double click, Space and Enter all open the file in Juno,** in
+  the full preview, at once. The click no longer waits to see whether a
+  second one follows, so the preview starts a fifth of a second sooner.
+- **Another app is a choice made on purpose:** Open in its app in the
+  preview's header, and Open in the right-click menu. Nothing else opens one.
+- A page still opens in Juno's editor, as it did.
+
+**What would reverse this:** the owner finding they open nearly every file
+in its own app and the preview is a step in the way, which would say the
+header button is the wrong place rather than that the double click was right.

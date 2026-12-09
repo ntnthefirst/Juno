@@ -2,7 +2,6 @@ import type { ProjectAsset } from "@shared/types";
 import { FileTypeIcon } from "../../components/FileTypeIcon";
 import { Icon } from "../../components/Icon";
 import { MenuButton, type MenuItem } from "../../components/Menu";
-import { useClickGate } from "../../lib/click-timing";
 import { assetImageUrl, formatBytes, pathTail } from "./format";
 
 type AssetListProps = {
@@ -68,7 +67,10 @@ export function AssetList({
 }: AssetListProps) {
 	const handlers = { onPreview, onOpen, onSetCover, onRemove };
 	// One click previews and two open, as a file does everywhere else (decision 75).
-	const clicks = useClickGate<ProjectAsset>({ single: onPreview, double: onOpen }, (a, b) => a.id === b.id);
+	// A click and a double click both preview it in Juno, at once (decision 97). Its app is in the menu.
+	const preview = (asset: ProjectAsset, count: number) => {
+		if (count <= 1) onPreview(asset);
+	};
 	const images = previews ? assets.filter((asset) => asset.kind === "image" && asset.exists) : [];
 	const rest = assets.filter((asset) => !images.includes(asset));
 
@@ -88,7 +90,7 @@ export function AssetList({
 							>
 								<button
 									type="button"
-									onClick={(event) => clicks.click(asset, event.detail)}
+									onClick={(event) => preview(asset, event.detail)}
 									className="block w-full"
 									title={`Preview ${asset.fileName}`}
 								>
@@ -131,7 +133,7 @@ export function AssetList({
 								<FileTypeIcon filename={asset.fileName} mimeType={asset.mimeType ?? ""} />
 								<button
 									type="button"
-									onClick={(event) => clicks.click(asset, event.detail)}
+									onClick={(event) => preview(asset, event.detail)}
 									title={`Preview ${asset.fileName}`}
 									className="min-w-0 flex-1 truncate rounded-[var(--radius-sm)] text-left text-dense focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus)]"
 								>

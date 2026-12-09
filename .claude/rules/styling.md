@@ -502,7 +502,9 @@ row, and take the row's menu target from `targets(id)`.
   and 420 from 1500; under 900 the conversation takes its place. A new mail
   screen state goes in the pane, not over the list.
 - **One click opens** (decision 92). A plain click on a client or a project
-  row opens it; Ctrl, Cmd and Shift only select. A file's click previews it.
+  row opens it; Ctrl, Cmd and Shift only select. A file's click opens it in
+  Juno, and so do a double click and Enter. Its own app is reached from the
+  preview's header and the right-click menu, never by a click (decision 97).
 - **Unread mail is an 8px iris dot in the row's gutter** and a heavier name.
   It does not move.
 - **A conversation is swiped open, as a phone's mail is** (decision 93,

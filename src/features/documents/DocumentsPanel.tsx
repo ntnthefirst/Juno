@@ -80,8 +80,9 @@ const plural = (count: number, one: string, many: string) => `${count} ${count =
 /**
  * A client's or a project's Documents tab: the file handling the explorer had,
  * for that record and without a tree (decisions 75 and 81). A list or tiles,
- * sorted by any column. One click previews over the content area and closing
- * comes back here, a double click opens the file in its own app. Files
+ * sorted by any column. A click opens it in Juno over the content area and
+ * closing comes back here; its own app is in the preview's header and the
+ * right-click menu (decision 97). Files
  * dropped on the tab, or chosen with Add files, are kept for this record, and
  * one that looks like a document already here is shown beside it first.
  *
@@ -564,10 +565,8 @@ export function DocumentsPanel({ scope, name, search = "", onSearch, openDocumen
 								}}
 								onRenameEnd={() => setRenaming(null)}
 								cutKeys={cutKeys}
-								onActivate={(item, how) => {
-									if (item.kind !== "document") return;
-									if (how === "open") void openOutside(item.record);
-									else show(item.record);
+								onActivate={(item) => {
+									if (item.kind === "document") show(item.record);
 								}}
 								onCommand={command}
 								onItemMenu={itemMenu}

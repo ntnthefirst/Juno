@@ -830,8 +830,76 @@ if (!app.requestSingleInstanceLock()) {
 									"Levering van de eiken tafel op vrijdag in de voormiddag.\nDe planken krijgen een week om te wennen in de werkplaats.\nBel De Smet een dag vooraf.\n",
 								),
 							);
+							// One file of each kind decision 95 gave a preview, so the walk opens each.
+							const text = (value: string) => new TextEncoder().encode(value);
+							await keep(
+								"Bericht Peeters.eml",
+								text(
+									[
+										"From: Marie Peeters <marie@example.be>",
+										"To: info@example.be",
+										"Subject: Vraag over de levering",
+										"Date: Tue, 01 Dec 2026 09:30:00 +0100",
+										"MIME-Version: 1.0",
+										"Content-Type: text/plain; charset=utf-8",
+										"",
+										"Dag, kan de tafel op vrijdag in de voormiddag geleverd worden? Laat het gerust weten.",
+									].join("\r\n"),
+								),
+							);
+							await keep(
+								"Afspraken oplevering.ics",
+								text(
+									"BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:oplevering@smoke\r\nDTSTART:20261211T090000Z\r\nDTEND:20261211T100000Z\r\nSUMMARY:Oplevering tafel\r\nLOCATION:Gent\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+								),
+							);
+							await keep(
+								"Contact Peeters.vcf",
+								text("BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Marie Peeters\r\nORG:Peeters Interieur\r\nEMAIL:marie@example.be\r\nTEL:+32 9 123 45 67\r\nEND:VCARD\r\n"),
+							);
+							const archive = new JSZip();
+							archive.file("tekening-tafel.txt", "maten");
+							archive.file("foto's/werkplaats.txt", "foto");
+							await keep("Tekeningen.zip", await archive.generateAsync({ type: "uint8array" }));
+							await keep("Uren week.tsv", text("Dag\tUren\nmaandag\t7\ndinsdag\t6\n"));
+							const sheetFile = new JSZip();
+							sheetFile.file("mimetype", "application/vnd.oasis.opendocument.spreadsheet");
+							sheetFile.file(
+								"content.xml",
+								'<office:document-content xmlns:office="o" xmlns:table="t" xmlns:text="x"><office:body><office:spreadsheet><table:table table:name="Raming"><table:table-row><table:table-cell><text:p>Post</text:p></table:table-cell><table:table-cell><text:p>Bedrag</text:p></table:table-cell></table:table-row><table:table-row><table:table-cell><text:p>Hout</text:p></table:table-cell><table:table-cell><text:p>1250</text:p></table:table-cell></table:table-row></table:table></office:spreadsheet></office:body></office:document-content>',
+							);
+							await keep("Kostenraming.ods", await sheetFile.generateAsync({ type: "uint8array" }));
+							await keep(
+								"Werkinstructies.md",
+								text("# Werkinstructies\n\nVoor de oplevering van de tafel:\n\n- plank schuren\n- olie aanbrengen\n\nMet **zorg** afwerken.\n"),
+							);
+							{
+								// A second of a quiet tone: a valid 8-bit mono WAV, so the player can report a duration.
+								const rate = 8000;
+								const wav = Buffer.alloc(44 + rate);
+								wav.write("RIFF", 0, "ascii");
+								wav.writeUInt32LE(36 + rate, 4);
+								wav.write("WAVEfmt ", 8, "ascii");
+								wav.writeUInt32LE(16, 16);
+								wav.writeUInt16LE(1, 20);
+								wav.writeUInt16LE(1, 22);
+								wav.writeUInt32LE(rate, 24);
+								wav.writeUInt32LE(rate, 28);
+								wav.writeUInt16LE(1, 32);
+								wav.writeUInt16LE(8, 34);
+								wav.write("data", 36, "ascii");
+								wav.writeUInt32LE(rate, 40);
+								for (let at = 0; at < rate; at += 1) wav[44 + at] = 128 + Math.round(40 * Math.sin((at / rate) * 2 * Math.PI * 440));
+								await keep("Werkplaats geluid.wav", new Uint8Array(wav));
+							}
+							{
+								// A font the app already bundles.
+								const { readFileSync } = await import("node:fs");
+								const font = readFileSync(join(app.getAppPath(), "node_modules", "@fontsource", "inter", "files", "inter-latin-400-normal.woff2"));
+								await keep("Lettertype Inter.woff2", new Uint8Array(font));
+							}
 							// The owner's own files, kept under no client and no project: Files.
-							const own = (fileName: string, data: Uint8Array) =>
+							const own =(fileName: string, data: Uint8Array) =>
 								imports.importFile({ source: { kind: "bytes", fileName, data, via: "drop" } });
 							await own("Bonnetje bouwmarkt.txt", new TextEncoder().encode("Schroeven en lijm, 18,40 euro.\n"));
 							await own("Logo Juno.png", new Uint8Array(png));
@@ -2327,6 +2395,50 @@ if (!app.requestSingleInstanceLock()) {
 											return /^Page 1 of [0-9]+$/.test(indicator.trim()) ? "ok" : "the page indicator reads " + indicator;`,
 										);
 										process.stdout.write("SMOKE_DEMO preview pdf text=ok\n");
+
+										// The kinds decision 95 added. A page made by the main process sits in a frame
+										// nothing can read, so it is proved by its pixels, as Word is; the rest by what
+										// they put in the page.
+										await preview("eml", "Bericht Peeters", "iframe", true);
+										await preview("ics", "Afspraken oplevering", "iframe", true);
+										await preview("vcf", "Contact Peeters", "iframe", true);
+										await preview("font", "Lettertype Inter", "iframe", true);
+										await preview("tsv", "Uren week", "table");
+										await step(
+											"cells of the TSV preview",
+											`const cells = document.querySelector("[data-full-preview] table")?.textContent ?? "";
+											return cells.includes("maandag") && cells.includes("dinsdag") ? "ok" : "the TSV shows " + cells.slice(0, 80);`,
+										);
+										await preview("ods", "Kostenraming", "table");
+										await step(
+											"cells of the ODS preview",
+											`const cells = document.querySelector("[data-full-preview] table")?.textContent ?? "";
+											return cells.includes("Hout") && cells.includes("1250") ? "ok" : "the ODS shows " + cells.slice(0, 80);`,
+										);
+										await preview("zip", "Tekeningen", "table");
+										await step(
+											"listing of the ZIP preview",
+											`const cells = document.querySelector("[data-full-preview] table")?.textContent ?? "";
+											return cells.includes("tekening-tafel.txt") && cells.includes("werkplaats.txt") ? "ok" : "the ZIP lists " + cells.slice(0, 80);`,
+										);
+										await preview("markdown", "Werkinstructies", "[data-selectable] h1");
+										await step(
+											"text of the Markdown preview",
+											`const page = document.querySelector("[data-full-preview] [data-selectable] h1")?.closest("[data-selectable]");
+											if (!page || !page.querySelector("li")) return "the Markdown has no list";
+											return page.querySelector("h1").textContent.includes("Werkinstructies") && page.querySelector("strong") ? "ok" : "the Markdown heading or emphasis is missing";`,
+										);
+										await preview("audio", "Werkplaats geluid", "audio");
+										await step(
+											"player of the audio preview",
+											`const player = await until(() => {
+												const element = document.querySelector("[data-full-preview] audio");
+												return element && Number.isFinite(element.duration) && element.duration > 0 ? element : null;
+											}, 60);
+											if (!player) return "the player never reported a duration";
+											return Math.abs(player.duration - 1) < 0.2 ? "ok" : "the recording lasts " + player.duration + " seconds, not 1";`,
+										);
+										process.stdout.write("SMOKE_DEMO preview kinds=eml,ics,vcf,font,tsv,ods,zip,markdown,audio ok\n");
 
 										// Next and Previous go through the list, and Escape closes the preview.
 										await step(

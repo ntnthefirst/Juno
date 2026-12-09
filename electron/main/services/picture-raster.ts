@@ -199,8 +199,85 @@ async function loadPdfJs(window: BrowserWindow): Promise<void> {
 	if (!loaded) throw new Error("The PDF reader could not be loaded.");
 }
 
-/** Draws each job in turn in one hidden window, and closes it. */
+/** The size of the window a page is laid out in. What is below the fold is not drawn. */
+const PAGE_WIDTH = 960;
+const PAGE_HEIGHT = 1280;
+
+/**
+ * Draws a page made here (a message, a calendar, a font's specimen) and
+ * returns its first screenful. The page runs no script and its policy loads
+ * nothing; the window runs none either, so it is the page's own layout that is
+ * captured, never anything it was handed. A font that is carried inside the
+ * page loads from its data address, so it is given a moment to arrive.
+ */
+async function drawPage(job: Extract<RasterJob, { kind: "page" }>): Promise<RasterResult> {
+	const window = new BrowserWindow({
+		show: false,
+		width: PAGE_WIDTH,
+		height: PAGE_HEIGHT,
+		useContentSize: true,
+		webPreferences: {
+			session: rasterSession(),
+			sandbox: true,
+			contextIsolation: true,
+			nodeIntegration: false,
+			webSecurity: true,
+			javascript: false,
+			backgroundThrottling: false,
+			spellcheck: false,
+		},
+	});
+	window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+	window.webContents.on("will-navigate", (event) => event.preventDefault());
+
+	let timer: NodeJS.Timeout | null = null;
+	const expired = new Promise<never>((_resolve, reject) => {
+		timer = setTimeout(() => reject(new Error("Drawing this file took too long, so Juno stopped.")), TIMEOUT_MS);
+	});
+	const work = async (): Promise<RasterResult> => {
+		await window.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(job.html)}`);
+		await new Promise((resolve) => setTimeout(resolve, 600));
+		const shot = await window.webContents.capturePage({ x: 0, y: 0, width: PAGE_WIDTH, height: PAGE_HEIGHT });
+		const size = shot.getSize();
+		if (size.width === 0 || size.height === 0) throw new Error("Nothing was drawn.");
+		let factor = Math.min(1, job.maxEdge / Math.max(size.width, size.height));
+		for (let round = 0; round < 7; round += 1) {
+			const width = Math.max(1, Math.round(size.width * factor));
+			const height = Math.max(1, Math.round(size.height * factor));
+			const fitted = factor === 1 ? shot : shot.resize({ width, height, quality: "best" });
+			const png = fitted.toPNG();
+			if (png.length <= job.maxBytesEach) {
+				return { totalPages: null, pictures: [{ mimeType: "image/png", data: png, width, height, page: null }] };
+			}
+			for (const quality of [85, 70, 55]) {
+				const jpeg = fitted.toJPEG(quality);
+				if (jpeg.length <= job.maxBytesEach) {
+					return { totalPages: null, pictures: [{ mimeType: "image/jpeg", data: jpeg, width, height, page: null }] };
+				}
+			}
+			factor *= 0.75;
+		}
+		throw new Error("This picture could not be made small enough to send.");
+	};
+	try {
+		return await Promise.race([work(), expired]);
+	} finally {
+		if (timer) clearTimeout(timer);
+		if (!window.isDestroyed()) window.destroy();
+	}
+}
+
+/** Draws each job in turn in one hidden window, and closes it. A page is drawn in a window of its own. */
 export async function rasterise(jobs: RasterJob[]): Promise<RasterResult[]> {
+	const first = jobs[0];
+	if (first && first.kind === "page") {
+		const results: RasterResult[] = [];
+		for (const job of jobs) {
+			if (job.kind !== "page") throw new Error("A page is drawn on its own.");
+			results.push(await drawPage(job));
+		}
+		return results;
+	}
 	const window = new BrowserWindow({
 		show: false,
 		width: 800,
@@ -229,6 +306,7 @@ export async function rasterise(jobs: RasterJob[]): Promise<RasterResult[]> {
 		if (jobs.some((job) => job.kind === "pdf")) await loadPdfJs(window);
 		const results: RasterResult[] = [];
 		for (const job of jobs) {
+			if (job.kind === "page") throw new Error("A page is drawn on its own.");
 			const payload = JSON.stringify({ ...job, data: Buffer.from(job.data).toString("base64") });
 			const drawn = (await window.webContents.executeJavaScript(`globalThis.__junoRaster(${payload})`)) as {
 				pictures: { mimeType: string; data: string; width: number; height: number; page: number | null }[];

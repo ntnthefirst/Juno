@@ -18,15 +18,13 @@ import JSZip from "jszip";
 import mammoth from "mammoth";
 import sanitizeHtml from "sanitize-html";
 import type { PreviewSheet } from "../../shared/types";
-import { readArchive } from "./archive-read";
 import type { ArchiveListing } from "./archive-listing";
 import type { CalendarRead } from "./calendar-preview";
 import { parseCsv } from "./csv";
 import type { EbookRead } from "./epub-read";
 import type { MessageSummary } from "./file-pages";
 import { readOdsContent } from "./ods-read";
-import { decodePicture, type DecodedPicture, type PictureFormat } from "./picture-decode";
-import { readXls } from "./xls-read";
+import type { DecodedPicture, PictureFormat } from "./picture-decode";
 import { isCompoundBytes } from "./cfb-read";
 import { withInlinePictures } from "./cid-pictures";
 import { parseVcards, type VcardResult } from "./vcard";
@@ -433,16 +431,24 @@ export async function runFileJob(job: FileJob, bytes: Uint8Array): Promise<FileJ
 			return parseVcards(decodeText(bytes));
 		case "open-sheet":
 			return openSheets(bytes, job.limits);
-		case "picture":
+		// These three are loaded the first time one is asked for, as the message and
+		// e-book readers are, so the worker starts as quickly as it did without them.
+		case "picture": {
+			const { decodePicture } = await import("./picture-decode");
 			return decodePicture(job.format, bytes);
-		case "legacy-sheet":
+		}
+		case "legacy-sheet": {
+			const { readXls } = await import("./xls-read");
 			return readXls(bytes, job.limits);
+		}
 		case "ebook":
 			return readEbook(bytes, job.limit);
 		case "kindle":
 			return readKindle(bytes, job.limit);
-		case "archive":
+		case "archive": {
+			const { readArchive } = await import("./archive-read");
 			return readArchive(bytes, job.fileName, job.maxRows);
+		}
 		default:
 			throw new Error("The file worker was asked for a job it does not know.");
 	}

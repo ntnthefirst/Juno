@@ -5315,6 +5315,59 @@ if (!app.requestSingleInstanceLock()) {
 										`document.querySelector("[data-full-preview] button[aria-label='Back to the message']")?.click()`,
 									);
 									console.log("SMOKE_DEMO attachment saved to the conversation's project in one click");
+									// A forward takes the original's files along, and one box leaves
+									// them out and puts them back. Closed unchanged it leaves no draft.
+									const draftsBefore = (await smokeOutbox.list({})).length;
+									const forwarded = await window.webContents.executeJavaScript(
+										`(async () => {
+											const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+											await wait(500);
+											const button = document.querySelector("button[aria-label='Forward']") ?? [...document.querySelectorAll("button")].find((el) => el.textContent.trim() === "Forward");
+											if (!button) return "no Forward";
+											button.click();
+											for (let i = 0; i < 40 && !document.querySelector("button[aria-label='Remove offerte-v2.pdf']"); i++) await wait(150);
+											const list = document.querySelector("ul[aria-label='Attachments']");
+											if (!list || !list.textContent.includes("offerte-v2.pdf") || !list.textContent.includes("From the original")) return "the original's file is not on the forward: " + (document.querySelector("[role=alert]")?.textContent ?? "no reason given");
+											const box = [...document.querySelectorAll("label")].find((el) => el.textContent.includes("Include the attachments of the original message"))?.querySelector("input");
+											if (!box) return "no box for the attachments";
+											if (!box.checked || box.disabled) return "the box does not say the files go along";
+											const outro = document.querySelector("[role=textbox][aria-label='Message'] [data-juno-block=outro]");
+											if (outro && outro.nextElementSibling?.textContent.trim()) return "the sign-off sits against the quote";
+											return "ok";
+										})()`,
+									);
+									if (forwarded !== "ok") throw new Error(`Smoke: forward ${forwarded}`);
+									await shoot("mail-forward-files");
+									const leftOut = await window.webContents.executeJavaScript(
+										`(async () => {
+											const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+											const box = () => [...document.querySelectorAll("label")].find((el) => el.textContent.includes("Include the attachments of the original message"))?.querySelector("input");
+											const file = () => document.querySelector("button[aria-label='Remove offerte-v2.pdf']");
+											box().click();
+											for (let i = 0; i < 40 && (file() || box().disabled); i++) await wait(100);
+											if (file()) return "the file stayed after the box was cleared";
+											if (box().checked) return "the box is still checked";
+											return "ok";
+										})()`,
+									);
+									if (leftOut !== "ok") throw new Error(`Smoke: forward ${leftOut}`);
+									await shoot("mail-forward-without-files");
+									const putBack = await window.webContents.executeJavaScript(
+										`(async () => {
+											const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+											const box = () => [...document.querySelectorAll("label")].find((el) => el.textContent.includes("Include the attachments of the original message"))?.querySelector("input");
+											box().click();
+											for (let i = 0; i < 40 && (!document.querySelector("button[aria-label='Remove offerte-v2.pdf']") || box().disabled); i++) await wait(100);
+											if (document.querySelectorAll("ul[aria-label='Attachments'] li").length !== 1) return "putting it back did not give one file";
+											await wait(1200);
+											document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+											await wait(900);
+											return document.querySelector("[role=textbox][aria-label='Message']") ? "Escape did not close the forward" : "ok";
+										})()`,
+									);
+									if (putBack !== "ok") throw new Error(`Smoke: forward ${putBack}`);
+									if ((await smokeOutbox.list({})).length !== draftsBefore) throw new Error("Smoke: a forward closed unchanged left a draft behind");
+									console.log("SMOKE_DEMO forward took the original's file along, left it out and put it back");
 								}
 								for (const theme of ["light", "dark"] as const) {
 									nativeTheme.themeSource = theme;

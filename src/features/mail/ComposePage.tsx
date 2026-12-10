@@ -5,7 +5,6 @@ import type {
 	ComposeBlockKind,
 	MailAccount,
 	MailAddress,
-	MailOriginalFile,
 	MailOutboxMessage,
 } from "@shared/types";
 import { Button } from "../../components/Button";
@@ -20,8 +19,10 @@ import MessageEditor, { type MessageEditorHandle } from "./MessageEditor";
 import { useFileDrop } from "../../lib/use-file-drop";
 import { AttachMenu } from "./AttachMenu";
 import { AttachmentRows } from "./AttachmentRows";
+import { OriginalFilesRow } from "./OriginalFilesRow";
 import { RecipientField } from "./RecipientField";
 import { useDraftAttachments } from "./use-draft-attachments";
+import { useOriginalFiles, type ForwardedOriginal } from "./use-original-files";
 import { findShown } from "../../lib/shown";
 
 export type ComposeSeed = {
@@ -39,11 +40,11 @@ export type ComposeSeed = {
 	projectId?: string | null;
 	documentIds?: string[];
 	/**
-	 * The message being forwarded and the files of it that go along. The draft
-	 * is made as the page opens so the files can be put on it, and it is taken
-	 * away again when the forward is closed unchanged.
+	 * The message being forwarded and what of it goes along. The draft is made
+	 * as the page opens so its files can be put on it, and it is taken away
+	 * again when the forward is closed unchanged.
 	 */
-	original?: { id: string; files: MailOriginalFile[] };
+	original?: ForwardedOriginal;
 	draft?: MailOutboxMessage;
 };
 
@@ -436,37 +437,15 @@ export function ComposePage({
 		onError: setError,
 	});
 
-	// A forward carries the original's files. The draft has to exist to hold
-	// them, so it is made as the page opens and the files go on it, all or none.
-	// When they cannot (too large together, not downloaded yet) the message
-	// still opens, without them, with the reason in the error line. Which files
-	// came from the original is kept in `originalFileIds`, apart from the rest
-	// of the draft's files, so that a choice of leaving them out can act on
-	// exactly those. The ref keeps a second run of the effect from attaching
-	// them twice.
-	const [originalFileIds, setOriginalFileIds] = useState<string[]>([]);
-	const carriedOriginal = useRef(false);
-	const ensureDraftRef = useRef(ensureDraft);
-	useEffect(() => {
-		ensureDraftRef.current = ensureDraft;
+	const originalFiles = useOriginalFiles({
+		original: seed.draft ? null : (seed.original ?? null),
+		documentIds,
+		onDocumentIds: setDocumentIds,
+		saved: savedMessage,
+		ensureDraft,
+		onSaved: setSavedMessage,
+		onError: setError,
 	});
-	const forwardOf = seed.original?.id ?? null;
-	const isReopened = Boolean(seed.draft);
-	useEffect(() => {
-		if (!forwardOf || isReopened || carriedOriginal.current) return;
-		carriedOriginal.current = true;
-		void (async () => {
-			const draft = await ensureDraftRef.current();
-			if (!draft) return;
-			try {
-				const message = await window.juno.mail.outbox.files.addOriginals(draft.id, forwardOf);
-				setSavedMessage(message);
-				setOriginalFileIds(message.files.map((file) => file.id));
-			} catch (cause: unknown) {
-				setError(messageOf(cause));
-			}
-		})();
-	}, [forwardOf, isReopened]);
 
 	const drop = useFileDrop((dropped) => void attachments.attachDropped(dropped), { acceptOwn: true });
 
@@ -542,8 +521,8 @@ export function ComposePage({
 		sameAddresses(bcc, seed.bcc) &&
 		subject === (seed.subject ?? "") &&
 		documentIds.join(",") === (seed.documentIds ?? []).join(",") &&
-		files.length === originalFileIds.length &&
-		files.every((file) => originalFileIds.includes(file.id));
+		files.length === originalFiles.fileIds.length &&
+		files.every((file) => originalFiles.fileIds.includes(file.id));
 	const unchangedRef = useRef(false);
 	useEffect(() => {
 		unchangedRef.current = forwardUnchanged;
@@ -687,7 +666,8 @@ export function ComposePage({
 								</Button>
 								<Button
 									variant="primary"
-									disabled={busy !== null || !canSend}
+									// Sending while the original's files are still being copied would leave them out.
+									disabled={busy !== null || !canSend || originalFiles.busy}
 									onClick={() => void handleSend()}
 								>
 									{busy === "send" ? "Sending" : "Send"}
@@ -729,7 +709,24 @@ export function ComposePage({
 						/>
 					</div>
 
-					<AttachmentRows attachments={attachments} onDocumentIds={setDocumentIds} originalFileIds={originalFileIds} />
+					<div className="flex flex-col empty:hidden">
+						{originalFiles.total > 0 ? (
+							<OriginalFilesRow
+								included={originalFiles.included}
+								count={originalFiles.count}
+								total={originalFiles.total}
+								bytes={originalFiles.bytes}
+								busy={originalFiles.busy}
+								onChange={originalFiles.setIncluded}
+							/>
+						) : null}
+						<AttachmentRows
+							attachments={attachments}
+							onDocumentIds={setDocumentIds}
+							originalFileIds={originalFiles.fileIds}
+							arriving={originalFiles.arriving}
+						/>
+					</div>
 
 					{error ? (
 						<p

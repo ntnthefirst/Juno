@@ -103,8 +103,8 @@ function composeSeedOfReply(seed: MailReplySeed): ComposeSeed {
 		clientId: seed.clientId,
 		projectId: seed.projectId,
 		...(seed.documentIds.length > 0 ? { documentIds: seed.documentIds } : {}),
-		...(seed.originalId && seed.originalFiles.length > 0
-			? { original: { id: seed.originalId, files: seed.originalFiles } }
+		...(seed.originalId && seed.originalFiles.length + seed.documentIds.length > 0
+			? { original: { id: seed.originalId, files: seed.originalFiles, documentIds: seed.documentIds } }
 			: {}),
 	};
 }

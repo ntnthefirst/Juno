@@ -5,6 +5,9 @@ import { sanitiseHtml } from "./mail-sanitise";
 
 const P = '<p style="margin:0 0 12px 0;">';
 
+/** The house style every list in a written message carries. */
+const lists = (html: string) => html.replace(/<(ul|ol)>/g, '<$1 style="margin:0;padding-left:24px;">');
+
 describe("markdownToHtml", () => {
 	it("makes paragraphs and line breaks the way textToHtml does", () => {
 		expect(markdownToHtml("Dag Jan,\nfijne dag\n\nTot snel")).toBe(
@@ -28,21 +31,21 @@ describe("markdownToHtml", () => {
 
 	it("makes bullet and numbered lists, with one nested level", () => {
 		expect(markdownToHtml("- een\n- twee\n  - twee a\n  - twee b\n- drie")).toBe(
-			"<ul><li>een</li><li>twee<ul><li>twee a</li><li>twee b</li></ul></li><li>drie</li></ul>",
+			lists("<ul><li>een</li><li>twee<ul><li>twee a</li><li>twee b</li></ul></li><li>drie</li></ul>"),
 		);
-		expect(markdownToHtml("1. een\n2. twee")).toBe("<ol><li>een</li><li>twee</li></ol>");
+		expect(markdownToHtml("1. een\n2. twee")).toBe(lists("<ol><li>een</li><li>twee</li></ol>"));
 		expect(markdownToHtml("1. een\n   - sub\n2. twee")).toBe(
-			"<ol><li>een<ul><li>sub</li></ul></li><li>twee</li></ol>",
+			lists("<ol><li>een<ul><li>sub</li></ul></li><li>twee</li></ol>"),
 		);
 	});
 
 	it("ends a paragraph where a list starts", () => {
-		expect(markdownToHtml("Neem mee:\n- pen\n- papier")).toBe(`${P}Neem mee:</p><ul><li>pen</li><li>papier</li></ul>`);
+		expect(markdownToHtml("Neem mee:\n- pen\n- papier")).toBe(lists(`${P}Neem mee:</p><ul><li>pen</li><li>papier</li></ul>`));
 	});
 
 	it("keeps a list going over a blank line and splits on a change of kind", () => {
-		expect(markdownToHtml("- a\n\n- b")).toBe("<ul><li>a</li><li>b</li></ul>");
-		expect(markdownToHtml("- a\n1. b")).toBe("<ul><li>a</li></ul><ol><li>b</li></ol>");
+		expect(markdownToHtml("- a\n\n- b")).toBe(lists("<ul><li>a</li><li>b</li></ul>"));
+		expect(markdownToHtml("- a\n1. b")).toBe(lists("<ul><li>a</li></ul><ol><li>b</li></ol>"));
 	});
 
 	it("makes links from https and mailto only", () => {

@@ -689,7 +689,7 @@ describe("a body written as Markdown", () => {
 		expect(draft.bodyHtml).toContain("<b>Laura</b>");
 		expect(draft.bodyHtml).toContain("<i>belangrijk</i>");
 		expect(draft.bodyHtml).toContain("<u>dringend</u>");
-		expect(draft.bodyHtml).toContain("<ul><li>een</li><li>twee</li></ul>");
+		expect(draft.bodyHtml).toContain('<ul style="margin:0;padding-left:24px;"><li>een</li><li>twee</li></ul>');
 		expect(draft.bodyHtml).toContain('<a href="https://example.com/o">offerte</a>');
 		expect(draft.bodyText).toContain("Dag Laura,");
 		expect(draft.bodyText).not.toContain("<b>");
@@ -731,7 +731,7 @@ describe("a body written as Markdown", () => {
 		const draft = await outbox.createDraft({ accountId, to, subject: "Offerte", bodyText: "oud" }, db);
 		const updated = await outbox.updateDraft(draft.id, { bodyMarkdown: "**nieuw**\n\n1. a\n2. b" }, db);
 		expect(updated.bodyHtml).toContain("<b>nieuw</b>");
-		expect(updated.bodyHtml).toContain("<ol><li>a</li><li>b</li></ol>");
+		expect(updated.bodyHtml).toContain('<ol style="margin:0;padding-left:24px;"><li>a</li><li>b</li></ol>');
 		expect(updated.bodyText).toContain("nieuw");
 		expect(updated.subject).toBe("Offerte");
 		expect(updated.to).toEqual(to);
@@ -772,7 +772,7 @@ describe("a body written as Markdown", () => {
 		);
 		expect(draft.subject).toBe("Re: Offerte");
 		expect(draft.inReplyTo).toBe("<orig@obet.be>");
-		expect(draft.bodyHtml!.startsWith('<p style="margin:0 0 12px 0;">Zeker, <b>vrijdag</b> werkt.</p><ul>')).toBe(true);
+		expect(draft.bodyHtml!.startsWith('<p style="margin:0 0 12px 0;">Zeker, <b>vrijdag</b> werkt.</p><ul style="margin:0;padding-left:24px;">')).toBe(true);
 		expect(draft.bodyHtml).toContain("<blockquote");
 		expect(draft.bodyText.startsWith("Zeker, vrijdag werkt.")).toBe(true);
 		expect(draft.bodyText).toContain("> Kunnen we de offerte bekijken?");

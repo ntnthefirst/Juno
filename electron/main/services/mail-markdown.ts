@@ -24,6 +24,7 @@
 import { DomUtils, parseDocument } from "htmlparser2";
 import type { ChildNode, Element } from "domhandler";
 import type { ComposeBlockVariable } from "../../shared/types";
+import { LIST_STYLE } from "../../shared/mail-list-style";
 import { chipHtml, VARIABLE_ATTRIBUTE, VARIABLE_NAMES } from "../../shared/mail-variables";
 import { PARAGRAPH_STYLE, QUOTE_STYLE } from "./mail-html";
 import { escapeHtml } from "./template-render";
@@ -289,7 +290,7 @@ function listHtml(list: List): string {
 	const items = list.items
 		.map((item) => `<li>${lineHtml(item.lines)}${item.children.map(listHtml).join("")}</li>`)
 		.join("");
-	return `<${tag}>${items}</${tag}>`;
+	return `<${tag} style="${LIST_STYLE}">${items}</${tag}>`;
 }
 
 function blocksHtml(lines: string[]): string {

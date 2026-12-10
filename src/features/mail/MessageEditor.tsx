@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from "react";
 import type { ComposeBlockKind, ComposeBlockVariable } from "@shared/types";
+import { LIST_STYLE } from "@shared/mail-list-style";
 import { chipHtml, VARIABLE_ATTRIBUTE, VARIABLE_NAMES } from "@shared/mail-variables";
 import { BoldIcon, ItalicIcon, LinkIcon, ListBulletIcon, NumberedListIcon, UnderlineIcon } from "@heroicons/react/24/outline";
 import { softStroke } from "../../components/icon-stroke";
@@ -128,6 +129,11 @@ function forMessage(value: string): string {
 	document.querySelectorAll("[" + MISSING_ATTRIBUTE + "]").forEach((chip) => {
 		chip.removeAttribute(MISSING_ATTRIBUTE);
 		chip.removeAttribute("title");
+	});
+	// A recipient's client puts its own margin and indent on a bare list, so
+	// every list without a style of its own is written with the house one.
+	document.querySelectorAll("ul, ol").forEach((list) => {
+		if (!list.getAttribute("style")?.trim()) list.setAttribute("style", LIST_STYLE);
 	});
 	return document.body.innerHTML;
 }
@@ -488,7 +494,7 @@ export default function MessageEditor({ text, html, onChange, toolbarStart, ref 
 				onFocus={refreshActiveFormats}
 				onBlur={refreshActiveFormats}
 				data-placeholder="Write your message"
-				className="min-h-0 flex-1 overflow-y-auto bg-[var(--surface)] px-6 py-4 text-document text-[var(--ink)] outline-none empty:before:text-[var(--ink-faint)] empty:before:content-[attr(data-placeholder)] [&_a]:text-[var(--accent)] [&_a]:underline [&_[data-juno-variable]]:mx-0.5 [&_[data-juno-variable]]:inline-flex [&_[data-juno-variable]]:h-[22px] [&_[data-juno-variable]]:items-center [&_[data-juno-variable]]:rounded-[var(--radius-sm)] [&_[data-juno-variable]]:bg-[var(--accent-soft)] [&_[data-juno-variable]]:px-1.5 [&_[data-juno-variable]]:align-baseline [&_[data-juno-variable]]:text-sm [&_[data-juno-variable]]:font-[var(--weight-medium)] [&_[data-juno-variable]]:text-[var(--accent)] [&_[data-missing]]:bg-[var(--warn-soft)] [&_[data-missing]]:text-[var(--warn)] [&_img]:max-w-full [&_img]:rounded-[var(--radius-md)] [&_img[data-juno-src]]:inline-block [&_img[data-juno-src]]:min-h-12 [&_img[data-juno-src]]:min-w-32 [&_img[data-juno-src]]:border [&_img[data-juno-src]]:border-dashed [&_img[data-juno-src]]:border-[var(--line-strong)] [&_img[data-juno-src]]:bg-[var(--sunken)] [&_img[data-juno-src]]:p-2 [&_img[data-juno-src]]:text-sm [&_img[data-juno-src]]:text-[var(--ink-muted)]"
+				className="min-h-0 flex-1 overflow-y-auto bg-[var(--surface)] px-6 py-4 text-document text-[var(--ink)] outline-none empty:before:text-[var(--ink-faint)] empty:before:content-[attr(data-placeholder)] [&_a]:text-[var(--accent)] [&_a]:underline [&_ul]:list-disc [&_ol]:list-decimal [&_ul]:pl-6 [&_ol]:pl-6 [&_ul_ul]:list-[circle] [&_ol_ul]:list-[circle] [&_ul_ul_ul]:list-[square] [&_[data-juno-variable]]:mx-0.5 [&_[data-juno-variable]]:inline-flex [&_[data-juno-variable]]:h-[22px] [&_[data-juno-variable]]:items-center [&_[data-juno-variable]]:rounded-[var(--radius-sm)] [&_[data-juno-variable]]:bg-[var(--accent-soft)] [&_[data-juno-variable]]:px-1.5 [&_[data-juno-variable]]:align-baseline [&_[data-juno-variable]]:text-sm [&_[data-juno-variable]]:font-[var(--weight-medium)] [&_[data-juno-variable]]:text-[var(--accent)] [&_[data-missing]]:bg-[var(--warn-soft)] [&_[data-missing]]:text-[var(--warn)] [&_img]:max-w-full [&_img]:rounded-[var(--radius-md)] [&_img[data-juno-src]]:inline-block [&_img[data-juno-src]]:min-h-12 [&_img[data-juno-src]]:min-w-32 [&_img[data-juno-src]]:border [&_img[data-juno-src]]:border-dashed [&_img[data-juno-src]]:border-[var(--line-strong)] [&_img[data-juno-src]]:bg-[var(--sunken)] [&_img[data-juno-src]]:p-2 [&_img[data-juno-src]]:text-sm [&_img[data-juno-src]]:text-[var(--ink-muted)]"
 			/>
 			{menu.at ? <ContextMenu at={menu.at} items={editItems} onClose={menu.close} ariaLabel="Edit message" /> : null}
 		</div>

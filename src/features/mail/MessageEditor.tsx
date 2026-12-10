@@ -71,7 +71,13 @@ function outroAnchor(host: HTMLElement): Element | null {
 	// made before the composer's lines were used), never an empty one.
 	const before = quote.previousElementSibling;
 	if (!before || (before.tagName !== "DIV" && before.tagName !== "P")) return quote;
-	return (before.textContent ?? "").trim() ? before : quote;
+	const intro = (before.textContent ?? "").trim() ? before : quote;
+	// The empty line over it keeps the quote apart from the answer, so the
+	// sign-off goes above that line, unless it is the only one to write on.
+	const gap = intro.previousElementSibling;
+	const isGap = gap !== null && !(gap.textContent ?? "").trim() && !gap.querySelector("img");
+	const above = isGap ? gap.previousElementSibling : null;
+	return isGap && above && !above.hasAttribute(BLOCK_ATTRIBUTE) ? gap : intro;
 }
 
 type MessageEditorProps = {

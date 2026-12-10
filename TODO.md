@@ -196,6 +196,26 @@ The file is read only from the code side. These are yours to draw or tidy.
 
 Nothing here needs a decision, only time.
 
+- **The conversation column beside an open mail runs the wrong way, and
+  arrives without a move.** `features/mail/ConversationPanel.tsx`, opened
+  from the "Show the conversation" button in `ThreadView.tsx`, lists the
+  messages oldest first, so the one just received or sent is at the foot and
+  the column has to be scrolled to find it. Put the newest at the top, with
+  the timeline drawn the same way down. Four things with it:
+  - The button uses the generic `panel` glyph, which reads as "a sidebar" and
+    says nothing about a conversation. It needs an icon of its own, a thread
+    or a stack of messages, drawn in Figma with the rest of the set.
+  - The column appears and disappears at once (`overviewOpen ? ... : null`).
+    It should open the way Mail's folders do, its grid track animated so the
+    message beside it makes room instead of jumping, with `--ease-smooth` and
+    `--duration-smooth`, and leave in 60% of that (styling.md section 5e).
+    Under reduced motion it fades, as everything else does.
+  - A row in it answers no swipe. It should take the same swipe as a
+    conversation in the list (`lib/use-swipe-reveal.ts`,
+    `components/SwipeAction.tsx`): Archive, Flag and Trash on the message, and
+    two fingers moved left over the column close it, as over the folders
+    (`lib/use-swipe.ts`).
+  - Draw the order, the icon and the motion in Figma first.
 - **Keeping a mail as a document has no place in the window.** An agent can
   (`documents.import_message`, decision 88) and a person cannot: the reader's
   "..." and the list's right-click menu have no "Keep as document". The

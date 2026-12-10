@@ -60,6 +60,9 @@ without it, a window somebody covers produces stale captures (see the
 `capturePage` trap below). The run gives up after fifteen minutes; on a machine busy with something
 else, `JUNO_SMOKE_MINUTES=25` gives the demo walk more room without changing
 what counts as stuck.
+`JUNO_SMOKE_ONLY=mail` with the demo run walks only the mailbox and the composer
+before the windows, and `JUNO_SMOKE_ONLY=settings` only the settings window. They
+are for looking at one change, not a replacement for the whole walk.
 
 These names are the canonical set. A skill or a script that invents a different
 one (`npm run package`, `npm run dist`) is wrong and should be corrected to match.

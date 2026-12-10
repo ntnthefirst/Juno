@@ -204,11 +204,6 @@ Nothing here needs a decision, only time.
   view passed along (`services/menu-registry.ts`, the `mail` kind), an IPC
   channel, and the place question for a conversation filed under nothing
   (`AttachmentPlacePage`). Draw the menu item first.
-- **Forward in the composer carries no attachments.** The window's Forward
-  starts from `replySeed`, which is text. `mail-outbox-files.forward` makes
-  the draft with the original's files on it and is what an agent calls
-  (`mail.forward`); pointing the Forward button at it changes what Forward
-  does for a person, so it waits for a yes.
 - **`documents.list` has no page.** It returns every document of the client,
   the project or the whole business, without bodies since 1.4.4. A limit in
   the service would also cut the window's list, which reads all of them, so

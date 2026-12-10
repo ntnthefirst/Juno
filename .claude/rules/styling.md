@@ -277,6 +277,14 @@ click or Enter uses a copy too, and the card's right-click menu shows it wide.
 Nothing is sent from the column: a copy is a draft, and it opens in the
 styled mail editor.
 
+The plain composer (`features/mail/ComposePage.tsx`, frames `N21` to `N23`,
+decision 98) writes a `<div>` a line with no margin, and a body made for an
+agent is built from the same pieces (`shared/mail-lines.ts`). A list button
+that is on carries a chevron with the markers (`ListTool.tsx`); the marker is
+written on the list, never as a class. A forward has one row above its
+attachments, a box that takes the original's files along or leaves them out
+(`OriginalFilesRow.tsx`), and each of their rows reads "From the original".
+
 The styled mail editor (`features/templates/StyledMailEditor.tsx`, frame
 `229:18285`) takes the whole sheet while a styled draft is open, with the way
 back in the title bar: layers at the left, the design panel at the right, and

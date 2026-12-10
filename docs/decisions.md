@@ -3785,3 +3785,43 @@ picture viewer they did not ask for.
 **What would reverse this:** the owner finding they open nearly every file
 in its own app and the preview is a step in the way, which would say the
 header button is the wrong place rather than that the double click was right.
+
+## 98. A message has one layout, a list has a marker, and a forward takes its files along
+
+Amends decision 88, which left a forward with its attachments to an agent
+alone. Four things about writing a mail were not what a person expects of a
+mail client.
+
+- **One layout, whoever wrote it.** A line is a `<div>`, an empty line is a
+  `<div>` with a break, and nothing has a margin. The composer already wrote
+  that; a body written for an agent was made of paragraphs with 12px under
+  each, so it looked set by something else. `shared/mail-lines.ts` holds the
+  two pieces, plain text and Markdown are built from them, and
+  `mail-lines.test.ts` holds a typed, a plain and a Markdown body to the same
+  markup. An older draft keeps the paragraphs it has.
+- **A list is written with its own indent.** Every mail client gives a bare
+  list a margin of its own, so a list leaves Juno with `LIST_STYLE`
+  (`shared/mail-list-style.ts`) inline, and the composer, the reader and the
+  sent mail agree.
+- **The marker is a choice on the list.** While the caret is in a list, its
+  button has a chevron with Dot, Dash, Check, Numbers and Letters. The choice
+  is `list-style-type` on the list itself, because a message leaves the app
+  and a stylesheet does not. Dot and Numbers write nothing: they are what a
+  client draws anyway. Some clients draw a dash or a check as a dot, and the
+  menu says so. Putting the character in the text instead would read right
+  everywhere and stop being a list.
+- **A forward takes the original's attachments along,** as every mail client
+  does and as an agent's `mail.forward` did, every one but the pictures in
+  the body. One box above the rows, "Include the attachments of the original
+  message", leaves them all out and puts them back, and each row can still be
+  taken off alone. They go on all or none: over 25 MB together the message
+  opens without them and says why. The files live on a draft, so a forward
+  makes one as it opens, and closing it unchanged takes that draft away.
+
+A file on a forward is not offered to Documents when it is sent. It can be
+kept from the message it came in, which is where it belongs.
+
+**What would reverse this:** recipients who see a broken marker rather than a
+dot, which would leave only the markers every client knows; or an owner who
+clears the box on most forwards, which would make leaving the files out the
+start.

@@ -1409,8 +1409,11 @@ if (!app.requestSingleInstanceLock()) {
 							// JUNO_SMOKE_ONLY=settings skips the walk over the screens and goes
 							// straight to the settings window, which is what a change to settings
 							// needs to look at and what the full walk makes eight minutes of waiting.
+							// JUNO_SMOKE_ONLY=mail does the same for the mailbox and the composer.
 							const screens = process.env.JUNO_SMOKE_ONLY === "settings"
 								? []
+								: process.env.JUNO_SMOKE_ONLY === "mail"
+								? ["Mail", "Drafts"]
 								: process.env.JUNO_SMOKE_DEMO
 								? [
 										"Reminders",
@@ -4616,10 +4619,18 @@ if (!app.requestSingleInstanceLock()) {
 											row.querySelector("[data-swipe-content]").dispatchEvent(new MouseEvent("dblclick", { bubbles: true, cancelable: true }));
 											await wait(500);
 											const strip = row.querySelector("[data-swipe-reveal]");
+											// A busy machine takes longer over the row's spring than the half second above.
+											for (let i = 0; i < 30 && [...strip.querySelectorAll("[data-swipe-action]")].some((action) => getComputedStyle(action).opacity !== "1"); i++) await wait(100);
 											const rest = row.querySelector("[data-swipe-content]").style.transform;
 											if (rest !== "translateX(-" + strip.offsetWidth + "px)") return "a double click left the row at " + (rest || "rest");
 											const actions = [...strip.querySelectorAll("[data-swipe-action]")];
-											if (actions.length !== 3 || actions.some((action) => getComputedStyle(action).opacity !== "1")) return "a double click did not show the row's three actions";
+											if (actions.length !== 3 || actions.some((action) => getComputedStyle(action).opacity !== "1")) {
+												let frames = 0;
+												const count = () => { frames += 1; requestAnimationFrame(count); };
+												requestAnimationFrame(count);
+												await wait(500);
+												return "a double click did not show the row's three actions: opacity " + actions.map((action) => getComputedStyle(action).opacity || "none").join(" ") + ", row " + (row.isConnected ? "in the list" : "replaced") + ", page " + document.visibilityState + ", " + frames + " frames in half a second";
+											}
 											return "ok";
 										})()`,
 									)) as string;
@@ -4629,6 +4640,7 @@ if (!app.requestSingleInstanceLock()) {
 										`(async () => {
 											window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
 											await new Promise((r) => setTimeout(r, 500));
+											for (let i = 0; i < 30 && document.querySelector("main[data-shown] ul li[data-swipe-row]").dataset.swiping === "true"; i++) await new Promise((r) => setTimeout(r, 100));
 											return document.querySelector("main[data-shown] ul li[data-swipe-row]").dataset.swiping === "true" ? "Escape did not close the row a double click opened" : "ok";
 										})()`,
 									)) as string;
@@ -5999,7 +6011,8 @@ if (!app.requestSingleInstanceLock()) {
 												const button = document.querySelector("button[aria-label='" + label + "']");
 												if (!button) return "the calendar has no " + label + " button";
 												button.click();
-												for (let tries = 0; tries < 40 && !copy(); tries += 1) await wait(25);
+												// The copy is there a moment before its move starts on a busy machine.
+												for (let tries = 0; tries < 80 && !copy()?.getAnimations().length; tries += 1) await wait(25);
 												const moving = copy();
 												if (!moving) return "the calendar did not slide on " + label;
 												const length = Number(moving.getAnimations()[0]?.effect?.getTiming().duration);

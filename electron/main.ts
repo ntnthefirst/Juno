@@ -4967,6 +4967,76 @@ if (!app.requestSingleInstanceLock()) {
 									);
 									if (dropped !== "ok") throw new Error(`Smoke: compose drop ${dropped}`);
 									await shoot("mail-compose-files");
+									// The marker of a list is chosen under its button, which grows a
+									// chevron while the caret is in a list. Each choice has to be on the
+									// list itself, and numbers have to turn it into the other kind.
+									const marked = await window.webContents.executeJavaScript(
+										`(async () => {
+											const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+											const editor = document.querySelector("[role=textbox][aria-label='Message']");
+											if (document.querySelector("button[aria-label='List marker']")) return "the marker can be chosen outside a list";
+											editor.focus();
+											const line = document.createElement("div");
+											line.textContent = "Teksten voor de homepage";
+											editor.prepend(line);
+											getSelection().collapse(line.firstChild, line.firstChild.length);
+											document.querySelector("button[aria-label='Bullet list']").click();
+											await wait(200);
+											if (getSelection().anchorOffset !== "Teksten voor de homepage".length) return "making a list moved the caret to " + getSelection().anchorOffset;
+											document.execCommand("insertParagraph");
+											document.execCommand("insertText", false, "Foto's van de zaak");
+											await wait(200);
+											const list = () => editor.querySelector("ul, ol");
+											if (!list() || list().tagName !== "UL" || list().children.length !== 2) return "no list of two lines: " + editor.innerHTML.slice(0, 300);
+											if (getComputedStyle(list()).listStyleType !== "disc") return "a new list shows " + getComputedStyle(list()).listStyleType;
+											const pick = async (name) => {
+												const chevron = document.querySelector("button[aria-label='List marker']");
+												if (!chevron) return "no chevron beside the list button";
+												chevron.click();
+												await wait(250);
+												const item = [...document.querySelectorAll("[role=menu][aria-label='List marker'] [role=menuitemradio]")].find((el) => el.textContent.trim().startsWith(name));
+												if (!item) return "no " + name + " in the menu";
+												item.click();
+												await wait(250);
+												return document.querySelector("[role=menu][aria-label='List marker']") ? "the menu stayed open" : "";
+											};
+											for (const [name, tag, type] of [
+												["Letters", "OL", "lower-alpha"],
+												["Numbers", "OL", "decimal"],
+												["Check", "UL", '"✓ "'],
+												["Dot", "UL", "disc"],
+												["Dash", "UL", '"- "'],
+											]) {
+												const wrong = await pick(name);
+												if (wrong) return wrong;
+												if (editor.querySelectorAll("ul, ol").length !== 1) return name + " split the list: " + editor.innerHTML.slice(0, 300);
+												const now = getComputedStyle(list()).listStyleType;
+												if (list().tagName !== tag || now !== type) return name + " gave a " + list().tagName + " with " + now;
+												if (list().children.length !== 2 || !list().lastChild.contains(getSelection().anchorNode)) return name + " left " + list().children.length + " lines in the list";
+											}
+											// The list button on its own changes the kind, and the dash does not go along.
+											document.querySelector("button[aria-label='Numbered list']").click();
+											await wait(200);
+											if (list().tagName !== "OL" || getComputedStyle(list()).listStyleType !== "decimal") return "a dashed list made numbered shows " + getComputedStyle(list()).listStyleType;
+											const dash = await pick("Dash");
+											if (dash) return dash;
+											document.querySelector("button[aria-label='List marker']").click();
+											await wait(300);
+											const checked = document.querySelector("[role=menuitemradio][aria-checked=true]");
+											return checked && checked.textContent.includes("Dash") ? "ok" : "the menu does not check the marker in use";
+										})()`,
+									);
+									if (marked !== "ok") throw new Error(`Smoke: list marker ${marked}`);
+									await shoot("mail-compose-list-marker");
+									const markerClosed = await window.webContents.executeJavaScript(
+										`(async () => {
+											document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+											await new Promise((r) => setTimeout(r, 300));
+											if (document.querySelector("[role=menu][aria-label='List marker']")) return "Escape left the menu open";
+											return document.querySelector("[role=textbox][aria-label='Message']") ? "ok" : "Escape closed the composer with the menu";
+										})()`,
+									);
+									if (markerClosed !== "ok") throw new Error(`Smoke: list marker ${markerClosed}`);
 									// A subject, then Escape, which is the composer's only way
 									// out since it became a full-screen form. Typing first is what
 									// gives autosave something to write, and the draft it leaves
@@ -4986,6 +5056,10 @@ if (!app.requestSingleInstanceLock()) {
 										})()`,
 									);
 									if (closed !== "ok") throw new Error(`Smoke: compose close ${closed}`);
+									const markedDraft = (await (await import("./main/services/mail-outbox")).list({})).find((message) => message.subject === "Smoke draft");
+									if (!markedDraft?.bodyHtml?.includes("list-style-type: &quot;- &quot;") || !markedDraft.bodyHtml.includes("padding-left: 24px")) {
+										throw new Error(`Smoke: the saved draft lost its list marker: ${markedDraft?.bodyHtml?.slice(0, 300)}`);
+									}
 
 									// A reply sent from Juno, with the Sent folder not synced yet. The
 									// reader has to list it from the outbox in the thread opened below.

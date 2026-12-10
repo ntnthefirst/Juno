@@ -2,19 +2,31 @@
 
 Newest first. The rules for writing an entry are in `.claude/rules/release-notes.md`.
 
-## 1.4.14
-Released: 2026-12-09
+## 1.4.15
+Released: 2026-12-11
 
-The preview opens photos from a camera, older Excel and Outlook files, e-books and more kinds of archive.
+Lists in a mail show their bullets, a forward takes its attachments along, and the preview opens many more files.
 
 ### New
+- Choose how a list in a mail looks: a dot, a dash, a check, numbers or letters, from the arrow on the list button.
+- Approve an agent's request for a batch or a conversation, with a limit on the count and the time that you set.
+- The Agent screen lists each wider approval that is still running, what it did and a button to end it.
 - TIFF pictures and Photoshop files (.psd) show in the preview, a Photoshop file as its flattened image.
 - Raw photos from a camera (DNG, CR2, CR3, NEF, ARW, ORF, RW2) show the picture the camera stored inside them.
-- Older Excel files (.xls) show as a table, like a newer workbook.
-- An Outlook message (.msg) shows as the message, like a saved mail.
-- An EPUB book shows as one page, with its chapters in order.
-- A 7-Zip, RAR, TAR or GZip archive lists what is inside it, without unpacking anything.
+- Older Excel files (.xls) show as a table, and an Outlook message (.msg) shows as the message.
+- EPUB and older Kindle books (.mobi, .azw) show as one page, with their pictures.
+- A 7-Zip, RAR, TAR, GZip, bzip2 or xz archive lists what is inside it, without unpacking anything.
 - An agent can look at a saved mail, a calendar file, a contact file, a Markdown file or a font, not only read its words.
+
+### Improvements
+- Forward takes the attachments of the original message along, and one box leaves them out.
+- A file opens in Juno on a click and on a double click. Open it in its own app from the preview or the right-click menu.
+- The preview of an attachment says in its header where the file will be kept, with a menu to change the place.
+- A mail an agent writes has the same lines and spacing as one you type.
+
+### Fixes
+- A list in a draft shows its bullets and numbers; they used to be missing while you wrote.
+- The outro of a reply no longer sits against the quoted message; an empty line keeps them apart.
 
 ## 1.4.13
 Released: 2026-12-05

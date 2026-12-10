@@ -54,6 +54,7 @@ import {
 } from "../db/schema";
 import { isPdfName } from "../../shared/mime";
 import { formatDateTime } from "./document-context";
+import { EMPTY_LINE } from "../../shared/mail-lines";
 import { htmlToText, quoteForReply, quoteHtmlForReply, textToHtml } from "./mail-html";
 import { announceAll, closeForSentDraft } from "./agent-actions";
 import { fillVariables, chipsToTokens, missingMessage, variablesUsed } from "../../shared/mail-variables";
@@ -617,7 +618,7 @@ export function outgoingForThread(threadId: string, db: Db = getDb()): MailThrea
 
 /**
  * Turns a plain body into the stored pair: the text as typed, and the text as
- * bare paragraphs of HTML. A body that arrived as HTML from the window's
+ * the composer's lines of HTML. A body that arrived as HTML from the window's
  * editor keeps its HTML and gets a text twin.
  */
 async function bodies(input: { bodyText: string; bodyHtml?: string | null }): Promise<{ bodyText: string; bodyHtml: string }> {
@@ -629,8 +630,8 @@ async function bodies(input: { bodyText: string; bodyHtml?: string | null }): Pr
 	}
 	return {
 		bodyText: input.bodyText,
-		// Bare paragraphs, the same as what the editor produces for a mail somebody
-		// types: a plain mail from an agent must not look different from one
+		// The composer's own lines, the same as what the editor produces for a mail
+		// somebody types: a plain mail from an agent must not look different from one
 		// written by hand.
 		bodyHtml: textToHtml(input.bodyText),
 	};
@@ -825,7 +826,8 @@ export async function createReply(input: MailReplyInput, db: Db = getDb()): Prom
 			...(input.bcc ? { bcc: input.bcc } : {}),
 			subject: seed.subject,
 			bodyText: quote ? `${text}\n\n${seed.quotedText}` : text,
-			bodyHtml: `${written}${quote ? seed.quotedHtml : ""}`,
+			// One empty line between what was written and the quote, as the window leaves.
+			bodyHtml: `${written}${quote ? `${EMPTY_LINE}${seed.quotedHtml}` : ""}`,
 			replyToMessageId: seed.replyToMessageId,
 			clientId: seed.clientId,
 			documentIds: input.documentIds ?? [],

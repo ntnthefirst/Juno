@@ -4,8 +4,10 @@ import { quoteForReply, quoteHtmlForReply, textToHtml } from "./mail-html";
 describe("textToHtml quoting", () => {
 	it("turns quoted lines into a blockquote even when they follow a plain line", () => {
 		const html = textToHtml("Op 1 okt schreef Kris:\n> Top\n>\n> Ik heb het overgeschreven.");
-		expect(html).toContain("<p ");
-		expect(html).toContain("<blockquote");
+		expect(html).toContain("<div>Op 1 okt schreef Kris:</div><blockquote");
+		expect(html).not.toContain("<p");
+		// A blank quoted line is one empty line inside the quote.
+		expect(html).toContain("<div>Top</div><div><br></div><div>Ik heb het overgeschreven.</div></blockquote>");
 		expect(html).not.toContain("&gt;");
 		expect(html).toContain("Ik heb het overgeschreven.");
 	});

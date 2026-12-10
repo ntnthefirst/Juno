@@ -10,6 +10,7 @@ import type {
 	MailThreadIdsQuery,
 	MailThreadSummary,
 } from "@shared/types";
+import { EMPTY_LINE } from "@shared/mail-lines";
 import { BulkBar, type BulkAction } from "../../components/BulkBar";
 import { Button } from "../../components/Button";
 import { Dialog } from "../../components/Dialog";
@@ -80,6 +81,13 @@ function composeSeedOf(request: Extract<OpenTarget, { kind: "compose" }> | null)
 
 /** The widest horizon mail-accounts.ts accepts, which is ten years of mail. */
 const EVERYTHING_DAYS = 3650;
+
+/**
+ * What a reply's body starts with: the composer's own empty line, which the
+ * text is typed into, and one more that stays between it and the quote, so a
+ * reply typed here has the same lines as one an agent writes.
+ */
+const REPLY_START = EMPTY_LINE + EMPTY_LINE;
 
 /** Where this window keeps whether the folders are shown. */
 const FOLDERS_KEY = "juno.mail.folders";
@@ -695,7 +703,7 @@ export function MailScreen() {
 				cc: seed.cc,
 				subject: seed.subject,
 				bodyText: `\n\n${seed.quotedText}`,
-				bodyHtml: `<p><br></p>${seed.quotedHtml}`,
+				bodyHtml: `${REPLY_START}${seed.quotedHtml}`,
 				replyToMessageId: seed.replyToMessageId,
 				clientId: seed.clientId,
 				projectId: seed.projectId,
@@ -723,7 +731,7 @@ export function MailScreen() {
 				cc: seed.cc,
 				subject: seed.subject,
 				bodyText: `\n\n${seed.quotedText}`,
-				bodyHtml: `<p><br></p>${seed.quotedHtml}`,
+				bodyHtml: `${REPLY_START}${seed.quotedHtml}`,
 				replyToMessageId: seed.replyToMessageId,
 				clientId: seed.clientId,
 				projectId: seed.projectId,

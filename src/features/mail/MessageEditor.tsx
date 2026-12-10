@@ -67,8 +67,11 @@ function textOf(element: HTMLElement): string {
 function outroAnchor(host: HTMLElement): Element | null {
 	const quote = [...host.children].find((child) => child.tagName === "BLOCKQUOTE");
 	if (!quote) return null;
+	// The line that introduces the quote is a line of its own (a `<p>` in drafts
+	// made before the composer's lines were used), never an empty one.
 	const before = quote.previousElementSibling;
-	return before && before.tagName === "P" ? before : quote;
+	if (!before || (before.tagName !== "DIV" && before.tagName !== "P")) return quote;
+	return (before.textContent ?? "").trim() ? before : quote;
 }
 
 type MessageEditorProps = {

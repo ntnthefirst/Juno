@@ -108,7 +108,8 @@ describe("drafts", () => {
 		expect(draft.state).toBe("draft");
 		expect(draft.to).toEqual([{ name: "Laura", address: "laura@obet.be" }]);
 		expect(draft.messageId).toMatch(/^<[0-9a-f-]+@juno\.test>$/);
-		expect(draft.bodyHtml).toContain("<p style=");
+		expect(draft.bodyHtml).toContain("<div>Dag Laura,</div><div><br></div><div>Hierbij de offerte.</div>");
+		expect(draft.bodyHtml).not.toContain("<p");
 		expect(draft.bodyHtml).toContain("Hierbij de offerte.");
 		expect(draft.bodyHtml).toContain("<blockquote");
 		expect(draft.bodyHtml).not.toContain("<script");
@@ -772,8 +773,9 @@ describe("a body written as Markdown", () => {
 		);
 		expect(draft.subject).toBe("Re: Offerte");
 		expect(draft.inReplyTo).toBe("<orig@obet.be>");
-		expect(draft.bodyHtml!.startsWith('<p style="margin:0 0 12px 0;">Zeker, <b>vrijdag</b> werkt.</p><ul style="margin:0;padding-left:24px;">')).toBe(true);
-		expect(draft.bodyHtml).toContain("<blockquote");
+		expect(draft.bodyHtml!.startsWith('<div>Zeker, <b>vrijdag</b> werkt.</div><div><br></div><ul style="margin:0;padding-left:24px;">')).toBe(true);
+		// One empty line between what was written and the quote, and the attribution as a line of its own.
+		expect(draft.bodyHtml).toMatch(/<\/ul><div><br><\/div><div>Op [^<]+ schreef [^<]+:<\/div><blockquote/);
 		expect(draft.bodyText.startsWith("Zeker, vrijdag werkt.")).toBe(true);
 		expect(draft.bodyText).toContain("> Kunnen we de offerte bekijken?");
 		const nothing = outbox.createReply({ messageId: original, bodyMarkdown: "  " }, db);

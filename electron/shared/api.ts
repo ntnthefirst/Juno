@@ -1244,6 +1244,12 @@ export interface JunoApi {
 				add(outboxId: string, input: { fileName: string; data: Uint8Array; fileDate?: string }): Promise<MailOutboxMessage>;
 				/** A file of a project, by its id. Copied onto the draft; never kept again. */
 				addFromProject(outboxId: string, assetId: string): Promise<MailOutboxMessage>;
+				/**
+				 * Puts the files of the message being forwarded on a draft, all or
+				 * none: every attachment but its inline pictures, or what Juno kept
+				 * of a message it sent. The id is the seed's `originalId`.
+				 */
+				addOriginals(outboxId: string, originalId: string): Promise<MailOutboxMessage>;
 				remove(fileId: string): Promise<MailOutboxMessage>;
 				setKeep(fileId: string, keep: boolean): Promise<MailOutboxMessage>;
 			};

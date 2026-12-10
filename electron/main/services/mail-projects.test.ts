@@ -11,6 +11,7 @@ import { createDrizzle, type Db } from "../db";
 import { runMigrations } from "../db/migrate";
 import { openDatabase } from "../db/node-sqlite-shim";
 import * as clientsService from "./clients";
+import { importFile } from "./document-import";
 import * as documents from "./documents";
 import * as accounts from "./mail-accounts";
 import { configureCredentialStore, MemoryCredentialStore } from "./mail-credentials";
@@ -93,6 +94,16 @@ function received(id: string, input: { clientId?: string | null; attachment?: { 
 			`${id}-att`, "owner", stamp, stamp, `${id}-msg`, input.attachment.name, "image/jpeg", input.attachment.body.length, `${id}-att`,
 		);
 	}
+}
+
+/** Another attachment on the message `received` made. */
+function alsoAttached(thread: string, id: string, input: { name: string; body: string; inline?: boolean; type?: string }) {
+	const stamp = "2026-10-02T09:00:00.000Z";
+	writeFileSync(join(dir, "mail", id), input.body);
+	run(
+		"INSERT INTO mail_attachments (id, owner_id, created_at, updated_at, message_id, filename, mime_type, size, file_path, is_inline, content_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+		id, "owner", stamp, stamp, `${thread}-msg`, input.name, input.type ?? "application/pdf", input.body.length, id, input.inline ? 1 : 0, input.inline ? "logo" : null,
+	);
 }
 
 describe("paging a thread list", () => {
@@ -234,16 +245,6 @@ describe("attachments and a project's files", () => {
 });
 
 describe("a received file on its way out again", () => {
-	/** Another attachment on the message `received` made. */
-	function alsoAttached(thread: string, id: string, input: { name: string; body: string; inline?: boolean; type?: string }) {
-		const stamp = "2026-10-02T09:00:00.000Z";
-		writeFileSync(join(dir, "mail", id), input.body);
-		run(
-			"INSERT INTO mail_attachments (id, owner_id, created_at, updated_at, message_id, filename, mime_type, size, file_path, is_inline, content_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-			id, "owner", stamp, stamp, `${thread}-msg`, input.name, input.type ?? "application/pdf", input.body.length, id, input.inline ? 1 : 0, input.inline ? "logo" : null,
-		);
-	}
-
 	async function draft() {
 		return outbox.createDraft(
 			{ accountId, to: [{ name: null, address: "schrijnwerk@example.be" }], subject: "Ter info", bodyText: "x" },
@@ -335,5 +336,116 @@ describe("a received file on its way out again", () => {
 		).rejects.toBeInstanceOf(outbox.MailStyledReplyError);
 		await expect(files.forward({ messageId: "missing", to, bodyText: "x" }, db)).rejects.toThrow(/does not exist/);
 		expect(await outbox.list({}, db)).toEqual([]);
+	});
+});
+
+describe("a forward's files", () => {
+	const to = [{ name: null, address: "schrijnwerk@example.be" }];
+
+	async function forwardDraft() {
+		return outbox.createDraft({ accountId, to, subject: "Fw: Keuken", bodyText: "Zie bijlage" }, db);
+	}
+
+	/** A conversation with a photo, a PDF and a logo that sits inside the text. */
+	function threeFiles() {
+		received("thr", { attachment: { name: "muur.jpg", body: "photo" } });
+		alsoAttached("thr", "thr-pdf", { name: "Offerte.pdf", body: "%PDF-1.7 offerte" });
+		alsoAttached("thr", "thr-logo", { name: "logo.png", body: "png", inline: true, type: "image/png" });
+	}
+
+	it("lists what a forward would carry in the seed, and nothing for an answer", async () => {
+		threeFiles();
+		const seed = await outbox.replySeed("thr-msg", { mode: "forward" }, db);
+		expect(seed.originalId).toBe("thr-msg");
+		expect(seed.originalFiles).toEqual([
+			{ id: "thr-att", name: "muur.jpg", mimeType: "image/jpeg", size: 5 },
+			{ id: "thr-pdf", name: "Offerte.pdf", mimeType: "application/pdf", size: 16 },
+		]);
+		expect(seed.documentIds).toEqual([]);
+
+		const answer = await outbox.replySeed("thr-msg", { mode: "reply" }, db);
+		expect(answer).toMatchObject({ originalId: null, originalFiles: [], documentIds: [] });
+	});
+
+	it("puts the original's files on a draft, the same ones the agent's forward carries", async () => {
+		threeFiles();
+		const made = await forwardDraft();
+		const after = await files.addOriginals(made.id, "thr-msg", db);
+		expect(after.files.map((file) => file.fileName)).toEqual(["muur.jpg", "Offerte.pdf"]);
+		expect(readFileSync(files.toSend(made.id, db)[1]!.path, "utf8")).toBe("%PDF-1.7 offerte");
+
+		const byAgent = await files.forward({ messageId: "thr-msg", to, bodyText: "Zie bijlage" }, db);
+		expect(byAgent.files.map((file) => file.fileName)).toEqual(after.files.map((file) => file.fileName));
+	});
+
+	it("leaves a draft as it is when the message has no files", async () => {
+		received("plain");
+		const made = await forwardDraft();
+		const after = await files.addOriginals(made.id, "plain-msg", db);
+		expect(after.files).toEqual([]);
+		expect(after.id).toBe(made.id);
+	});
+
+	it("puts on all of them or none, and says which one was missing", async () => {
+		threeFiles();
+		const made = await forwardDraft();
+		rmSync(join(dir, "mail", "thr-pdf"));
+		await expect(files.addOriginals(made.id, "thr-msg", db)).rejects.toThrow(/"Offerte.pdf" has not been downloaded/);
+		expect((await outbox.get(made.id, db))!.files).toEqual([]);
+	});
+
+	it("refuses files that are too large together, counting what the draft already holds", async () => {
+		received("big", { attachment: { name: "a.bin", body: "x".repeat(14 * 1024 * 1024) } });
+		alsoAttached("big", "big-b", { name: "b.bin", body: "y".repeat(14 * 1024 * 1024), type: "application/octet-stream" });
+		const made = await forwardDraft();
+		await expect(files.addOriginals(made.id, "big-msg", db)).rejects.toThrow(/larger than 25 MB together/);
+		expect((await outbox.get(made.id, db))!.files).toEqual([]);
+
+		threeFiles();
+		await files.add(made.id, { fileName: "groot.bin", data: new Uint8Array(Buffer.alloc(25 * 1024 * 1024)) }, db);
+		await expect(files.addOriginals(made.id, "thr-msg", db)).rejects.toThrow(/larger than 25 MB together/);
+		expect((await outbox.get(made.id, db))!.files.map((file) => file.fileName)).toEqual(["groot.bin"]);
+	});
+
+	it("refuses a draft that has gone and a message nobody has", async () => {
+		threeFiles();
+		const made = await forwardDraft();
+		await expect(files.addOriginals(made.id, "missing", db)).rejects.toThrow(/does not exist/);
+		run("UPDATE mail_outbox SET state = 'sent' WHERE id = ?", made.id);
+		await expect(files.addOriginals(made.id, "thr-msg", db)).rejects.toThrow(/cannot be changed/);
+	});
+
+	it("carries the documents and the files of something Juno sent that has not synced back", async () => {
+		const record = await importFile(
+			{ source: { kind: "bytes", fileName: "Offerte.pdf", data: new Uint8Array(Buffer.from("%PDF-1.4\n%%EOF", "latin1")), fileDate: "2026-01-01T00:00:00.000Z" } },
+			db,
+		);
+		const original = await outbox.createDraft(
+			{ accountId, to, subject: "Offerte", bodyText: "Hallo", documentIds: [record.id] },
+			db,
+		);
+		await files.add(original.id, { fileName: "muur.jpg", data: new Uint8Array(Buffer.from("photo")) }, db);
+		run("UPDATE mail_outbox SET state = 'queued' WHERE id = ?", original.id);
+
+		const seed = await outbox.replySeedForOutgoing(original.id, { mode: "forward" }, db);
+		expect(seed.documentIds).toEqual([record.id]);
+		expect(seed.originalId).toBe(original.id);
+		expect(seed.originalFiles).toMatchObject([{ name: "muur.jpg", mimeType: "image/jpeg", size: 5 }]);
+		const answer = await outbox.replySeedForOutgoing(original.id, { mode: "reply" }, db);
+		expect(answer).toMatchObject({ originalId: null, originalFiles: [], documentIds: [] });
+
+		const made = await forwardDraft();
+		const after = await files.addOriginals(made.id, original.id, db);
+		expect(after.files.map((file) => file.fileName)).toEqual(["muur.jpg"]);
+		expect(readFileSync(files.toSend(made.id, db)[0]!.path, "utf8")).toBe("photo");
+		// A copy of its own: the first message still has its file.
+		expect((await outbox.get(original.id, db))!.files).toHaveLength(1);
+
+		// Once the copy is gone there is nothing left to pass on.
+		run("UPDATE mail_outbox SET state = 'sent' WHERE id = ?", original.id);
+		files.prune(db);
+		expect((await outbox.replySeedForOutgoing(original.id, { mode: "forward" }, db)).originalFiles).toEqual([]);
+		const another = await forwardDraft();
+		expect((await files.addOriginals(another.id, original.id, db)).files).toEqual([]);
 	});
 });

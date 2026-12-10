@@ -687,6 +687,7 @@ const api: JunoApi = {
 				choose: (outboxId) => call("mail.outbox.files.choose", outboxId),
 				add: (outboxId, input) => call("mail.outbox.files.add", outboxId, input),
 				addFromProject: (outboxId, assetId) => call("mail.outbox.files.addFromProject", outboxId, assetId),
+				addOriginals: (outboxId, originalId) => call("mail.outbox.files.addOriginals", outboxId, originalId),
 				remove: (fileId) => call("mail.outbox.files.remove", fileId),
 				setKeep: (fileId, keep) => call("mail.outbox.files.setKeep", fileId, keep),
 			},

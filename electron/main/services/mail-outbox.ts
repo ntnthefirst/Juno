@@ -18,7 +18,7 @@
  * Decision 9 still holds here: an invoice nudge carries a title and an amount
  * typed by the owner, and Juno never numbers or issues one.
  */
-import { and, asc, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import type {
 	MailAddress,
 	MailDraftInput,
@@ -55,6 +55,7 @@ import {
 import { isPdfName } from "../../shared/mime";
 import { formatDateTime } from "./document-context";
 import { EMPTY_LINE } from "../../shared/mail-lines";
+import { originalFilesOf } from "./mail-original-files";
 import { htmlToText, quoteForReply, quoteHtmlForReply, textToHtml } from "./mail-html";
 import { announceAll, closeForSentDraft } from "./agent-actions";
 import { fillVariables, chipsToTokens, missingMessage, variablesUsed } from "../../shared/mail-variables";
@@ -1300,6 +1301,11 @@ export async function replySeed(
 		// A forward is a new conversation and still about the same job: passing
 		// the client's photos on to a supplier is part of the kitchen.
 		projectId: row.projectId ?? null,
+		// An answer carries no files. A forward offers the original's, which the
+		// composer attaches with mail.outbox.files.addOriginals once it has a draft.
+		originalId: forwarding ? message.id : null,
+		originalFiles: forwarding ? originalFilesOf(message.id, db) : [],
+		documentIds: [],
 	};
 }
 
@@ -1365,6 +1371,34 @@ export async function replySeedForOutgoing(
 		replyToMessageId: forwarding ? null : row.replyToMessageId,
 		clientId: row.clientId ?? null,
 		projectId: row.projectId ?? null,
+		// What went with it: the documents are attached again by id, and the
+		// files from this computer are offered where the draft still holds a copy
+		// (a copy is gone once the message has been sent and tidied up).
+		originalId: forwarding ? row.id : null,
+		originalFiles: forwarding
+			? db
+					.select()
+					.from(mailOutboxFiles)
+					.where(
+						and(
+							eq(mailOutboxFiles.outboxId, row.id),
+							isNull(mailOutboxFiles.deletedAt),
+							isNotNull(mailOutboxFiles.relativePath),
+						),
+					)
+					.orderBy(asc(mailOutboxFiles.createdAt), asc(mailOutboxFiles.id))
+					.all()
+					.map((file) => ({ id: file.id, name: file.fileName, mimeType: file.mimeType, size: file.byteSize }))
+			: [],
+		documentIds: forwarding
+			? db
+					.select({ documentId: mailOutboxAttachments.documentId })
+					.from(mailOutboxAttachments)
+					.where(and(eq(mailOutboxAttachments.outboxId, row.id), isNull(mailOutboxAttachments.deletedAt)))
+					.orderBy(asc(mailOutboxAttachments.createdAt), asc(mailOutboxAttachments.id))
+					.all()
+					.map((attachment) => attachment.documentId)
+			: [],
 	};
 }
 

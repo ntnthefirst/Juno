@@ -5,6 +5,7 @@ import type {
 	ComposeBlockKind,
 	MailAccount,
 	MailAddress,
+	MailOriginalFile,
 	MailOutboxMessage,
 } from "@shared/types";
 import { Button } from "../../components/Button";
@@ -37,6 +38,12 @@ export type ComposeSeed = {
 	clientId?: string | null;
 	projectId?: string | null;
 	documentIds?: string[];
+	/**
+	 * The message being forwarded and the files of it that go along. The draft
+	 * is made as the page opens so the files can be put on it, and it is taken
+	 * away again when the forward is closed unchanged.
+	 */
+	original?: { id: string; files: MailOriginalFile[] };
 	draft?: MailOutboxMessage;
 };
 
@@ -145,6 +152,11 @@ export function ComposePage({
 	}, [draftId]);
 
 	const editorRef = useRef<MessageEditorHandle>(null);
+	// Set once the person has changed the body, which is what tells a forward
+	// that was opened and closed again from one that was written. The lines the
+	// rules add on their own do not count.
+	const [bodyTouched, setBodyTouched] = useState(false);
+	const ruleEditing = useRef(false);
 
 	// Intros and outros. A kind is "auto" until the person takes it over, which is
 	// choosing a block, choosing none, or editing the line: after any of those the
@@ -227,7 +239,12 @@ export function ComposePage({
 					const next = found[kind];
 					const body = next?.block.body ?? null;
 					if (body === put) continue;
-					editor.setBlock(kind, body);
+					ruleEditing.current = true;
+					try {
+						editor.setBlock(kind, body);
+					} finally {
+						ruleEditing.current = false;
+					}
 					recordBlock(kind, next?.block.id ?? null, body);
 				}
 			})
@@ -295,6 +312,7 @@ export function ComposePage({
 	}, [addressKey]);
 
 	function editBody(text: string, html: string | null) {
+		if (!ruleEditing.current) setBodyTouched(true);
 		setBodyText(text);
 		setBodyHtml(html);
 	}
@@ -418,6 +436,38 @@ export function ComposePage({
 		onError: setError,
 	});
 
+	// A forward carries the original's files. The draft has to exist to hold
+	// them, so it is made as the page opens and the files go on it, all or none.
+	// When they cannot (too large together, not downloaded yet) the message
+	// still opens, without them, with the reason in the error line. Which files
+	// came from the original is kept in `originalFileIds`, apart from the rest
+	// of the draft's files, so that a choice of leaving them out can act on
+	// exactly those. The ref keeps a second run of the effect from attaching
+	// them twice.
+	const [originalFileIds, setOriginalFileIds] = useState<string[]>([]);
+	const carriedOriginal = useRef(false);
+	const ensureDraftRef = useRef(ensureDraft);
+	useEffect(() => {
+		ensureDraftRef.current = ensureDraft;
+	});
+	const forwardOf = seed.original?.id ?? null;
+	const isReopened = Boolean(seed.draft);
+	useEffect(() => {
+		if (!forwardOf || isReopened || carriedOriginal.current) return;
+		carriedOriginal.current = true;
+		void (async () => {
+			const draft = await ensureDraftRef.current();
+			if (!draft) return;
+			try {
+				const message = await window.juno.mail.outbox.files.addOriginals(draft.id, forwardOf);
+				setSavedMessage(message);
+				setOriginalFileIds(message.files.map((file) => file.id));
+			} catch (cause: unknown) {
+				setError(messageOf(cause));
+			}
+		})();
+	}, [forwardOf, isReopened]);
+
 	const drop = useFileDrop((dropped) => void attachments.attachDropped(dropped), { acceptOwn: true });
 
 	async function handleSend() {
@@ -478,8 +528,40 @@ export function ComposePage({
 		onManage?.(saved, target);
 	}
 
+	// Whether this is a forward that has not been changed, which has nothing
+	// worth keeping: the draft made for its files goes with it.
+	const sameAddresses = (a: MailAddress[], b: MailAddress[] | undefined) =>
+		a.map((entry) => entry.address).join(",") === (b ?? []).map((entry) => entry.address).join(",");
+	const forwardUnchanged =
+		seed.original !== undefined &&
+		!seed.draft &&
+		savedMessage !== null &&
+		!bodyTouched &&
+		sameAddresses(to, seed.to) &&
+		sameAddresses(cc, seed.cc) &&
+		sameAddresses(bcc, seed.bcc) &&
+		subject === (seed.subject ?? "") &&
+		documentIds.join(",") === (seed.documentIds ?? []).join(",") &&
+		files.length === originalFileIds.length &&
+		files.every((file) => originalFileIds.includes(file.id));
+	const unchangedRef = useRef(false);
+	useEffect(() => {
+		unchangedRef.current = forwardUnchanged;
+	});
+
 	const handleClose = useCallback(async () => {
 		if (busy) return;
+		const draft = savedMessageRef.current;
+		if (unchangedRef.current && draft) {
+			try {
+				await window.juno.mail.outbox.remove(draft.id);
+			} catch (cause: unknown) {
+				setError(messageOf(cause));
+				return;
+			}
+			onClose();
+			return;
+		}
 		if (saveState === "pending") await persist(false);
 		onClose();
 	}, [busy, saveState, persist, onClose]);
@@ -647,7 +729,7 @@ export function ComposePage({
 						/>
 					</div>
 
-					<AttachmentRows attachments={attachments} onDocumentIds={setDocumentIds} />
+					<AttachmentRows attachments={attachments} onDocumentIds={setDocumentIds} originalFileIds={originalFileIds} />
 
 					{error ? (
 						<p

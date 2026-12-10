@@ -6,6 +6,7 @@ import type {
 	MailOutboxCounts,
 	MailOutboxMessage,
 	MailReplyMode,
+	MailReplySeed,
 	MailSyncStatus,
 	MailThreadIdsQuery,
 	MailThreadSummary,
@@ -88,6 +89,25 @@ const EVERYTHING_DAYS = 3650;
  * reply typed here has the same lines as one an agent writes.
  */
 const REPLY_START = EMPTY_LINE + EMPTY_LINE;
+
+/** A reply or forward seed as the composer starts from it. A forward also brings what it can carry of the original. */
+function composeSeedOfReply(seed: MailReplySeed): ComposeSeed {
+	return {
+		accountId: seed.accountId,
+		to: seed.to,
+		cc: seed.cc,
+		subject: seed.subject,
+		bodyText: `\n\n${seed.quotedText}`,
+		bodyHtml: `${REPLY_START}${seed.quotedHtml}`,
+		replyToMessageId: seed.replyToMessageId,
+		clientId: seed.clientId,
+		projectId: seed.projectId,
+		...(seed.documentIds.length > 0 ? { documentIds: seed.documentIds } : {}),
+		...(seed.originalId && seed.originalFiles.length > 0
+			? { original: { id: seed.originalId, files: seed.originalFiles } }
+			: {}),
+	};
+}
 
 /** Where this window keeps whether the folders are shown. */
 const FOLDERS_KEY = "juno.mail.folders";
@@ -697,17 +717,7 @@ export function MailScreen() {
 	async function replyOutgoing(outboxId: string, mode: MailReplyMode) {
 		try {
 			const seed = await window.juno.mail.outbox.replySeedOutgoing(outboxId, mode);
-			setCompose({
-				accountId: seed.accountId,
-				to: seed.to,
-				cc: seed.cc,
-				subject: seed.subject,
-				bodyText: `\n\n${seed.quotedText}`,
-				bodyHtml: `${REPLY_START}${seed.quotedHtml}`,
-				replyToMessageId: seed.replyToMessageId,
-				clientId: seed.clientId,
-				projectId: seed.projectId,
-			});
+			setCompose(composeSeedOfReply(seed));
 		} catch (cause: unknown) {
 			setNotice(messageOf(cause));
 		}
@@ -725,17 +735,7 @@ export function MailScreen() {
 	async function reply(messageId: string, mode: MailReplyMode) {
 		try {
 			const seed = await window.juno.mail.outbox.replySeed(messageId, mode);
-			setCompose({
-				accountId: seed.accountId,
-				to: seed.to,
-				cc: seed.cc,
-				subject: seed.subject,
-				bodyText: `\n\n${seed.quotedText}`,
-				bodyHtml: `${REPLY_START}${seed.quotedHtml}`,
-				replyToMessageId: seed.replyToMessageId,
-				clientId: seed.clientId,
-				projectId: seed.projectId,
-			});
+			setCompose(composeSeedOfReply(seed));
 		} catch (cause: unknown) {
 			setNotice(messageOf(cause));
 		}

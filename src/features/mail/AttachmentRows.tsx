@@ -8,10 +8,12 @@ import type { DraftAttachments } from "./use-draft-attachments";
 type AttachmentRowsProps = {
 	attachments: DraftAttachments;
 	onDocumentIds: (next: (current: string[]) => string[]) => void;
+	/** Ids of the files that came with the message being forwarded. Not drawn: each row says so in `data-original`. */
+	originalFileIds?: readonly string[];
 };
 
 /** What is attached to a message being written: its documents, then its files, each on a row that removes it. */
-export function AttachmentRows({ attachments, onDocumentIds }: AttachmentRowsProps) {
+export function AttachmentRows({ attachments, onDocumentIds, originalFileIds = [] }: AttachmentRowsProps) {
 	const { attachedDocuments, files, attaching, fileAction } = attachments;
 	return (
 		<>
@@ -37,6 +39,7 @@ export function AttachmentRows({ attachments, onDocumentIds }: AttachmentRowsPro
 					{files.map((file) => (
 						<li
 							key={file.id}
+							data-original={originalFileIds.includes(file.id) ? "" : undefined}
 							className="flex items-center gap-3 border-b border-[var(--line)] px-2"
 							style={{ height: "var(--row-height)" }}
 						>

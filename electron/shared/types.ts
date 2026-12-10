@@ -3273,6 +3273,30 @@ export interface MailReplySeed {
 	clientId: string | null;
 	/** The project the conversation is filed under, which the answer is filed under too. */
 	projectId: string | null;
+	/**
+	 * The message the files below belong to, for the composer to hand to
+	 * `mail.outbox.files.addOriginals`. Null when there is nothing to carry.
+	 */
+	originalId: string | null;
+	/**
+	 * What a forward can carry from the original: every attachment but its
+	 * inline pictures. Empty for an answer, which carries no files.
+	 */
+	originalFiles: MailOriginalFile[];
+	/**
+	 * Documents that were attached to the original, for passing on something
+	 * Juno sent that has not come back from the Sent folder. Empty otherwise.
+	 */
+	documentIds: string[];
+}
+
+/** One file of the message being forwarded, as the composer lists it before the draft has it. */
+export interface MailOriginalFile {
+	id: string;
+	name: string;
+	mimeType: string;
+	/** Bytes. */
+	size: number;
 }
 
 export interface MailOutboxListQuery {

@@ -30,9 +30,22 @@ const TIMEOUT_MS = Math.max(15, Number(process.env.JUNO_SMOKE_MINUTES) || 15) * 
 // source tree. That is the only run that sees the files electron-builder left
 // out: a runtime dependency filtered out of the package passes everything else.
 const packagedExe = process.env.JUNO_SMOKE_EXE;
+
+// The windows stand past the edge of the screen (electron/main/smoke-quiet.ts),
+// so the run does not get in the way of whoever is using the machine. Chromium
+// stops drawing a window it finds nobody can see, which would leave every
+// screenshot one that was taken earlier, so it is told not to look.
+const quiet = process.env.JUNO_SMOKE_FRONT
+	? []
+	: [
+			"--disable-features=CalculateNativeWinOcclusion",
+			"--disable-backgrounding-occluded-windows",
+			"--disable-renderer-backgrounding",
+		];
+
 const child = spawn(
 	packagedExe ?? electron,
-	[...(packagedExe ? [] : ["."]), "--user-data-dir=" + userData, "--no-sandbox"],
+	[...(packagedExe ? [] : ["."]), "--user-data-dir=" + userData, "--no-sandbox", ...quiet],
 	{
 		env: {
 			...process.env,
@@ -111,16 +124,15 @@ child.on("exit", (code) => {
  * it.
  *
  * `capturePage` returns whatever the compositor last produced. A window that is
- * occluded or minimised is not composited at all, so a run under a window
- * somebody clicked in front of writes a folder where whole stretches of images
- * are the same picture, each under a different name, and every one of them
- * looks plausible on its own. That is a set of screenshots nobody should read
+ * not composited, because the display is off or the session is locked, writes a
+ * folder where whole stretches of images are the same picture, each under a
+ * different name, and every one of them looks plausible on its own. That is a set of screenshots nobody should read
  * as evidence, and until this line existed nothing said which kind of run had
  * just happened.
  *
  * It is a warning rather than a failure because the cause is the state of the
- * desktop, not the state of the code, and a check that fails because somebody
- * opened a window is a check people learn to ignore.
+ * desktop, not the state of the code, and a check that fails because a screen
+ * went to sleep is a check people learn to ignore.
  */
 function reportStaleShots() {
 	const dir = process.env.JUNO_SMOKE_SHOT ?? join(process.cwd(), ".smoke");
@@ -133,22 +145,23 @@ function reportStaleShots() {
 	if (files.length === 0) return;
 
 	const seen = new Set();
-	let repeated = 0;
+	const repeats = [];
 	for (const name of files) {
 		const hash = createHash("sha256").update(readFileSync(join(dir, name))).digest("hex");
-		if (seen.has(hash)) repeated += 1;
+		if (seen.has(hash)) repeats.push(name);
 		else seen.add(hash);
 	}
 
-	if (repeated === 0) {
+	if (repeats.length === 0) {
 		console.log(`Screenshots: ${files.length}, all different.`);
 		return;
 	}
 	console.log(
-		`Screenshots: ${files.length}, of which ${repeated} repeat an earlier image. ` +
-			"The window was not being composited for part of the run, so those are the " +
-			"frame from an earlier step. Run it again with the window in front, or with " +
-			"JUNO_SMOKE_FRONT=1, before reading them.",
+		`Screenshots: ${files.length}, of which ${repeats.length} repeat an earlier image. ` +
+			"Two captures of one screen in one state are the same, and so are captures of " +
+			"a window that was not being composited. Look at which ones repeat before " +
+			"reading them: " +
+			repeats.join(", "),
 	);
 }
 

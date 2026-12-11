@@ -116,6 +116,11 @@ if (!app.requestSingleInstanceLock()) {
 		// right icon rather than the second.
 		applyDevDockIcon();
 
+		// A smoke run works out of sight, unless it is asked to be in front.
+		if (process.env.JUNO_SMOKE && !process.env.JUNO_SMOKE_FRONT) {
+			(await import("./main/smoke-quiet")).keepWindowsOutOfSight();
+		}
+
 		// Up before any of the slow work, and down when the window can paint.
 		// A smoke run has nobody watching and an always-on-top window would sit
 		// over the screenshots it takes. A start at login shows nothing at all.
@@ -1157,10 +1162,10 @@ if (!app.requestSingleInstanceLock()) {
 							 * what this does.
 							 *
 							 * It is not a guarantee, and the difference matters. A window that
-							 * is occluded or minimised is not composited at all, so no frame
-							 * is produced and no wait can conjure one: a run under a window
-							 * somebody clicked in front of writes a folder where whole runs of
-							 * images are identical, and nothing in the run says so. The wait
+							 * is minimised, or on a display that is off, is not composited at
+							 * all, so no frame is produced and no wait can conjure one: the run
+							 * writes a folder where whole runs of images are identical, and
+							 * nothing in the run says so. The wait
 							 * is raced against a timer for exactly that case, because a bare
 							 * await on an animation frame that will never arrive does not
 							 * resolve late, it hangs the run until the outer timeout kills it
@@ -1210,14 +1215,9 @@ if (!app.requestSingleInstanceLock()) {
 
 							/**
 							 * Lifts a window over whatever is in front of it, for a run that
-							 * is going to be read as evidence.
-							 *
-							 * A window that is occluded is not composited, so its captures are
-							 * the frame from before it was covered, and no amount of waiting
-							 * fixes that (verify.md). `JUNO_SMOKE_FRONT=1` is how a run on a
-							 * machine nobody is sitting at still produces screenshots worth
-							 * looking at. It is off by default, because a run that steals the
-							 * screen is a run nobody starts twice.
+							 * somebody wants to watch: `JUNO_SMOKE_FRONT=1`. Without it the
+							 * windows stay off the screen (main/smoke-quiet.ts), because a run
+							 * that steals the screen is a run nobody starts twice.
 							 */
 							const front = (target: Electron.BrowserWindow | null) => {
 								if (!process.env.JUNO_SMOKE_FRONT || !target || target.isDestroyed()) return;

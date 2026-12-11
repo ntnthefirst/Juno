@@ -277,6 +277,14 @@ click or Enter uses a copy too, and the card's right-click menu shows it wide.
 Nothing is sent from the column: a copy is a draft, and it opens in the
 styled mail editor.
 
+The plain composer (`features/mail/ComposePage.tsx`, frames `N21` to `N23`,
+decision 98) writes a `<div>` a line with no margin, and a body made for an
+agent is built from the same pieces (`shared/mail-lines.ts`). A list button
+that is on carries a chevron with the markers (`ListTool.tsx`); the marker is
+written on the list, never as a class. A forward has one row above its
+attachments, a box that takes the original's files along or leaves them out
+(`OriginalFilesRow.tsx`), and each of their rows reads "From the original".
+
 The styled mail editor (`features/templates/StyledMailEditor.tsx`, frame
 `229:18285`) takes the whole sheet while a styled draft is open, with the way
 back in the title bar: layers at the left, the design panel at the right, and
@@ -502,7 +510,9 @@ row, and take the row's menu target from `targets(id)`.
   and 420 from 1500; under 900 the conversation takes its place. A new mail
   screen state goes in the pane, not over the list.
 - **One click opens** (decision 92). A plain click on a client or a project
-  row opens it; Ctrl, Cmd and Shift only select. A file's click previews it.
+  row opens it; Ctrl, Cmd and Shift only select. A file's click opens it in
+  Juno, and so do a double click and Enter. Its own app is reached from the
+  preview's header and the right-click menu, never by a click (decision 97).
 - **Unread mail is an 8px iris dot in the row's gutter** and a heavier name.
   It does not move.
 - **A conversation is swiped open, as a phone's mail is** (decision 93,

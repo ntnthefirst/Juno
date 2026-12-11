@@ -24,8 +24,10 @@
 import { DomUtils, parseDocument } from "htmlparser2";
 import type { ChildNode, Element } from "domhandler";
 import type { ComposeBlockVariable } from "../../shared/types";
+import { LIST_STYLE } from "../../shared/mail-list-style";
 import { chipHtml, VARIABLE_ATTRIBUTE, VARIABLE_NAMES } from "../../shared/mail-variables";
-import { PARAGRAPH_STYLE, QUOTE_STYLE } from "./mail-html";
+import { EMPTY_LINE, lineOf } from "../../shared/mail-lines";
+import { QUOTE_STYLE } from "./mail-html";
 import { escapeHtml } from "./template-render";
 
 // ---------------------------------------------------------------------------
@@ -221,7 +223,40 @@ function inlineHtml(text: string, allowLinks: boolean): string {
 	return out;
 }
 
+/**
+ * Inline HTML cut at its line breaks, each line closing the tags still open
+ * and the next one opening them again, so emphasis that runs over a line break
+ * stays emphasis on both lines.
+ */
+function splitLines(html: string): string[] {
+	const lines: string[] = [];
+	const open: { name: string; tag: string }[] = [];
+	let current = "";
+	for (const token of html.match(/<\/?[a-z][^>]*>|\n|[^<\n]+/gi) ?? []) {
+		if (token === "\n") {
+			lines.push(current + [...open].reverse().map((entry) => `</${entry.name}>`).join(""));
+			current = open.map((entry) => entry.tag).join("");
+			continue;
+		}
+		current += token;
+		const tag = /^<(\/)?([a-z][a-z0-9]*)/i.exec(token);
+		if (!tag) continue;
+		if (tag[1]) open.pop();
+		else open.push({ name: tag[2]!.toLowerCase(), tag: token });
+	}
+	lines.push(current);
+	return lines;
+}
+
+/** A paragraph of Markdown as the composer's lines, one `<div>` for each line it was written on. */
 function lineHtml(lines: string[]): string {
+	return splitLines(inlineHtml(lines.map((line) => line.trim()).join("\n"), true))
+		.map(lineOf)
+		.join("");
+}
+
+/** An item's text. An item is one list entry, so its lines stay together inside the one `<li>`. */
+function itemHtml(lines: string[]): string {
 	return inlineHtml(lines.map((line) => line.trim()).join("\n"), true).replace(/\n/g, "<br>");
 }
 
@@ -287,17 +322,26 @@ function readList(lines: string[], from: number): { list: List; end: number } {
 function listHtml(list: List): string {
 	const tag = list.ordered ? "ol" : "ul";
 	const items = list.items
-		.map((item) => `<li>${lineHtml(item.lines)}${item.children.map(listHtml).join("")}</li>`)
+		.map((item) => `<li>${itemHtml(item.lines)}${item.children.map(listHtml).join("")}</li>`)
 		.join("");
-	return `<${tag}>${items}</${tag}>`;
+	return `<${tag} style="${LIST_STYLE}">${items}</${tag}>`;
 }
 
 function blocksHtml(lines: string[]): string {
 	const out: string[] = [];
+	// A blank line between two blocks is one empty line, as typing Enter twice is.
+	// One at either end of the text would only add space around it, so it is dropped.
+	let blank = false;
+	const add = (html: string) => {
+		if (blank && out.length > 0) out.push(EMPTY_LINE);
+		blank = false;
+		out.push(html);
+	};
 	let i = 0;
 	while (i < lines.length) {
 		const line = lines[i]!;
 		if (!line.trim()) {
+			blank = true;
 			i += 1;
 			continue;
 		}
@@ -307,12 +351,12 @@ function blocksHtml(lines: string[]): string {
 				inner.push(lines[i]!.replace(QUOTE_LINE, ""));
 				i += 1;
 			}
-			out.push(`<blockquote style="${QUOTE_STYLE}">${blocksHtml(inner)}</blockquote>`);
+			add(`<blockquote style="${QUOTE_STYLE}">${blocksHtml(inner)}</blockquote>`);
 			continue;
 		}
 		if (ITEM_LINE.test(line)) {
 			const { list, end } = readList(lines, i);
-			out.push(listHtml(list));
+			add(listHtml(list));
 			i = end;
 			continue;
 		}
@@ -321,16 +365,18 @@ function blocksHtml(lines: string[]): string {
 			paragraph.push(lines[i]!);
 			i += 1;
 		}
-		out.push(`<p style="${PARAGRAPH_STYLE}">${lineHtml(paragraph)}</p>`);
+		add(lineHtml(paragraph));
 	}
 	return out.join("");
 }
 
 /**
- * The editor's HTML for a body written in the Markdown subset: paragraphs as
- * the house `<p>`, `<b>`, `<i>`, `<u>`, `<ul>` and `<ol>` with `<li>`, `<a
- * href>` and `<blockquote>`. A blank line starts a paragraph and a single line
- * break inside one is a `<br>`, the same as textToHtml.
+ * The editor's HTML for a body written in the Markdown subset, laid out the
+ * way the composer lays out what a person types: a `<div>` for each line and
+ * `<div><br></div>` for the blank line between two blocks, with no margin. A
+ * list or a quote straight under a line gets no empty line between. `<b>`,
+ * `<i>`, `<u>`, `<ul>` and `<ol>` with `<li>`, `<a href>` and `<blockquote>`
+ * are the only other markup.
  */
 export function markdownToHtml(markdown: string): string {
 	return blocksHtml(markdown.replace(/\r\n?/g, "\n").split("\n"));
@@ -340,10 +386,18 @@ export function markdownToHtml(markdown: string): string {
 // HTML to Markdown
 // ---------------------------------------------------------------------------
 
+/**
+ * What a body is read as. `gap` is a blank line that was really there, an empty
+ * line of the composer or the margin of a `<p>`, and is what separates blocks
+ * that would otherwise sit directly under each other.
+ */
 type Block =
 	| { t: "p"; text: string }
 	| { t: "list"; ordered: boolean; items: Block[][] }
-	| { t: "quote"; blocks: Block[] };
+	| { t: "quote"; blocks: Block[] }
+	| { t: "gap" };
+
+const GAP: Block = { t: "gap" };
 
 type Wrapped = { open: string; close: string; lead: string; core: string; trail: string };
 type Piece = string | Wrapped;
@@ -602,12 +656,18 @@ function inlinePieces(nodes: ChildNode[], context: Context): Piece[] {
 	return out;
 }
 
-/** Splits an inline run on its blank lines. A single line break stays inside the paragraph. */
+/**
+ * Splits an inline run on its blank lines. A single line break stays inside
+ * the paragraph, and an empty line at either end of the run is kept as a gap,
+ * because it decides whether a list or a quote next to it was set apart.
+ */
 function paragraphs(pieces: Piece[]): Block[] {
-	const lines = joinPieces(pieces)
-		.split("\n")
-		.map((line) => line.replace(/ {2,}/g, " ").trim());
+	const joined = joinPieces(pieces);
+	const lines = joined.split("\n").map((line) => line.replace(/ {2,}/g, " ").trim());
+	// The last line break only ends the last line. An empty line after it is a blank one.
+	if (/\n[ \t]*$/.test(joined)) lines.pop();
 	const blocks: Block[] = [];
+	if (lines.length > 0 && lines[0] === "") blocks.push(GAP);
 	let group: string[] = [];
 	const close = () => {
 		if (group.length) blocks.push({ t: "p", text: group.map(escapeLineStart).join("\n") });
@@ -618,6 +678,7 @@ function paragraphs(pieces: Piece[]): Block[] {
 		else close();
 	}
 	close();
+	if (lines.length > 0 && lines[lines.length - 1] === "") blocks.push(GAP);
 	return blocks;
 }
 
@@ -628,9 +689,23 @@ function endsWithBreak(pieces: Piece[]): boolean {
 }
 
 function blockText(block: Block): string {
+	if (block.t === "gap") return "";
 	if (block.t === "p") return block.text.replace(/\s*\n\s*/g, " ");
-	if (block.t === "quote") return block.blocks.map(blockText).join(" ");
-	return block.items.map((item) => item.map(blockText).join(" ")).join("; ");
+	if (block.t === "quote") return withoutGaps(block.blocks).map(blockText).join(" ");
+	return block.items.map((item) => withoutGaps(item).map(blockText).join(" ")).join("; ");
+}
+
+function withoutGaps(blocks: Block[]): Block[] {
+	return blocks.filter((block) => block.t !== "gap");
+}
+
+/**
+ * A list a client drew itself has a margin of its own and so is set apart from
+ * what is around it. Juno writes `margin:0` on its lists, so those sit directly
+ * under the line above them, as they do in the composer.
+ */
+function isTight(element: Element): boolean {
+	return /(?:^|;)\s*margin\s*:\s*0(?:px)?\s*(?:;|!|$)/.test(styleOf(element));
 }
 
 function tableRows(table: Element): Element[] {
@@ -717,9 +792,14 @@ function blocksOf(nodes: ChildNode[]): Block[] {
 			flush();
 			const items = node.children
 				.filter((child): child is Element => isElement(child) && tagOf(child) === "li" && !isHidden(child))
-				.map((item) => blocksOf(item.children))
+				.map((item) => withoutGaps(blocksOf(item.children)))
 				.filter((item) => item.length > 0);
-			if (items.length) blocks.push({ t: "list", ordered: tag === "ol", items });
+			if (items.length) {
+				const tight = isTight(node);
+				if (!tight) blocks.push(GAP);
+				blocks.push({ t: "list", ordered: tag === "ol", items });
+				if (!tight) blocks.push(GAP);
+			}
 		} else if (tag === "blockquote") {
 			flush();
 			const inner = blocksOf(node.children);
@@ -727,18 +807,20 @@ function blocksOf(nodes: ChildNode[]): Block[] {
 		} else if (HEADINGS.has(tag)) {
 			flush();
 			const text = joinPieces(inlinePieces(node.children, { ...NO_FORMAT, bold: true }));
-			blocks.push(...paragraphs([wrap("**", "**", text)]));
+			blocks.push(GAP, ...paragraphs([wrap("**", "**", text)]), GAP);
 		} else if (tag === "table") {
 			flush();
-			blocks.push(...tableBlocks(node));
+			blocks.push(GAP, ...tableBlocks(node), GAP);
 		} else if (tag === "pre") {
 			flush();
-			blocks.push(...preBlock(node));
+			blocks.push(GAP, ...preBlock(node), GAP);
 		} else if (tag === "hr") {
 			flush();
+			blocks.push(GAP);
 		} else if (tag === "p") {
+			// A paragraph has a margin, so it is set apart from what is around it.
 			flush();
-			blocks.push(...blocksOf(withoutTrailingBreak(node.children)));
+			blocks.push(GAP, ...blocksOf(withoutTrailingBreak(node.children)), GAP);
 		} else if (hasBlockInside(node)) {
 			flush();
 			blocks.push(...blocksOf(node.children));
@@ -767,8 +849,9 @@ function listLines(block: Extract<Block, { t: "list" }>, depth: number): string[
 			});
 		};
 		for (const part of item) {
+			if (part.t === "gap") continue;
 			if (part.t === "p") put(part.text);
-			else if (part.t === "quote") for (const inner of part.blocks) put(blockText(inner));
+			else if (part.t === "quote") for (const inner of withoutGaps(part.blocks)) put(blockText(inner));
 			else {
 				// Past one level of nesting the items stay at the same level.
 				const nested = listLines(part, 1);
@@ -780,17 +863,46 @@ function listLines(block: Extract<Block, { t: "list" }>, depth: number): string[
 	return lines;
 }
 
+type Shown = Exclude<Block, { t: "gap" }>;
+
+/**
+ * Whether a blank line goes between two blocks that follow each other. One
+ * does when a gap was read between them, and always between two paragraphs, two
+ * quotes or two lists of one kind, which would otherwise run into one. A list or
+ * a quote straight under a line, or a list beside one of the other kind, is
+ * written with none, so reading it back makes the same markup.
+ */
+function needsBlank(before: Shown, after: Shown, gap: boolean): boolean {
+	if (gap) return true;
+	if (before.t === "p" && after.t === "p") return true;
+	if (before.t === "quote" && after.t === "quote") return true;
+	return before.t === "list" && after.t === "list" && before.ordered === after.ordered;
+}
+
 function renderBlocks(blocks: Block[]): string {
-	return blocks
-		.map((block) => {
-			if (block.t === "p") return block.text;
-			if (block.t === "list") return listLines(block, 0).join("\n");
-			return renderBlocks(block.blocks)
+	const shown: { block: Shown; gap: boolean }[] = [];
+	let gap = false;
+	for (const block of blocks) {
+		if (block.t === "gap") {
+			gap = shown.length > 0;
+			continue;
+		}
+		shown.push({ block, gap });
+		gap = false;
+	}
+	let out = "";
+	shown.forEach(({ block, gap: before }, index) => {
+		if (index > 0) out += needsBlank(shown[index - 1]!.block, block, before) ? "\n\n" : "\n";
+		if (block.t === "p") out += block.text;
+		else if (block.t === "list") out += listLines(block, 0).join("\n");
+		else {
+			out += renderBlocks(block.blocks)
 				.split("\n")
 				.map((line) => (line ? `> ${line}` : ">"))
 				.join("\n");
-		})
-		.join("\n\n");
+		}
+	});
+	return out;
 }
 
 /**

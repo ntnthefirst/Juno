@@ -399,7 +399,8 @@ const api: JunoApi = {
 			get: (id) => call("agent.actions.get", id),
 			forDraft: (draftId) => call("agent.actions.forDraft", draftId),
 			pendingCount: () => call("agent.actions.pendingCount"),
-			approve: (id) => call("agent.actions.approve", id),
+			approve: (id, options) => call("agent.actions.approve", id, options),
+			grantOptions: (id, choice) => call("agent.actions.grantOptions", id, choice),
 			reject: (id) => call("agent.actions.reject", id),
 			remove: (id) => call("agent.actions.remove", id),
 			describe: (ids) => call("agent.actions.describe", ids),
@@ -408,6 +409,17 @@ const api: JunoApi = {
 				ipcRenderer.on("agent.actionChanged", handler);
 				return () => {
 					ipcRenderer.off("agent.actionChanged", handler);
+				};
+			},
+		},
+		grants: {
+			list: () => call("agent.grants.list"),
+			end: (id) => call("agent.grants.end", id),
+			onChange: (listener) => {
+				const handler = () => listener();
+				ipcRenderer.on("agent.grantsChanged", handler);
+				return () => {
+					ipcRenderer.off("agent.grantsChanged", handler);
 				};
 			},
 		},
@@ -675,6 +687,7 @@ const api: JunoApi = {
 				choose: (outboxId) => call("mail.outbox.files.choose", outboxId),
 				add: (outboxId, input) => call("mail.outbox.files.add", outboxId, input),
 				addFromProject: (outboxId, assetId) => call("mail.outbox.files.addFromProject", outboxId, assetId),
+				addOriginals: (outboxId, originalId) => call("mail.outbox.files.addOriginals", outboxId, originalId),
 				remove: (fileId) => call("mail.outbox.files.remove", fileId),
 				setKeep: (fileId, keep) => call("mail.outbox.files.setKeep", fileId, keep),
 			},

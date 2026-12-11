@@ -11,6 +11,7 @@
  * Read receipts and tracking are permanently out of scope.
  */
 import { convert } from "html-to-text";
+import { EMPTY_LINE, lineOf } from "../../shared/mail-lines";
 import { escapeHtml } from "./template-render";
 
 // The light values from brand/tokens.css, written out rather than referenced.
@@ -71,18 +72,32 @@ function splitQuote(line: string): TextLine {
 	return { depth, text: rest };
 }
 
-/** Inline, because the message leaves the app and a stylesheet does not. */
-export const PARAGRAPH_STYLE = "margin:0 0 12px 0;";
-
 export const QUOTE_STYLE = `margin:8px 0 8px 0;padding-left:12px;border-left:2px solid ${LINE};color:${INK_MUTED};`;
 
+/** A line that holds nothing, which is how the composer draws an empty line. */
+function isBlank(line: TextLine): boolean {
+	return line.depth === 0 && !line.text.trim();
+}
+
+/** The lines without the empty ones at either end, which would only add space around what is written. */
+function trimBlankEnds(lines: TextLine[]): TextLine[] {
+	let start = 0;
+	let end = lines.length;
+	while (start < end && isBlank(lines[start]!)) start += 1;
+	while (end > start && isBlank(lines[end - 1]!)) end -= 1;
+	return lines.slice(start, end);
+}
+
 /**
- * Lines as HTML. Runs of plain lines are paragraphs, split on blank lines, and
- * a run of quoted lines is a blockquote holding the same thing one level
- * shallower, so "> > x" is a quote inside a quote rather than a line that
- * happens to start with two arrows.
+ * Lines as HTML the way the composer writes them: a `<div>` for each line and
+ * `<div><br></div>` for an empty one, with no margin, so a message typed by
+ * hand and one written for an agent are the same markup. A run of empty lines
+ * is one empty line. A run of quoted lines is a blockquote holding the same
+ * thing one level shallower, so "> > x" is a quote inside a quote rather than
+ * a line that happens to start with two arrows.
  */
-function renderLines(lines: TextLine[]): string {
+function renderLines(all: TextLine[]): string {
+	const lines = trimBlankEnds(all);
 	const out: string[] = [];
 	let index = 0;
 	while (index < lines.length) {
@@ -92,16 +107,17 @@ function renderLines(lines: TextLine[]): string {
 			const inner = lines.slice(index, end).map((line) => ({ depth: line.depth - 1, text: line.text }));
 			out.push(`<blockquote style="${QUOTE_STYLE}">${renderLines(inner)}</blockquote>`);
 		} else {
-			while (end < lines.length && lines[end]!.depth === 0) end += 1;
-			const run = lines.slice(index, end).map((line) => line.text);
-			for (const paragraph of run.join("\n").split(/\n\s*\n/)) {
-				const trimmed = paragraph.trim();
-				if (!trimmed) continue;
-				const body = trimmed
-					.split("\n")
-					.map((line) => escapeHtml(line))
-					.join("<br>");
-				out.push(`<p style="${PARAGRAPH_STYLE}">${body}</p>`);
+			let previousBlank = false;
+			while (end < lines.length && lines[end]!.depth === 0) {
+				const line = lines[end]!;
+				if (isBlank(line)) {
+					if (!previousBlank) out.push(EMPTY_LINE);
+					previousBlank = true;
+				} else {
+					out.push(lineOf(escapeHtml(line.text)));
+					previousBlank = false;
+				}
+				end += 1;
 			}
 		}
 		index = end;
@@ -110,8 +126,8 @@ function renderLines(lines: TextLine[]): string {
 }
 
 /**
- * A plain-text message as HTML paragraphs in the shell. Typed text is not
- * markup: every line is escaped, blank lines make paragraphs, and quoted lines
+ * A plain-text message as the composer's lines. Typed text is not markup:
+ * every line is escaped, blank lines make an empty line, and quoted lines
  * ("> ...", at any depth) become real blockquotes, so a reply that carries the
  * original under it does not show its arrows to the person reading it.
  */
@@ -147,16 +163,25 @@ export function plainTextToQuotedMarkup(text: string): string {
 	return render(text.replace(/\r\n/g, "\n").split("\n").map(splitQuote));
 }
 
+const EMPTY_MARK = "\u0001";
+
 /** The text alternative of an HTML body, for clients that show text and for the search. */
 export function htmlToText(html: string): string {
-	return convert(html, {
+	// html-to-text reads the <br> in an empty composer line as a second line
+	// break on top of the block's own, so one empty line would come out as two.
+	// A marker holds the line's place and is taken out again after the layout.
+	const marked = html.replace(/<div(?:\s[^>]*)?>\s*<br\s*\/?>\s*<\/div>/gi, `<div>${EMPTY_MARK}</div>`);
+	return convert(marked, {
 		wordwrap: 78,
 		selectors: [
 			{ selector: "a", options: { hideLinkHrefIfSameAsText: true } },
 			{ selector: "img", format: "skip" },
 			{ selector: "table", format: "dataTable" },
 		],
-	}).trim();
+	})
+		.split(EMPTY_MARK)
+		.join("")
+		.trim();
 }
 
 /** The quoted original under a reply, in the form every mail client writes. */
@@ -180,5 +205,5 @@ export function quoteHtmlForReply(original: { fromLine: string; sentAt: string; 
 		.replace(/\r\n/g, "\n")
 		.split("\n")
 		.map((line) => splitQuote(`> ${line}`));
-	return `<p style="${PARAGRAPH_STYLE}">${escapeHtml(header)}</p>${renderLines(quoted)}`;
+	return `${lineOf(escapeHtml(header))}${renderLines(quoted)}`;
 }

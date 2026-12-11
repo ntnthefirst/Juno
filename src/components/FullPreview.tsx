@@ -19,6 +19,8 @@ type FullPreviewProps = {
 	badges?: ReactNode;
 	/** Where this file sits among the others of the list it was opened from. Null when it is the only one. */
 	position?: { index: number; total: number; onPrevious: () => void; onNext: () => void } | null;
+	/** Where the file is kept, or where it would be: drawn between the pager and the actions, set off by a rule each side. */
+	place?: ReactNode;
 	/** The file's own actions, at the right of the header. */
 	actions?: ReactNode;
 	/** The column at the right: details, versions, a form. Left out, there is none. */
@@ -58,6 +60,7 @@ export function FullPreview({
 	meta,
 	badges,
 	position,
+	place,
 	actions,
 	column,
 	columnOpen = true,
@@ -165,6 +168,13 @@ export function FullPreview({
 							onClick={position.onNext}
 						/>
 					</div>
+				) : null}
+				{place ? (
+					<>
+						<span aria-hidden className="h-5 w-px flex-none bg-[var(--line)]" />
+						<div className="flex min-w-0 flex-none items-center gap-2">{place}</div>
+						{actions ? <span aria-hidden className="h-5 w-px flex-none bg-[var(--line)]" /> : null}
+					</>
 				) : null}
 				{actions ? <div className="flex flex-none items-center gap-2">{actions}</div> : null}
 				{column && onToggleColumn ? (

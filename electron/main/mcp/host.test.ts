@@ -854,3 +854,112 @@ describe("calendar subscriptions", () => {
 		expect(await actions.list({})).toHaveLength(0);
 	});
 });
+
+describe("one yes that covers more than one request (decision 96)", () => {
+	type Parked = { status?: string; actionId: string };
+
+	async function setup() {
+		const grants = await import("../services/agent-grants");
+		const { resolveLimit } = await import("../services/agent-grant-limits");
+		const clientsService = await import("../services/clients");
+		const clientEmails = await import("../services/client-emails");
+		const outbox = await import("../services/mail-outbox");
+		grants.resetForTests();
+		grants.configureAgentGrants({ resolveLimit: (tool, args) => resolveLimit(tool, args) });
+		configureCredentialStore(new MemoryCredentialStore());
+		const account = await mailAccounts.create({
+			email: "me@juno.test",
+			imapHost: "imap.juno.test",
+			smtpHost: "smtp.juno.test",
+			password: "secret",
+		});
+		const client = await clientsService.create({ name: "Noir koffiebar" });
+		await clientEmails.create({ clientId: client.id, email: "info@noir.be" });
+		const draft = async (address: string) =>
+			(
+				await outbox.createDraft({
+					accountId: account.id,
+					to: [{ name: null, address }],
+					subject: "Offerte",
+					bodyText: "Hallo.",
+				})
+			).id;
+		return { grants, draft, outbox };
+	}
+
+	afterEach(async () => {
+		(await import("../services/agent-grants")).resetForTests();
+	});
+
+	it("has no tool that makes, widens, renews, lists or ends a grant", () => {
+		const names = listTools().map((tool) => tool.name);
+		expect(names.filter((name) => /grant/i.test(name))).toEqual([]);
+		expect(permissions.classifiedTools().filter((name) => /grant/i.test(name))).toEqual([]);
+	});
+
+	it("runs a later send to the same client without parking it, and still parks everything else", async () => {
+		const { grants, draft, outbox } = await setup();
+		const first = (await callTool("mail.send", { id: await draft("info@noir.be") }, { connectionId: "c1" })) as Parked;
+		expect(first.status).toBe("pending");
+		await actions.approveWith(first.actionId, { scope: "batch" });
+
+		const secondId = await draft("info@noir.be");
+		const second = (await callTool("mail.send", { id: secondId }, { connectionId: "c1" })) as { state?: string; status?: string };
+		expect(second.status).toBeUndefined();
+		expect((await outbox.get(secondId))?.state).toBe("queued");
+
+		const [live] = grants.list();
+		expect(live?.used).toBe(2);
+		const ran = (await actions.list({ states: ["executed"] })).find((action) => action.args.id === secondId);
+		expect(ran?.grantId).toBe(live?.id);
+		const log = (await audit.list({ toolName: "mail.send" })).filter((row) => row.result === "ok");
+		expect(log.map((row) => row.grantId)).toEqual([live?.id, live?.id]);
+
+		// Another address, another client, an automation and a locked Juno all park or refuse.
+		const stranger = (await callTool("mail.send", { id: await draft("x@example.be") }, { connectionId: "c1" })) as Parked;
+		expect(stranger.status).toBe("pending");
+		const elsewhere = (await callTool("mail.send", { id: await draft("info@noir.be") }, { connectionId: "c2" })) as Parked;
+		expect(elsewhere.status).toBe("pending");
+		const unattended = (await callTool(
+			"mail.send",
+			{ id: await draft("info@noir.be") },
+			{ connectionId: "c1", source: "automation" },
+		)) as Parked;
+		expect(unattended.status).toBe("pending");
+		locked = true;
+		await expect(callTool("mail.send", { id: await draft("info@noir.be") }, { connectionId: "c1" })).rejects.toThrow(/locked/);
+	});
+
+	it("parks once the grant has ended, and refuses when the row is turned off", async () => {
+		const { grants, draft } = await setup();
+		const first = (await callTool("mail.send", { id: await draft("info@noir.be") }, { connectionId: "c1" })) as Parked;
+		await actions.approveWith(first.actionId, { scope: "conversation" });
+
+		await permissions.setPermissions({ send: "off" });
+		await expect(callTool("mail.send", { id: await draft("info@noir.be") }, { connectionId: "c1" })).rejects.toThrow(/turned off/);
+		await permissions.setPermissions({ send: "ask" });
+
+		grants.endAll("locked");
+		const after = (await callTool("mail.send", { id: await draft("info@noir.be") }, { connectionId: "c1" })) as Parked;
+		expect(after.status).toBe("pending");
+	});
+
+	it("does not cover a mailbox rule or a calendar subscription made under a live grant", async () => {
+		const { draft } = await setup();
+		const first = (await callTool("mail.send", { id: await draft("info@noir.be") }, { connectionId: "c1" })) as Parked;
+		await actions.approveWith(first.actionId, { scope: "conversation" });
+		const rule = (await callTool(
+			"mail.rules.create",
+			{
+				account_id: "x",
+				name: "Newsletters",
+				conditions: [{ kind: "text", field: "sender", test: "contains", value: "news@" }],
+				actions: [{ kind: "trash" }],
+			},
+			{ connectionId: "c1" },
+		).catch((cause: unknown) => ({ failed: String(cause) }))) as { status?: string; failed?: string };
+		// It is refused at once or parked, and either way it did not run under the grant.
+		expect(rule.status === "pending" || rule.failed !== undefined).toBe(true);
+		expect((await actions.list({ states: ["executed"] })).filter((action) => action.toolName === "mail.rules.create")).toEqual([]);
+	});
+});

@@ -108,6 +108,8 @@ export interface CallOptions {
 	source?: AgentActionSource;
 	/** The automation run a step belongs to, so a stopped run can resume. */
 	automationRunId?: string | null;
+	/** The connection (client) that made the call, so a grant can be tied to it. */
+	connectionId?: string | null;
 }
 
 /**
@@ -148,7 +150,7 @@ export async function callTool(
 				throw new ToolError("TOOL_FAILED", cause instanceof Error ? cause.message : String(cause));
 			}
 		}
-		const action = await actions.request({
+		const input = {
 			toolName: tool.name,
 			args,
 			summary: prepared?.summary ?? summaryFor(tool.name, tool.title, args),
@@ -156,7 +158,27 @@ export async function callTool(
 			seal: prepared?.seal ?? null,
 			source,
 			automationRunId: options.automationRunId ?? null,
+			connectionId: options.connectionId ?? null,
+		};
+
+		// A person's earlier yes may cover this one (decision 96). It is asked only
+		// now, after the gate parked the call and `prepare` accepted it, and the
+		// store itself refuses an automation and anything on the never-list.
+		const grantId = await permissions.grantCovering({
+			name: tool.name,
+			args,
+			source,
+			connectionId: options.connectionId ?? null,
 		});
+		if (grantId) {
+			try {
+				return await actions.runUnderGrant(input, grantId);
+			} catch (cause: unknown) {
+				throw new ToolError("TOOL_FAILED", cause instanceof Error ? cause.message : String(cause));
+			}
+		}
+
+		const action = await actions.request(input);
 		return pendingResultOf(action);
 	}
 

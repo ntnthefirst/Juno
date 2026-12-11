@@ -145,3 +145,22 @@ describe("parse helpers", () => {
 		expect(safeFilename(`${"x".repeat(200)}.pdf`)).toHaveLength(120);
 	});
 });
+
+describe("lists in a message", () => {
+	it("keeps the margin, the indent and a chosen marker, including a quoted one", () => {
+		const { document } = sanitiseHtml(
+			'<ul style="margin:0;padding-left:24px;list-style-type:square"><li>a</li></ul>' +
+				'<ul style="margin:0;padding-left:24px;list-style-type:&quot;- &quot;"><li>b</li></ul>' +
+				'<ol style="list-style-type:lower-alpha"><li>c</li></ol>',
+		);
+		expect(document).toContain('style="margin:0; padding-left:24px; list-style-type:square"');
+		expect(document).toContain("list-style-type:&quot;- &quot;");
+		expect(document).toContain('style="list-style-type:lower-alpha"');
+	});
+
+	it("still cuts a marker that would fetch a picture", () => {
+		const { document } = sanitiseHtml('<ul style="list-style-image:url(https://t.test/p.gif);margin:0"><li>a</li></ul>');
+		expect(document).not.toContain("t.test");
+		expect(document).toContain('style="margin:0"');
+	});
+});

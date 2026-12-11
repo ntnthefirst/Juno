@@ -278,6 +278,10 @@ export function registerMailIpc(): void {
 	ipcMain.handle("mail.outbox.files.addFromProject", (_event, outboxId: string, assetId: string) =>
 		outboxFiles.addFromProject(outboxId, assetId),
 	);
+	// The agent's way to the same files is mail.forward, which makes the draft and attaches them in one call.
+	ipcMain.handle("mail.outbox.files.addOriginals", (_event, outboxId: string, originalId: string) =>
+		outboxFiles.addOriginals(outboxId, originalId),
+	);
 	ipcMain.handle("mail.outbox.files.remove", (_event, fileId: string) => outboxFiles.remove(fileId));
 	ipcMain.handle("mail.outbox.files.setKeep", (_event, fileId: string, keep: boolean) =>
 		outboxFiles.setKeep(fileId, keep),

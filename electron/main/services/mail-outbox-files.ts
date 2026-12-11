@@ -34,6 +34,7 @@ import { now, uuidv7 } from "../db/columns";
 import { mailAttachments, mailMessages, mailOutbox, mailOutboxFiles } from "../db/schema";
 import { keepSentFile } from "./document-import";
 import * as outbox from "./mail-outbox";
+import { attachmentsOf, forwardedAttachments } from "./mail-original-files";
 import { attachmentPath } from "./mail-threads";
 import * as projectAssets from "./project-assets";
 import type { OutgoingAttachment } from "./mail-transport";
@@ -232,6 +233,87 @@ export async function addFromReceived(outboxId: string, attachmentId: string, db
 	return stageReceived(outboxId, file!, db);
 }
 
+/** Refuses a set of files that no mail server would take in one message, counting what the draft already holds. */
+function assertTogether(files: { size: number }[], alreadyOn: number, ending = ""): void {
+	const total = files.reduce((sum, file) => sum + file.size, 0) + alreadyOn;
+	if (total > MAX_OUTBOX_FILE_BYTES) {
+		throw new Error(`The attachments are larger than 25 MB together, which most mail servers refuse.${ending}`);
+	}
+}
+
+/**
+ * Puts files on a draft all or none: a file that fails takes the ones put on
+ * before it off again, so the draft never holds half of what was asked for.
+ */
+async function attachAll(outboxId: string, files: Received[], db: Db): Promise<MailOutboxMessage> {
+	const before = new Set(liveRows(outboxId, db).map((row) => row.id));
+	try {
+		for (const file of files) await stageReceived(outboxId, file, db);
+	} catch (cause) {
+		for (const row of liveRows(outboxId, db)) {
+			if (!before.has(row.id)) await remove(row.id, db).catch(() => undefined);
+		}
+		throw cause;
+	}
+	return messageOf(outboxId, db);
+}
+
+/**
+ * The files of the message being passed on, ready to copy: for a received
+ * message every attachment but its inline pictures (the choice a forward makes
+ * when nobody names any), and for something Juno sent that has not come back
+ * from the Sent folder the files it still holds a copy of.
+ */
+function originalFiles(originalId: string, db: Db): Received[] {
+	const received = db
+		.select({ id: mailMessages.id })
+		.from(mailMessages)
+		.where(and(eq(mailMessages.id, originalId), isNull(mailMessages.deletedAt)))
+		.get();
+	if (received) return receivedFiles(forwardedAttachments(originalId, db).map((row) => row.id), db);
+
+	const sent = db
+		.select({ id: mailOutbox.id, state: mailOutbox.state })
+		.from(mailOutbox)
+		.where(and(eq(mailOutbox.id, originalId), isNull(mailOutbox.deletedAt)))
+		.get();
+	if (!sent) throw new Error("That message does not exist.");
+	if (sent.state !== "queued" && sent.state !== "sending" && sent.state !== "sent") {
+		throw new Error("Only a message that has been sent can be forwarded. Open a draft to edit it.");
+	}
+	return liveRows(sent.id, db)
+		.filter((row) => row.relativePath)
+		.map((row) => {
+			const path = absolute(row.relativePath!);
+			if (!existsSync(path)) {
+				throw new Error(`"${row.fileName}" is no longer on this machine, so it cannot be passed on.`);
+			}
+			const size = statSync(path).size;
+			if (size > MAX_OUTBOX_FILE_BYTES) {
+				throw new Error(`"${row.fileName}" is larger than 25 MB, which most mail servers refuse. Share it another way.`);
+			}
+			return { id: row.id, filename: row.fileName, path, size, date: row.fileDate };
+		});
+}
+
+/**
+ * Puts the original's files on a forward the window has made a draft of, all
+ * or none. The window's counterpart of what `forward` does in one call for an
+ * agent: the same files, chosen by the same rule, and the same limit, counting
+ * what the draft already holds. A message with no files leaves the draft as it
+ * is. The draft must still be editable.
+ */
+export async function addOriginals(outboxId: string, originalId: string, db: Db = getDb()): Promise<MailOutboxMessage> {
+	outbox.requireEditable(outboxId, db);
+	const files = originalFiles(String(originalId ?? ""), db);
+	if (files.length === 0) return messageOf(outboxId, db);
+	assertTogether(
+		files,
+		liveRows(outboxId, db).reduce((sum, row) => sum + row.byteSize, 0),
+	);
+	return attachAll(outboxId, files, db);
+}
+
 /**
  * Passes a received message on to somebody else, as a draft, with the files it
  * came with: what `createReply` writes for a forward, plus a copy of each
@@ -252,12 +334,7 @@ export async function forward(input: MailForwardInput, db: Db = getDb()): Promis
 		.get();
 	if (!message) throw new Error("That message does not exist.");
 
-	const own = db
-		.select({ id: mailAttachments.id, isInline: mailAttachments.isInline, mimeType: mailAttachments.mimeType })
-		.from(mailAttachments)
-		.where(and(eq(mailAttachments.messageId, messageId), isNull(mailAttachments.deletedAt)))
-		.orderBy(asc(mailAttachments.createdAt), asc(mailAttachments.id))
-		.all();
+	const own = attachmentsOf(messageId, db);
 	let chosen: string[];
 	if (input.attachmentIds !== undefined) {
 		if (!Array.isArray(input.attachmentIds)) throw new Error("Pass the attachments as a list of ids.");
@@ -270,16 +347,10 @@ export async function forward(input: MailForwardInput, db: Db = getDb()): Promis
 	} else if (input.includeAttachments === false) {
 		chosen = [];
 	} else {
-		// The same reading of inline the reader uses: only a picture is ever inline.
-		chosen = own.filter((row) => !(row.isInline && row.mimeType.toLowerCase().startsWith("image/"))).map((row) => row.id);
+		chosen = forwardedAttachments(messageId, db).map((row) => row.id);
 	}
 	const files = receivedFiles(chosen, db);
-	const total = files.reduce((sum, file) => sum + file.size, 0);
-	if (total > MAX_OUTBOX_FILE_BYTES) {
-		throw new Error(
-			"The attachments are larger than 25 MB together, which most mail servers refuse. Pass attachment_ids with the ones to send.",
-		);
-	}
+	assertTogether(files, 0, " Pass attachment_ids with the ones to send.");
 
 	const draft = await outbox.createReply(
 		{
@@ -295,12 +366,11 @@ export async function forward(input: MailForwardInput, db: Db = getDb()): Promis
 		db,
 	);
 	try {
-		for (const file of files) await stageReceived(draft.id, file, db);
+		return await attachAll(draft.id, files, db);
 	} catch (cause) {
 		await outbox.remove(draft.id, db).catch(() => undefined);
 		throw cause;
 	}
-	return messageOf(draft.id, db);
 }
 
 function removeCopy(row: Pick<Row, "relativePath">): void {

@@ -25,13 +25,12 @@ import { requestOpenClient } from "../../lib/open-client";
 import { useContextMenu } from "../../lib/use-context-menu";
 import { messageOf } from "../../lib/errors";
 import { announceDocumentsChanged, describeOutcome, onDocumentsChanged, type ImportItem } from "../../lib/pdf-drop";
-import { useClickGate } from "../../lib/click-timing";
 import { fileTypeLabel } from "../../lib/file-type";
 import { FileQuickLook } from "../../components/FileQuickLook";
 import type { AttachmentDocument, DocumentPlace, SaveThreadAttachmentsResult, ThreadAttachments } from "@shared/types";
 import { AttachmentPlacePage } from "./AttachmentPlacePage";
 import { AddFilesFlow } from "../documents/AddFilesFlow";
-import { AttachmentSaveColumn } from "./AttachmentSaveColumn";
+import { AttachmentKeep } from "./AttachmentKeep";
 import { FileTypeIcon } from "../../components/FileTypeIcon";
 import { LinkPopover } from "./LinkPopover";
 import { PersonChip } from "./PersonChip";
@@ -151,13 +150,6 @@ export function MessageView({
 		const at = message.attachments.filter((a) => !a.isInline).findIndex((a) => a.id === id);
 		if (at >= 0) setPreviewAt(at);
 	};
-	// Opening in the default app where the sender is trusted and the file may be opened; a preview otherwise.
-	const openAttachment = (id: string) => {
-		const attachment = message.attachments.find((a) => a.id === id);
-		if (attachment && canOpenHere && isOpenableAttachment(attachment.filename)) void openFile(id);
-		else previewAttachment(id);
-	};
-	const attachmentClicks = useClickGate<string>({ single: previewAttachment, double: openAttachment });
 	const menu = useContextMenu();
 
 	useEffect(() => {
@@ -821,15 +813,16 @@ export function MessageView({
 										>
 											<button
 												type="button"
-												onClick={(event) => attachmentClicks.click(attachment.id, event.detail)}
-												// Space previews and Enter opens, as in Documents (decision 75), with no wait for a second press.
+												// A click, a double click, Space and Enter all open it in Juno, at once
+												// (decision 97). Its own app is in the preview's header and the menu.
+												onClick={(event) => {
+													if (event.detail <= 1) previewAttachment(attachment.id);
+												}}
 												onKeyDown={(event) => {
 													if (event.ctrlKey || event.metaKey || event.altKey) return;
 													if (event.key !== " " && event.key !== "Enter") return;
 													event.preventDefault();
-													attachmentClicks.cancel();
-													if (event.key === "Enter") openAttachment(attachment.id);
-													else previewAttachment(attachment.id);
+													previewAttachment(attachment.id);
 												}}
 												title={`Preview ${attachment.filename}`}
 												className="flex min-w-0 items-center gap-2 rounded-[var(--radius-sm)] text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus)]"
@@ -875,8 +868,8 @@ export function MessageView({
 							</ul>
 							<p className="mt-1 text-micro text-[var(--ink-faint)]">
 								{canOpenHere
-									? "Click to preview. A double click opens documents, images and media in your default app."
-									: "Click to preview. Trust the sender to open attachments in their app from here."}
+									? "Click to open. Its own app is in the preview's header and the right-click menu."
+									: "Click to open. Trust the sender to open attachments in their app from here."}
 							</p>
 						</div>
 					) : null}
@@ -1039,10 +1032,10 @@ export function MessageView({
 							</>
 						) : null;
 					}}
-					column={(file) => {
+					place={(file) => {
 						const attachment = visibleAttachments.find((entry) => entry.id === file.key);
 						return attachment ? (
-							<AttachmentSaveColumn
+							<AttachmentKeep
 								key={`${attachment.id}:${kept ? "read" : "reading"}`}
 								document={documentOf(attachment.id)}
 								onOpenDocument={openDocument}

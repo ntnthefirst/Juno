@@ -76,6 +76,8 @@ commit.
 | 62 | 7-Zip | 7z | What is inside, never unpacked; a locked header says so | archive |
 | 63 | RAR | rar | What is inside, never unpacked; a locked header says so | archive |
 | 64 | TAR and GZip | tar, gz, tgz | What is inside, read from the headers as the stream passes | archive |
+| 65 | bzip2 and xz | bz2, tbz2, xz, txz | What is inside a tar, read from its headers as the stream passes; a single file as one row sized from the index or by counting, with a ceiling | archive |
+| 66 | Kindle e-book | mobi, azw | Its chapters in order as one page, with only the pictures inside the book; a locked book, the Huffman compression and the KF8 layout say so | ebook |
 
 ## Not shown yet, and why
 
@@ -84,11 +86,9 @@ and otherwise a sentence that names the kind of file and offers Open.
 
 | # | Type | Extensions | What it would take |
 | --- | --- | --- | --- |
-| 65 | HEIC and HEIF photos | heic, heif | A decoder; the one that works is LGPL and carries HEVC, which is a decision |
-| 66 | Plain raw | raw | No header to say which camera wrote it |
-| 67 | Illustrator, EPS | ai, eps | A PostScript reader; Windows often has a thumbnail |
-| 68 | Kindle e-book | mobi | Its own format |
-| 69 | bzip2 and xz | bz2, xz | A decompressor for each |
+| 67 | HEIC and HEIF photos | heic, heif | A decoder; the one that works is LGPL and carries HEVC, which is a decision |
+| 68 | Plain raw | raw | No header to say which camera wrote it |
+| 69 | Illustrator, EPS | ai, eps | A PostScript reader; Windows often has a thumbnail |
 | 70 | InDesign | indd | Its own app |
 | 71 | Matroska, AVI, WMV and older video | mkv, avi, wmv, flv, mpg, mpeg, 3gp | Chromium does not play them |
 | 72 | WMA, AIFF and older audio | wma, aiff, aif, amr | Chromium does not play them |

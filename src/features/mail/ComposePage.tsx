@@ -19,8 +19,10 @@ import MessageEditor, { type MessageEditorHandle } from "./MessageEditor";
 import { useFileDrop } from "../../lib/use-file-drop";
 import { AttachMenu } from "./AttachMenu";
 import { AttachmentRows } from "./AttachmentRows";
+import { OriginalFilesRow } from "./OriginalFilesRow";
 import { RecipientField } from "./RecipientField";
 import { useDraftAttachments } from "./use-draft-attachments";
+import { useOriginalFiles, type ForwardedOriginal } from "./use-original-files";
 import { findShown } from "../../lib/shown";
 
 export type ComposeSeed = {
@@ -37,6 +39,12 @@ export type ComposeSeed = {
 	clientId?: string | null;
 	projectId?: string | null;
 	documentIds?: string[];
+	/**
+	 * The message being forwarded and what of it goes along. The draft is made
+	 * as the page opens so its files can be put on it, and it is taken away
+	 * again when the forward is closed unchanged.
+	 */
+	original?: ForwardedOriginal;
 	draft?: MailOutboxMessage;
 };
 
@@ -145,6 +153,11 @@ export function ComposePage({
 	}, [draftId]);
 
 	const editorRef = useRef<MessageEditorHandle>(null);
+	// Set once the person has changed the body, which is what tells a forward
+	// that was opened and closed again from one that was written. The lines the
+	// rules add on their own do not count.
+	const [bodyTouched, setBodyTouched] = useState(false);
+	const ruleEditing = useRef(false);
 
 	// Intros and outros. A kind is "auto" until the person takes it over, which is
 	// choosing a block, choosing none, or editing the line: after any of those the
@@ -227,7 +240,12 @@ export function ComposePage({
 					const next = found[kind];
 					const body = next?.block.body ?? null;
 					if (body === put) continue;
-					editor.setBlock(kind, body);
+					ruleEditing.current = true;
+					try {
+						editor.setBlock(kind, body);
+					} finally {
+						ruleEditing.current = false;
+					}
 					recordBlock(kind, next?.block.id ?? null, body);
 				}
 			})
@@ -295,6 +313,7 @@ export function ComposePage({
 	}, [addressKey]);
 
 	function editBody(text: string, html: string | null) {
+		if (!ruleEditing.current) setBodyTouched(true);
 		setBodyText(text);
 		setBodyHtml(html);
 	}
@@ -418,6 +437,16 @@ export function ComposePage({
 		onError: setError,
 	});
 
+	const originalFiles = useOriginalFiles({
+		original: seed.draft ? null : (seed.original ?? null),
+		documentIds,
+		onDocumentIds: setDocumentIds,
+		saved: savedMessage,
+		ensureDraft,
+		onSaved: setSavedMessage,
+		onError: setError,
+	});
+
 	const drop = useFileDrop((dropped) => void attachments.attachDropped(dropped), { acceptOwn: true });
 
 	async function handleSend() {
@@ -478,8 +507,40 @@ export function ComposePage({
 		onManage?.(saved, target);
 	}
 
+	// Whether this is a forward that has not been changed, which has nothing
+	// worth keeping: the draft made for its files goes with it.
+	const sameAddresses = (a: MailAddress[], b: MailAddress[] | undefined) =>
+		a.map((entry) => entry.address).join(",") === (b ?? []).map((entry) => entry.address).join(",");
+	const forwardUnchanged =
+		seed.original !== undefined &&
+		!seed.draft &&
+		savedMessage !== null &&
+		!bodyTouched &&
+		sameAddresses(to, seed.to) &&
+		sameAddresses(cc, seed.cc) &&
+		sameAddresses(bcc, seed.bcc) &&
+		subject === (seed.subject ?? "") &&
+		documentIds.join(",") === (seed.documentIds ?? []).join(",") &&
+		files.length === originalFiles.fileIds.length &&
+		files.every((file) => originalFiles.fileIds.includes(file.id));
+	const unchangedRef = useRef(false);
+	useEffect(() => {
+		unchangedRef.current = forwardUnchanged;
+	});
+
 	const handleClose = useCallback(async () => {
 		if (busy) return;
+		const draft = savedMessageRef.current;
+		if (unchangedRef.current && draft) {
+			try {
+				await window.juno.mail.outbox.remove(draft.id);
+			} catch (cause: unknown) {
+				setError(messageOf(cause));
+				return;
+			}
+			onClose();
+			return;
+		}
 		if (saveState === "pending") await persist(false);
 		onClose();
 	}, [busy, saveState, persist, onClose]);
@@ -605,7 +666,8 @@ export function ComposePage({
 								</Button>
 								<Button
 									variant="primary"
-									disabled={busy !== null || !canSend}
+									// Sending while the original's files are still being copied would leave them out.
+									disabled={busy !== null || !canSend || originalFiles.busy}
 									onClick={() => void handleSend()}
 								>
 									{busy === "send" ? "Sending" : "Send"}
@@ -647,7 +709,24 @@ export function ComposePage({
 						/>
 					</div>
 
-					<AttachmentRows attachments={attachments} onDocumentIds={setDocumentIds} />
+					<div className="flex flex-col empty:hidden">
+						{originalFiles.total > 0 ? (
+							<OriginalFilesRow
+								included={originalFiles.included}
+								count={originalFiles.count}
+								total={originalFiles.total}
+								bytes={originalFiles.bytes}
+								busy={originalFiles.busy}
+								onChange={originalFiles.setIncluded}
+							/>
+						) : null}
+						<AttachmentRows
+							attachments={attachments}
+							onDocumentIds={setDocumentIds}
+							originalFileIds={originalFiles.fileIds}
+							arriving={originalFiles.arriving}
+						/>
+					</div>
 
 					{error ? (
 						<p

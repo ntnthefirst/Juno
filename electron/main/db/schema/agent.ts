@@ -56,11 +56,17 @@ export const agentActions = sqliteTable(
 		/** What the service returned, JSON, once it ran. */
 		resultJson: text("result_json"),
 		error: text("error"),
+
+		/** The MCP connection that asked, so a grant can be tied to one client (decision 96). */
+		connectionId: text("connection_id"),
+		/** The grant it ran under. The grant itself lives in memory and is gone after a restart. */
+		grantId: text("grant_id"),
 	},
 	(t) => [
 		index("agent_actions_state_idx").on(t.state),
 		index("agent_actions_run_idx").on(t.automationRunId),
 		index("agent_actions_owner_idx").on(t.ownerId),
+		index("agent_actions_grant_idx").on(t.grantId),
 		index("agent_actions_deleted_idx").on(t.deletedAt),
 	],
 );
@@ -89,6 +95,8 @@ export const auditEvents = sqliteTable(
 		entityId: text("entity_id"),
 		/** The action this came from, for a call that went through the gate. */
 		actionId: text("action_id"),
+		/** The grant a call ran under, so an owner can see what one yes covered. */
+		grantId: text("grant_id"),
 		error: text("error"),
 	},
 	(t) => [
@@ -97,6 +105,7 @@ export const auditEvents = sqliteTable(
 		index("audit_events_tool_idx").on(t.toolName),
 		index("audit_events_entity_idx").on(t.entityType, t.entityId),
 		index("audit_events_deleted_idx").on(t.deletedAt),
+		index("audit_events_grant_idx").on(t.grantId),
 	],
 );
 

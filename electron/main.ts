@@ -1008,7 +1008,8 @@ if (!app.requestSingleInstanceLock()) {
 										bodyText: "Beste Laura,\n\nIn bijlage de aangepaste offerte.\n\nMet vriendelijke groeten,\nNathan",
 										clientId: target.id,
 									});
-									const sendRequest = (await callTool("mail.send", { id: offer.id }, { source: "mcp" })) as { status?: string };
+									// From a connected client, so the request offers a yes that covers more (decision 96).
+									const sendRequest = (await callTool("mail.send", { id: offer.id }, { source: "mcp", connectionId: "smoke-demo" })) as { status?: string };
 									if (sendRequest.status !== "pending") {
 										throw new Error(`Smoke: mail.send did not park: ${JSON.stringify(sendRequest)}`);
 									}
@@ -1175,14 +1176,17 @@ if (!app.requestSingleInstanceLock()) {
 							 * the one it expects and closes it.
 							 */
 							const newRecordUrls: string[] = [];
+							// Kept when the load starts, not when it ends: a step closes the window
+							// after a fixed pause, and on a busy machine that can be before it loaded.
 							app.on("browser-window-created", (_event, created) => {
-								created.webContents.on("did-finish-load", () => {
-									const url = created.webContents.getURL();
-									if (url.includes("#/new/")) newRecordUrls.push(url);
+								created.webContents.on("did-start-navigation", (details) => {
+									if (details.isMainFrame && details.url.includes("#/new/")) newRecordUrls.push(details.url);
 								});
 							});
 							const expectNewRecordWindow = async (kind: string, what: string, fragment = "") => {
-								for (let waited = 0; waited < 5000; waited += 250) {
+								// A new window takes longer than five seconds on a machine busy with
+								// something else, which failed whichever step came first.
+								for (let waited = 0; waited < 10000; waited += 250) {
 									if (newRecordUrls.some((url) => url.includes(`#/new/${kind}`) && url.includes(fragment))) break;
 									await new Promise((resolve) => setTimeout(resolve, 250));
 								}
@@ -1405,8 +1409,11 @@ if (!app.requestSingleInstanceLock()) {
 							// JUNO_SMOKE_ONLY=settings skips the walk over the screens and goes
 							// straight to the settings window, which is what a change to settings
 							// needs to look at and what the full walk makes eight minutes of waiting.
+							// JUNO_SMOKE_ONLY=mail does the same for the mailbox and the composer.
 							const screens = process.env.JUNO_SMOKE_ONLY === "settings"
 								? []
+								: process.env.JUNO_SMOKE_ONLY === "mail"
+								? ["Mail", "Drafts"]
 								: process.env.JUNO_SMOKE_DEMO
 								? [
 										"Reminders",
@@ -1662,6 +1669,41 @@ if (!app.requestSingleInstanceLock()) {
 										})()`,
 									);
 									if (shown !== "ok") throw new Error(`Smoke: agent requests ${shown}`);
+									// The send came from a connected client, so it offers a yes that
+									// covers more (decision 96). Picked, it says what it covers.
+									const offered = (await window.webContents.executeJavaScript(
+										`(async () => {
+											const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+											let group = null;
+											for (let i = 0; i < 30 && !group; i++) {
+												group = document.querySelector("main[data-shown] [role=radiogroup][aria-label='What your yes covers']");
+												if (!group) await wait(150);
+											}
+											if (!group) return "the send offers no wider yes";
+											const radios = [...group.querySelectorAll("[role=radio]")];
+											if (radios.length < 2) return "only " + radios.length + " choices";
+											if (radios[0].getAttribute("aria-checked") !== "true") return "the first choice is not the one picked";
+											radios[1].click();
+											await wait(500);
+											const card = group.closest("article");
+											if (!/Approve [0-9]+/.test(card.textContent)) return "the button does not say how many it approves";
+											card.scrollIntoView({ block: "center" });
+											await wait(500);
+											return "ok";
+										})()`,
+									)) as string;
+									if (offered !== "ok") throw new Error(`Smoke: agent grant choice ${offered}`);
+									for (const theme of ["light", "dark"] as const) {
+										nativeTheme.themeSource = theme;
+										await window.webContents.executeJavaScript(
+											`document.documentElement.setAttribute("data-theme", ${JSON.stringify(theme)})`,
+										);
+										await new Promise((r) => setTimeout(r, 450));
+										writeFileSync(joinPath(shotDir, `agent-grant-choice-${theme}.png`), (await capture(window.webContents)).toPNG());
+									}
+									await window.webContents.executeJavaScript(
+										`document.querySelector("main[data-shown] [role=radiogroup][aria-label='What your yes covers'] [role=radio]")?.click()`,
+									);
 								}
 								if (screen === "Projects") {
 									// The cards, with the cover the seed set. A card with no image
@@ -2144,8 +2186,12 @@ if (!app.requestSingleInstanceLock()) {
 											const made = await window.juno.clients.create({ name: "Notes smoke" });
 											window.__notesSmokeClient = made.id;
 											document.querySelector("nav button[data-nav=clients]").click();
-											await wait(900);
-											const row = [...document.querySelectorAll("main[data-shown] table tbody tr[data-list-row]")].find((el) => el.textContent.includes("Notes smoke"));
+											// The list reads again when it is shown, which a busy machine takes a while over.
+											let row = null;
+											for (let waited = 0; waited < 8000 && !row; waited += 250) {
+												row = [...document.querySelectorAll("main[data-shown] table tbody tr[data-list-row]")].find((el) => el.textContent.includes("Notes smoke"));
+												if (!row) await wait(250);
+											}
 											if (!row) return "no client row";
 											row.click();
 											await wait(700);
@@ -4573,10 +4619,18 @@ if (!app.requestSingleInstanceLock()) {
 											row.querySelector("[data-swipe-content]").dispatchEvent(new MouseEvent("dblclick", { bubbles: true, cancelable: true }));
 											await wait(500);
 											const strip = row.querySelector("[data-swipe-reveal]");
+											// A busy machine takes longer over the row's spring than the half second above.
+											for (let i = 0; i < 30 && [...strip.querySelectorAll("[data-swipe-action]")].some((action) => getComputedStyle(action).opacity !== "1"); i++) await wait(100);
 											const rest = row.querySelector("[data-swipe-content]").style.transform;
 											if (rest !== "translateX(-" + strip.offsetWidth + "px)") return "a double click left the row at " + (rest || "rest");
 											const actions = [...strip.querySelectorAll("[data-swipe-action]")];
-											if (actions.length !== 3 || actions.some((action) => getComputedStyle(action).opacity !== "1")) return "a double click did not show the row's three actions";
+											if (actions.length !== 3 || actions.some((action) => getComputedStyle(action).opacity !== "1")) {
+												let frames = 0;
+												const count = () => { frames += 1; requestAnimationFrame(count); };
+												requestAnimationFrame(count);
+												await wait(500);
+												return "a double click did not show the row's three actions: opacity " + actions.map((action) => getComputedStyle(action).opacity || "none").join(" ") + ", row " + (row.isConnected ? "in the list" : "replaced") + ", page " + document.visibilityState + ", " + frames + " frames in half a second";
+											}
 											return "ok";
 										})()`,
 									)) as string;
@@ -4586,6 +4640,7 @@ if (!app.requestSingleInstanceLock()) {
 										`(async () => {
 											window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
 											await new Promise((r) => setTimeout(r, 500));
+											for (let i = 0; i < 30 && document.querySelector("main[data-shown] ul li[data-swipe-row]").dataset.swiping === "true"; i++) await new Promise((r) => setTimeout(r, 100));
 											return document.querySelector("main[data-shown] ul li[data-swipe-row]").dataset.swiping === "true" ? "Escape did not close the row a double click opened" : "ok";
 										})()`,
 									)) as string;
@@ -4924,6 +4979,76 @@ if (!app.requestSingleInstanceLock()) {
 									);
 									if (dropped !== "ok") throw new Error(`Smoke: compose drop ${dropped}`);
 									await shoot("mail-compose-files");
+									// The marker of a list is chosen under its button, which grows a
+									// chevron while the caret is in a list. Each choice has to be on the
+									// list itself, and numbers have to turn it into the other kind.
+									const marked = await window.webContents.executeJavaScript(
+										`(async () => {
+											const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+											const editor = document.querySelector("[role=textbox][aria-label='Message']");
+											if (document.querySelector("button[aria-label='List marker']")) return "the marker can be chosen outside a list";
+											editor.focus();
+											const line = document.createElement("div");
+											line.textContent = "Teksten voor de homepage";
+											editor.prepend(line);
+											getSelection().collapse(line.firstChild, line.firstChild.length);
+											document.querySelector("button[aria-label='Bullet list']").click();
+											await wait(200);
+											if (getSelection().anchorOffset !== "Teksten voor de homepage".length) return "making a list moved the caret to " + getSelection().anchorOffset;
+											document.execCommand("insertParagraph");
+											document.execCommand("insertText", false, "Foto's van de zaak");
+											await wait(200);
+											const list = () => editor.querySelector("ul, ol");
+											if (!list() || list().tagName !== "UL" || list().children.length !== 2) return "no list of two lines: " + editor.innerHTML.slice(0, 300);
+											if (getComputedStyle(list()).listStyleType !== "disc") return "a new list shows " + getComputedStyle(list()).listStyleType;
+											const pick = async (name) => {
+												const chevron = document.querySelector("button[aria-label='List marker']");
+												if (!chevron) return "no chevron beside the list button";
+												chevron.click();
+												await wait(250);
+												const item = [...document.querySelectorAll("[role=menu][aria-label='List marker'] [role=menuitemradio]")].find((el) => el.textContent.trim().startsWith(name));
+												if (!item) return "no " + name + " in the menu";
+												item.click();
+												await wait(250);
+												return document.querySelector("[role=menu][aria-label='List marker']") ? "the menu stayed open" : "";
+											};
+											for (const [name, tag, type] of [
+												["Letters", "OL", "lower-alpha"],
+												["Numbers", "OL", "decimal"],
+												["Check", "UL", '"✓ "'],
+												["Dot", "UL", "disc"],
+												["Dash", "UL", '"- "'],
+											]) {
+												const wrong = await pick(name);
+												if (wrong) return wrong;
+												if (editor.querySelectorAll("ul, ol").length !== 1) return name + " split the list: " + editor.innerHTML.slice(0, 300);
+												const now = getComputedStyle(list()).listStyleType;
+												if (list().tagName !== tag || now !== type) return name + " gave a " + list().tagName + " with " + now;
+												if (list().children.length !== 2 || !list().lastChild.contains(getSelection().anchorNode)) return name + " left " + list().children.length + " lines in the list";
+											}
+											// The list button on its own changes the kind, and the dash does not go along.
+											document.querySelector("button[aria-label='Numbered list']").click();
+											await wait(200);
+											if (list().tagName !== "OL" || getComputedStyle(list()).listStyleType !== "decimal") return "a dashed list made numbered shows " + getComputedStyle(list()).listStyleType;
+											const dash = await pick("Dash");
+											if (dash) return dash;
+											document.querySelector("button[aria-label='List marker']").click();
+											await wait(300);
+											const checked = document.querySelector("[role=menuitemradio][aria-checked=true]");
+											return checked && checked.textContent.includes("Dash") ? "ok" : "the menu does not check the marker in use";
+										})()`,
+									);
+									if (marked !== "ok") throw new Error(`Smoke: list marker ${marked}`);
+									await shoot("mail-compose-list-marker");
+									const markerClosed = await window.webContents.executeJavaScript(
+										`(async () => {
+											document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+											await new Promise((r) => setTimeout(r, 300));
+											if (document.querySelector("[role=menu][aria-label='List marker']")) return "Escape left the menu open";
+											return document.querySelector("[role=textbox][aria-label='Message']") ? "ok" : "Escape closed the composer with the menu";
+										})()`,
+									);
+									if (markerClosed !== "ok") throw new Error(`Smoke: list marker ${markerClosed}`);
 									// A subject, then Escape, which is the composer's only way
 									// out since it became a full-screen form. Typing first is what
 									// gives autosave something to write, and the draft it leaves
@@ -4943,6 +5068,10 @@ if (!app.requestSingleInstanceLock()) {
 										})()`,
 									);
 									if (closed !== "ok") throw new Error(`Smoke: compose close ${closed}`);
+									const markedDraft = (await (await import("./main/services/mail-outbox")).list({})).find((message) => message.subject === "Smoke draft");
+									if (!markedDraft?.bodyHtml?.includes("list-style-type: &quot;- &quot;") || !markedDraft.bodyHtml.includes("padding-left: 24px")) {
+										throw new Error(`Smoke: the saved draft lost its list marker: ${markedDraft?.bodyHtml?.slice(0, 300)}`);
+									}
 
 									// A reply sent from Juno, with the Sent folder not synced yet. The
 									// reader has to list it from the outbox in the thread opened below.
@@ -5114,12 +5243,62 @@ if (!app.requestSingleInstanceLock()) {
 									);
 									if (offerOpened !== "ok") throw new Error(`Smoke: attachment save ${offerOpened}`);
 									await shoot("mail-attachment-save");
+									// The preview's header says where the file will be kept and keeps
+									// it there, with a menu to change the place (the column it replaced
+									// is gone).
+									const previewOf = `async () => {
+										const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+										const chip = document.querySelector("[data-attachment-chip] button[title^='Preview ']");
+										if (!chip) return "no preview button on the attachment";
+										chip.focus();
+										chip.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true }));
+										for (let i = 0; i < 30 && !document.querySelector("[data-full-preview]"); i++) await wait(100);
+										return document.querySelector("[data-full-preview]") ? "ok" : "Space opened no preview of the attachment";
+									}`;
+									const keepHeader = await window.webContents.executeJavaScript(
+										`(async () => {
+											const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+											const opened = await (${previewOf})();
+											if (opened !== "ok") return opened;
+											const frame = document.querySelector("[data-full-preview]");
+											if (frame.querySelector("aside")) return "the preview still has a column";
+											const picker = frame.querySelector("button[aria-label='Where to keep this file']");
+											if (!picker) return "no place to keep it in the header";
+											for (let i = 0; i < 20 && !picker.textContent.includes(${JSON.stringify(offerProject.name)}); i++) await wait(150);
+											if (!picker.textContent.includes(${JSON.stringify(offerProject.name)})) return "the place reads " + picker.textContent;
+											if (![...frame.querySelectorAll("button")].some((el) => el.textContent.trim() === "Keep")) return "no Keep beside the place";
+											picker.click();
+											await wait(400);
+											const menu = document.querySelector("[role='dialog'][aria-label='Where to keep it']");
+											if (!menu) return "the place opened no menu";
+											if (!menu.textContent.includes("Keep under no client, in Files")) return "the menu has no way to keep it in Files";
+											return "ok";
+										})()`,
+									);
+									if (keepHeader !== "ok") throw new Error(`Smoke: attachment preview ${keepHeader}`);
+									await shoot("mail-attachment-keep-menu");
+									const keepClosed = await window.webContents.executeJavaScript(
+										`(async () => {
+											const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+											document.querySelector("[data-popover-root]")?.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+											for (let i = 0; i < 20 && document.querySelector("[role='dialog'][aria-label='Where to keep it']"); i++) await wait(100);
+											if (document.querySelector("[role='dialog'][aria-label='Where to keep it']")) return "the place menu did not close";
+											document.querySelector("[data-full-preview] button[aria-label='Back to the message']")?.click();
+											for (let i = 0; i < 20 && document.querySelector("[data-full-preview]"); i++) await wait(100);
+											return document.querySelector("[data-full-preview]") ? "the preview did not close" : "ok";
+										})()`,
+									);
+									if (keepClosed !== "ok") throw new Error(`Smoke: attachment preview ${keepClosed}`);
 									const offerSaved = await window.webContents.executeJavaScript(
 										`(async () => {
 											const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 											document.querySelector("[data-attachment-chip] button[aria-label^='Save to ']").click();
-											for (let i = 0; i < 30 && !document.querySelector("[data-attachment-chip] button[title$=' in documents']"); i++) await wait(150);
-											if (!document.querySelector("[data-attachment-chip] button[title$=' in documents']")) return "no In documents mark after saving";
+											// The save reads the file in the worker to compare it with what is kept,
+											// which a busy machine takes several seconds over.
+											for (let i = 0; i < 80 && !document.querySelector("[data-attachment-chip] button[title$=' in documents']"); i++) await wait(150);
+											if (!document.querySelector("[data-attachment-chip] button[title$=' in documents']")) {
+												return "no In documents mark after saving, the chip reads " + (document.querySelector("[data-attachment-chip]")?.textContent.trim().slice(0, 80) ?? "nothing") + (document.querySelector("[role=dialog]") ? ", and a dialog is open" : "");
+											}
 											const toast = [...document.querySelectorAll("[data-toast]")].find((el) => el.textContent.includes("Saved"));
 											if (!toast || !toast.textContent.includes("Saved")) return "no toast saying it was saved, only: " + [...document.querySelectorAll("[data-toast]")].map((el) => el.textContent.trim().slice(0, 80)).join(" / ");
 											if (![...toast.querySelectorAll("button")].some((el) => el.textContent.trim() === "Show")) return "the toast has no Show";
@@ -5130,7 +5309,77 @@ if (!app.requestSingleInstanceLock()) {
 									const offerKept = (await smokeMailDocuments.forThread(offerThread.id)).attachments[0]?.document;
 									if (offerKept?.projectId !== offerProject.id) throw new Error("Smoke: the attachment was not kept under the conversation's project");
 									await shoot("mail-attachment-in-documents");
+									const keptHeader = await window.webContents.executeJavaScript(
+										`(async () => {
+											const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+											const opened = await (${previewOf})();
+											if (opened !== "ok") return opened;
+											const frame = document.querySelector("[data-full-preview]");
+											for (let i = 0; i < 20 && !frame.textContent.includes("Kept in"); i++) await wait(150);
+											if (!frame.textContent.includes("Kept in")) return "the header does not say where it was kept";
+											if (![...frame.querySelectorAll("button")].some((el) => el.textContent.trim() === "Open document")) return "no Open document in the header";
+											return "ok";
+										})()`,
+									);
+									if (keptHeader !== "ok") throw new Error(`Smoke: kept attachment preview ${keptHeader}`);
+									await shoot("mail-attachment-kept");
+									await window.webContents.executeJavaScript(
+										`document.querySelector("[data-full-preview] button[aria-label='Back to the message']")?.click()`,
+									);
 									console.log("SMOKE_DEMO attachment saved to the conversation's project in one click");
+									// A forward takes the original's files along, and one box leaves
+									// them out and puts them back. Closed unchanged it leaves no draft.
+									const draftsBefore = (await smokeOutbox.list({})).length;
+									const forwarded = await window.webContents.executeJavaScript(
+										`(async () => {
+											const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+											await wait(500);
+											const button = document.querySelector("button[aria-label='Forward']") ?? [...document.querySelectorAll("button")].find((el) => el.textContent.trim() === "Forward");
+											if (!button) return "no Forward";
+											button.click();
+											for (let i = 0; i < 40 && !document.querySelector("button[aria-label='Remove offerte-v2.pdf']"); i++) await wait(150);
+											const list = document.querySelector("ul[aria-label='Attachments']");
+											if (!list || !list.textContent.includes("offerte-v2.pdf") || !list.textContent.includes("From the original")) return "the original's file is not on the forward: " + (document.querySelector("[role=alert]")?.textContent ?? "no reason given");
+											const box = [...document.querySelectorAll("label")].find((el) => el.textContent.includes("Include the attachments of the original message"))?.querySelector("input");
+											if (!box) return "no box for the attachments";
+											if (!box.checked || box.disabled) return "the box does not say the files go along";
+											const outro = document.querySelector("[role=textbox][aria-label='Message'] [data-juno-block=outro]");
+											if (outro && outro.nextElementSibling?.textContent.trim()) return "the sign-off sits against the quote";
+											return "ok";
+										})()`,
+									);
+									if (forwarded !== "ok") throw new Error(`Smoke: forward ${forwarded}`);
+									await shoot("mail-forward-files");
+									const leftOut = await window.webContents.executeJavaScript(
+										`(async () => {
+											const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+											const box = () => [...document.querySelectorAll("label")].find((el) => el.textContent.includes("Include the attachments of the original message"))?.querySelector("input");
+											const file = () => document.querySelector("button[aria-label='Remove offerte-v2.pdf']");
+											box().click();
+											for (let i = 0; i < 40 && (file() || box().disabled); i++) await wait(100);
+											if (file()) return "the file stayed after the box was cleared";
+											if (box().checked) return "the box is still checked";
+											return "ok";
+										})()`,
+									);
+									if (leftOut !== "ok") throw new Error(`Smoke: forward ${leftOut}`);
+									await shoot("mail-forward-without-files");
+									const putBack = await window.webContents.executeJavaScript(
+										`(async () => {
+											const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+											const box = () => [...document.querySelectorAll("label")].find((el) => el.textContent.includes("Include the attachments of the original message"))?.querySelector("input");
+											box().click();
+											for (let i = 0; i < 40 && (!document.querySelector("button[aria-label='Remove offerte-v2.pdf']") || box().disabled); i++) await wait(100);
+											if (document.querySelectorAll("ul[aria-label='Attachments'] li").length !== 1) return "putting it back did not give one file";
+											await wait(1200);
+											document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+											await wait(900);
+											return document.querySelector("[role=textbox][aria-label='Message']") ? "Escape did not close the forward" : "ok";
+										})()`,
+									);
+									if (putBack !== "ok") throw new Error(`Smoke: forward ${putBack}`);
+									if ((await smokeOutbox.list({})).length !== draftsBefore) throw new Error("Smoke: a forward closed unchanged left a draft behind");
+									console.log("SMOKE_DEMO forward took the original's file along, left it out and put it back");
 								}
 								for (const theme of ["light", "dark"] as const) {
 									nativeTheme.themeSource = theme;
@@ -5762,7 +6011,8 @@ if (!app.requestSingleInstanceLock()) {
 												const button = document.querySelector("button[aria-label='" + label + "']");
 												if (!button) return "the calendar has no " + label + " button";
 												button.click();
-												for (let tries = 0; tries < 40 && !copy(); tries += 1) await wait(25);
+												// The copy is there a moment before its move starts on a busy machine.
+												for (let tries = 0; tries < 80 && !copy()?.getAnimations().length; tries += 1) await wait(25);
 												const moving = copy();
 												if (!moving) return "the calendar did not slide on " + label;
 												const length = Number(moving.getAnimations()[0]?.effect?.getTiming().duration);

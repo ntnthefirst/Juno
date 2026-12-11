@@ -6,6 +6,7 @@
  */
 import { gzipSync } from "node:zlib";
 import { afterEach, describe, expect, it } from "vitest";
+import { BZ_BOMB, BZ_TAR, BZ_TEXT, XZ_TAR, XZ_TEXT } from "./compressed-fixtures";
 import { familyOf, unshownReason } from "./file-kind";
 import { freshDb } from "./file-fixtures";
 import { configurePreview, preview as previewIn, previewForAgent as agentPreviewIn } from "./file-preview";
@@ -46,10 +47,11 @@ const RAR5 = Uint8Array.from([
 ]);
 
 describe("archives in the preview", () => {
-	it("knows every archive it lists as one family, and leaves bz2 and xz to say why not", () => {
-		for (const name of ["a.7z", "a.rar", "a.tar", "a.gz", "a.tgz", "a.tar.gz", "a.zip"]) expect(familyOf(name)).toBe("archive");
-		expect(familyOf("a.bz2")).toBe("other");
-		expect(unshownReason("a.xz")).toContain("another kind");
+	it("knows every archive it lists as one family", () => {
+		for (const name of ["a.7z", "a.rar", "a.tar", "a.gz", "a.tgz", "a.tar.gz", "a.zip", "a.bz2", "a.tar.bz2", "a.tbz2", "a.xz", "a.tar.xz", "a.txz"]) {
+			expect(familyOf(name)).toBe("archive");
+		}
+		expect(unshownReason("a.xz")).toContain("no preview");
 	});
 
 	it("lists a TAR as the table a ZIP gets", async () => {
@@ -80,6 +82,59 @@ describe("archives in the preview", () => {
 			["Name", "Size"],
 			["export.csv", "3.9 KB"],
 		]);
+	});
+
+	it("lists a tar.bz2 and a tar.xz as the table a tar.gz gets", async () => {
+		for (const [name, data] of [
+			["site.tar.bz2", BZ_TAR],
+			["site.txz", XZ_TAR],
+		] as const) {
+			const shown = await preview(bytes(name, data));
+			expect(shown.kind).toBe("table");
+			if (shown.kind !== "table") return;
+			expect(shown.sheets[0]?.name).toBe("site");
+			expect(shown.sheets[0]?.rows).toEqual([
+				["Name", "Size"],
+				["docs/readme.txt", "1.2 KB"],
+				["src/main.c", "33 bytes"],
+			]);
+		}
+	});
+
+	it("shows a plain bz2 and a plain xz as one row", async () => {
+		for (const [name, data] of [
+			["export.csv.bz2", BZ_TEXT],
+			["export.csv.xz", XZ_TEXT],
+		] as const) {
+			const shown = await preview(bytes(name, data));
+			expect(shown.kind).toBe("table");
+			if (shown.kind !== "table") return;
+			expect(shown.sheets[0]?.rows).toEqual([
+				["Name", "Size"],
+				["export.csv", "4.9 KB"],
+			]);
+		}
+	});
+
+	it("counts a 100 MB bzip2 whole while it is under the ceiling", async () => {
+		const shown = await preview(bytes("zeros.bz2", BZ_BOMB));
+		expect(shown.kind).toBe("table");
+		if (shown.kind !== "table") return;
+		expect(shown.sheets[0]?.truncatedRows).toBe(false);
+		expect(shown.sheets[0]?.rows[1]).toEqual(["zeros", "100 MB"]);
+	});
+
+	it("falls back with a sentence for a bzip2 or xz file that is damaged", async () => {
+		for (const name of ["kapot.bz2", "kapot.tar.xz", "kapot.xz"]) {
+			const shown = await preview(bytes(name, new Uint8Array(200).fill(5)));
+			expect(shown).toMatchObject({ kind: "none", reason: "This archive could not be read. Open it to see what is inside." });
+		}
+	});
+
+	it("gives an agent the files of a tar.xz", async () => {
+		const given = await previewForAgent(bytes("site.tar.xz", XZ_TAR));
+		expect(given.kind).toBe("table");
+		expect(given.sheets?.[0]?.rows[1]).toEqual(["docs/readme.txt", "1.2 KB"]);
 	});
 
 	it("lists a RAR from its block headers", async () => {

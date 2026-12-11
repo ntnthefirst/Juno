@@ -3273,6 +3273,30 @@ export interface MailReplySeed {
 	clientId: string | null;
 	/** The project the conversation is filed under, which the answer is filed under too. */
 	projectId: string | null;
+	/**
+	 * The message the files below belong to, for the composer to hand to
+	 * `mail.outbox.files.addOriginals`. Null when there is nothing to carry.
+	 */
+	originalId: string | null;
+	/**
+	 * What a forward can carry from the original: every attachment but its
+	 * inline pictures. Empty for an answer, which carries no files.
+	 */
+	originalFiles: MailOriginalFile[];
+	/**
+	 * Documents that were attached to the original, for passing on something
+	 * Juno sent that has not come back from the Sent folder. Empty otherwise.
+	 */
+	documentIds: string[];
+}
+
+/** One file of the message being forwarded, as the composer lists it before the draft has it. */
+export interface MailOriginalFile {
+	id: string;
+	name: string;
+	mimeType: string;
+	/** Bytes. */
+	size: number;
 }
 
 export interface MailOutboxListQuery {
@@ -3674,6 +3698,83 @@ export interface AgentAction extends Standard {
 	/** What the service returned once it ran, JSON. */
 	result: unknown;
 	error: string | null;
+	/** The connection (client) that made the request. Null for a request made before connections were recorded. */
+	connectionId: string | null;
+	/** The grant it ran under, when one person's yes covered it (decision 96). */
+	grantId: string | null;
+}
+
+/**
+ * How far one yes reaches (decision 96). "one" is today's behaviour and makes
+ * no grant. "batch" covers this tool for the same subject, now and for the
+ * grant's lifetime. "conversation" covers any grantable tool in the same row.
+ */
+export type AgentGrantScope = "one" | "batch" | "conversation";
+
+/** What a grant is limited to. The narrowest thing the request itself carries. */
+export type AgentGrantLimit =
+	| { kind: "clients"; clientIds: string[]; names: string[] }
+	| { kind: "recipients"; addresses: string[] }
+	| { kind: "account"; accountIds: string[]; names: string[] };
+
+/** What the person chose on Approve. A ceiling and a time are optional and bounded by the service. */
+export interface AgentApproveOptions {
+	scope?: AgentGrantScope;
+	/** How many actions the grant covers, this one included. */
+	ceiling?: number;
+	/** How long it lasts, in minutes. */
+	minutes?: number;
+}
+
+/** One choice beside Approve, with the words the request shows for it. */
+export interface AgentGrantOption {
+	scope: AgentGrantScope;
+	/** "This one only", "This and the rest of the batch", "Anything like it in this conversation". */
+	label: string;
+	/** The line under the label, or null for "this one only". */
+	detail: string | null;
+	/** The pieces of that line the window draws as controls: "sends", and "to clients of Noir koffiebar". Null for "this one only". */
+	unit: string | null;
+	subject: string | null;
+	/** What Approve does under this choice, in a sentence, shown before it is given. */
+	sentence: string;
+}
+
+/** The choices for one request. A kind that can never be granted offers only the first, with the reason. */
+export interface AgentGrantOptions {
+	actionId: string;
+	options: AgentGrantOption[];
+	/** Why only one option is offered, or null when the others are. */
+	reason: string | null;
+	/** What the options use unless the person changes them. */
+	defaultCeiling: number;
+	defaultMinutes: number;
+	maxCeiling: number;
+	maxMinutes: number;
+}
+
+/** A live grant, for the Agent tab. Never stored: it ends when Juno does. */
+export interface AgentGrant {
+	id: string;
+	/** The permission row it covers. */
+	row: AgentPermissionKind;
+	scope: Exclude<AgentGrantScope, "one">;
+	/** The one tool a batch covers, or null for a whole row. */
+	toolName: string | null;
+	limit: AgentGrantLimit;
+	/** "Up to 20 sends to clients of Noir koffiebar for 30 minutes". */
+	limitText: string;
+	used: number;
+	ceiling: number;
+	createdAt: Iso;
+	expiresAt: Iso;
+	/** "Ends if Juno locks or quits, or the agent disconnects". */
+	endsIf: string;
+	/** What the client called itself, or null when it is gone. */
+	clientName: string | null;
+	connectionId: string;
+	/** The requests done under it, oldest first, for "See what it did". */
+	actionIds: string[];
 }
 
 /** The kinds of record an agent's request can point at, which the window can name and open. */
@@ -3754,6 +3855,8 @@ export interface AuditEvent extends Standard {
 	entityType: string | null;
 	entityId: string | null;
 	actionId: string | null;
+	/** The grant the call ran under, when one person's yes covered it. */
+	grantId: string | null;
 	error: string | null;
 }
 

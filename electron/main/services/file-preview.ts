@@ -72,7 +72,8 @@ import { pictureFormatOf, type DecodedPicture } from "./picture-decode";
 import { FileReadError, readInWorker, type ReadOptions } from "./file-reader";
 import { PREVIEW_LIMITS, readableText, readIwork, readSheets } from "./file-text";
 import { iworkAppOf } from "./iwork-read";
-import { ebookBody, ebookAsText } from "./epub-read";
+import { ebookBody, ebookAsText, type EbookRead } from "./epub-read";
+import { isMobiBytes, KINDLE_SENTENCES } from "./mobi-read";
 import { XLS_PROTECTED, XLS_TOO_OLD } from "./xls-read";
 import { MAX_IMPORT_BYTES } from "./document-import";
 import { get as getDocument } from "./documents";
@@ -344,8 +345,39 @@ export async function wordToHtml(
 function reasonFor(error: unknown, otherwise: string): string {
 	if (error instanceof FileReadError) return error.message;
 	// The sentences a workbook reader writes for a person, which cross from the worker as they are.
-	if (error instanceof Error && [XLS_PROTECTED, XLS_TOO_OLD].includes(error.message)) return error.message;
+	if (error instanceof Error && [XLS_PROTECTED, XLS_TOO_OLD, ...KINDLE_SENTENCES].includes(error.message)) return error.message;
 	return otherwise;
+}
+
+/* ----------------------------------------------------------- e-books */
+
+/** A Kindle book, read by its own reader. An EPUB is a ZIP and is read by another. */
+function isKindle(fileName: string): boolean {
+	const extension = extensionOf(fileName);
+	return extension === "mobi" || extension === "azw";
+}
+
+/** An e-book read in the worker, or the sentence for why it could not be. */
+async function readBook(file: SourceFile, bytes: Uint8Array): Promise<EbookRead | string> {
+	const options = { fileName: file.name, transfer: ownBytes(file) };
+	const limit = PREVIEW_LIMITS.maxTextCharacters;
+	if (isKindle(file.name)) {
+		const unread = "This Kindle book could not be read. Open it in an e-book reader to see it.";
+		if (!isMobiBytes(bytes)) return unread;
+		try {
+			return await readInWorker({ kind: "kindle", limit }, bytes, options);
+		} catch (error) {
+			return reasonFor(error, unread);
+		}
+	}
+	if (!isZipBytes(bytes) || !zipWithin(bytes, ZIP_LIMITS.ebook)) {
+		return "This e-book is larger than Juno reads. Open it in an e-book reader to see it.";
+	}
+	try {
+		return await readInWorker({ kind: "ebook", limit }, bytes, options);
+	} catch (error) {
+		return reasonFor(error, "This e-book could not be read. Open it in an e-book reader to see it.");
+	}
 }
 
 /* ------------------------------------------------- pictures in files */
@@ -546,19 +578,9 @@ async function previewOf(file: SourceFile, family: FileFamily, options: FilePrev
 			}
 		}
 		case "ebook": {
-			const bytes = bytesOf(file);
-			if (!isZipBytes(bytes) || !zipWithin(bytes, ZIP_LIMITS.ebook)) {
-				return fallback(file, meta, "This e-book is larger than Juno reads. Open it in an e-book reader to see it.");
-			}
-			try {
-				const book = await readInWorker({ kind: "ebook", limit: PREVIEW_LIMITS.maxTextCharacters }, bytes, {
-					fileName: file.name,
-					transfer: ownBytes(file),
-				});
-				return pageFor(meta, book.title ?? file.name, ebookBody(book));
-			} catch (error) {
-				return fallback(file, meta, reasonFor(error, "This e-book could not be read. Open it in an e-book reader to see it."));
-			}
+			const book = await readBook(file, bytesOf(file));
+			if (typeof book === "string") return fallback(file, meta, book);
+			return pageFor(meta, book.title ?? file.name, ebookBody(book));
 		}
 		case "message": {
 			try {
@@ -725,18 +747,10 @@ export async function previewForAgent(source: FilePreviewSource, db: Db = getDb(
 		}
 	}
 	if (family === "ebook") {
-		const bytes = bytesOf(file);
-		if (!isZipBytes(bytes) || !zipWithin(bytes, ZIP_LIMITS.ebook)) return none;
-		try {
-			const book = await readInWorker({ kind: "ebook", limit: PREVIEW_LIMITS.maxTextCharacters }, bytes, {
-				fileName: file.name,
-				transfer: ownBytes(file),
-			});
-			const text = ebookAsText(book);
-			return { meta, kind, text: text || null, truncated: book.truncated, sheets: null };
-		} catch {
-			return none;
-		}
+		const book = await readBook(file, bytesOf(file));
+		if (typeof book === "string") return none;
+		const text = ebookAsText(book);
+		return { meta, kind, text: text || null, truncated: book.truncated, sheets: null };
 	}
 	if (family === "archive") {
 		const listed = await archiveSheetOf(file);

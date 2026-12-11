@@ -6,10 +6,12 @@ import type {
 	MailOutboxCounts,
 	MailOutboxMessage,
 	MailReplyMode,
+	MailReplySeed,
 	MailSyncStatus,
 	MailThreadIdsQuery,
 	MailThreadSummary,
 } from "@shared/types";
+import { EMPTY_LINE } from "@shared/mail-lines";
 import { BulkBar, type BulkAction } from "../../components/BulkBar";
 import { Button } from "../../components/Button";
 import { Dialog } from "../../components/Dialog";
@@ -80,6 +82,32 @@ function composeSeedOf(request: Extract<OpenTarget, { kind: "compose" }> | null)
 
 /** The widest horizon mail-accounts.ts accepts, which is ten years of mail. */
 const EVERYTHING_DAYS = 3650;
+
+/**
+ * What a reply's body starts with: the composer's own empty line, which the
+ * text is typed into, and one more that stays between it and the quote, so a
+ * reply typed here has the same lines as one an agent writes.
+ */
+const REPLY_START = EMPTY_LINE + EMPTY_LINE;
+
+/** A reply or forward seed as the composer starts from it. A forward also brings what it can carry of the original. */
+function composeSeedOfReply(seed: MailReplySeed): ComposeSeed {
+	return {
+		accountId: seed.accountId,
+		to: seed.to,
+		cc: seed.cc,
+		subject: seed.subject,
+		bodyText: `\n\n${seed.quotedText}`,
+		bodyHtml: `${REPLY_START}${seed.quotedHtml}`,
+		replyToMessageId: seed.replyToMessageId,
+		clientId: seed.clientId,
+		projectId: seed.projectId,
+		...(seed.documentIds.length > 0 ? { documentIds: seed.documentIds } : {}),
+		...(seed.originalId && seed.originalFiles.length + seed.documentIds.length > 0
+			? { original: { id: seed.originalId, files: seed.originalFiles, documentIds: seed.documentIds } }
+			: {}),
+	};
+}
 
 /** Where this window keeps whether the folders are shown. */
 const FOLDERS_KEY = "juno.mail.folders";
@@ -689,17 +717,7 @@ export function MailScreen() {
 	async function replyOutgoing(outboxId: string, mode: MailReplyMode) {
 		try {
 			const seed = await window.juno.mail.outbox.replySeedOutgoing(outboxId, mode);
-			setCompose({
-				accountId: seed.accountId,
-				to: seed.to,
-				cc: seed.cc,
-				subject: seed.subject,
-				bodyText: `\n\n${seed.quotedText}`,
-				bodyHtml: `<p><br></p>${seed.quotedHtml}`,
-				replyToMessageId: seed.replyToMessageId,
-				clientId: seed.clientId,
-				projectId: seed.projectId,
-			});
+			setCompose(composeSeedOfReply(seed));
 		} catch (cause: unknown) {
 			setNotice(messageOf(cause));
 		}
@@ -717,17 +735,7 @@ export function MailScreen() {
 	async function reply(messageId: string, mode: MailReplyMode) {
 		try {
 			const seed = await window.juno.mail.outbox.replySeed(messageId, mode);
-			setCompose({
-				accountId: seed.accountId,
-				to: seed.to,
-				cc: seed.cc,
-				subject: seed.subject,
-				bodyText: `\n\n${seed.quotedText}`,
-				bodyHtml: `<p><br></p>${seed.quotedHtml}`,
-				replyToMessageId: seed.replyToMessageId,
-				clientId: seed.clientId,
-				projectId: seed.projectId,
-			});
+			setCompose(composeSeedOfReply(seed));
 		} catch (cause: unknown) {
 			setNotice(messageOf(cause));
 		}

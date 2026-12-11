@@ -3,55 +3,60 @@ import { htmlToMarkdown, markdownToHtml } from "./mail-markdown";
 import { textToHtml } from "./mail-html";
 import { sanitiseHtml } from "./mail-sanitise";
 
-const P = '<p style="margin:0 0 12px 0;">';
+/** A line the way the composer writes it, and its empty line. */
+const d = (html: string) => `<div>${html}</div>`;
+const E = "<div><br></div>";
+
+/** The house style every list in a written message carries. */
+const lists = (html: string) => html.replace(/<(ul|ol)>/g, '<$1 style="margin:0;padding-left:24px;">');
 
 describe("markdownToHtml", () => {
-	it("makes paragraphs and line breaks the way textToHtml does", () => {
+	it("makes a line for each line and an empty line between blocks, the way textToHtml does", () => {
 		expect(markdownToHtml("Dag Jan,\nfijne dag\n\nTot snel")).toBe(
-			`${P}Dag Jan,<br>fijne dag</p>${P}Tot snel</p>`,
+			`${d("Dag Jan,")}${d("fijne dag")}${E}${d("Tot snel")}`,
 		);
 		expect(markdownToHtml("Dag\n\nTot snel")).toBe(textToHtml("Dag\n\nTot snel"));
 	});
 
 	it("writes bold, italic, bold italic and underline with the tags the editor writes", () => {
 		expect(markdownToHtml("**a** *b* ***c*** <u>d</u>")).toBe(
-			`${P}<b>a</b> <i>b</i> <b><i>c</i></b> <u>d</u></p>`,
+			d("<b>a</b> <i>b</i> <b><i>c</i></b> <u>d</u>"),
 		);
-		expect(markdownToHtml("**bold with *italic* inside**")).toBe(`${P}<b>bold with <i>italic</i> inside</b></p>`);
+		expect(markdownToHtml("**bold with *italic* inside**")).toBe(d("<b>bold with <i>italic</i> inside</b>"));
 	});
 
 	it("leaves stars that are not emphasis alone", () => {
-		expect(markdownToHtml("2 * 3 * 4")).toBe(`${P}2 * 3 * 4</p>`);
-		expect(markdownToHtml("a ** b")).toBe(`${P}a ** b</p>`);
-		expect(markdownToHtml("\\*not italic\\*")).toBe(`${P}*not italic*</p>`);
+		expect(markdownToHtml("2 * 3 * 4")).toBe(d("2 * 3 * 4"));
+		expect(markdownToHtml("a ** b")).toBe(d("a ** b"));
+		expect(markdownToHtml("\\*not italic\\*")).toBe(d("*not italic*"));
 	});
 
 	it("makes bullet and numbered lists, with one nested level", () => {
 		expect(markdownToHtml("- een\n- twee\n  - twee a\n  - twee b\n- drie")).toBe(
-			"<ul><li>een</li><li>twee<ul><li>twee a</li><li>twee b</li></ul></li><li>drie</li></ul>",
+			lists("<ul><li>een</li><li>twee<ul><li>twee a</li><li>twee b</li></ul></li><li>drie</li></ul>"),
 		);
-		expect(markdownToHtml("1. een\n2. twee")).toBe("<ol><li>een</li><li>twee</li></ol>");
+		expect(markdownToHtml("1. een\n2. twee")).toBe(lists("<ol><li>een</li><li>twee</li></ol>"));
 		expect(markdownToHtml("1. een\n   - sub\n2. twee")).toBe(
-			"<ol><li>een<ul><li>sub</li></ul></li><li>twee</li></ol>",
+			lists("<ol><li>een<ul><li>sub</li></ul></li><li>twee</li></ol>"),
 		);
 	});
 
 	it("ends a paragraph where a list starts", () => {
-		expect(markdownToHtml("Neem mee:\n- pen\n- papier")).toBe(`${P}Neem mee:</p><ul><li>pen</li><li>papier</li></ul>`);
+		expect(markdownToHtml("Neem mee:\n- pen\n- papier")).toBe(lists(`${d("Neem mee:")}<ul><li>pen</li><li>papier</li></ul>`));
 	});
 
 	it("keeps a list going over a blank line and splits on a change of kind", () => {
-		expect(markdownToHtml("- a\n\n- b")).toBe("<ul><li>a</li><li>b</li></ul>");
-		expect(markdownToHtml("- a\n1. b")).toBe("<ul><li>a</li></ul><ol><li>b</li></ol>");
+		expect(markdownToHtml("- a\n\n- b")).toBe(lists("<ul><li>a</li><li>b</li></ul>"));
+		expect(markdownToHtml("- a\n1. b")).toBe(lists("<ul><li>a</li></ul><ol><li>b</li></ol>"));
 	});
 
 	it("makes links from https and mailto only", () => {
 		expect(markdownToHtml("[site](https://example.com/a?b=1&c=2)")).toBe(
-			`${P}<a href="https://example.com/a?b=1&amp;c=2">site</a></p>`,
+			d('<a href="https://example.com/a?b=1&amp;c=2">site</a>'),
 		);
-		expect(markdownToHtml("[mail](mailto:jan@example.com)")).toBe(`${P}<a href="mailto:jan@example.com">mail</a></p>`);
+		expect(markdownToHtml("[mail](mailto:jan@example.com)")).toBe(d('<a href="mailto:jan@example.com">mail</a>'));
 		expect(markdownToHtml("[**vet**](https://example.com/x_(y))")).toBe(
-			`${P}<a href="https://example.com/x_(y)"><b>vet</b></a></p>`,
+			d('<a href="https://example.com/x_(y)"><b>vet</b></a>'),
 		);
 	});
 
@@ -69,7 +74,7 @@ describe("markdownToHtml", () => {
 		expect(html).toMatch(/^<blockquote style="[^"]+">/);
 		expect(html).toContain("eerste");
 		expect(html.match(/<blockquote/g)).toHaveLength(2);
-		expect(html).toContain(`${P}antwoord</p>`);
+		expect(html).toContain(`</blockquote>${E}${d("antwoord")}`);
 	});
 
 	it("escapes everything else, and accepts no raw HTML", () => {
@@ -102,7 +107,7 @@ describe("markdownToHtml", () => {
 		const html = markdownToHtml("Dag {{first_name}},\n\n[hier](https://a.test/{{first_name}})");
 		expect(html).toContain('<span data-juno-variable="first_name" contenteditable="false">First name</span>');
 		expect(html).toContain('<a href="https://a.test/{{first_name}}">hier</a>');
-		expect(markdownToHtml("{{unknown}}")).toBe(`${P}{{unknown}}</p>`);
+		expect(markdownToHtml("{{unknown}}")).toBe(d("{{unknown}}"));
 	});
 
 	it("is empty for an empty body", () => {

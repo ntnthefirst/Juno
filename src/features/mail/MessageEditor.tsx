@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from "react";
 import type { ComposeBlockKind, ComposeBlockVariable } from "@shared/types";
+import { LIST_STYLE } from "@shared/mail-list-style";
 import { chipHtml, VARIABLE_ATTRIBUTE, VARIABLE_NAMES } from "@shared/mail-variables";
-import { BoldIcon, ItalicIcon, LinkIcon, ListBulletIcon, NumberedListIcon, UnderlineIcon } from "@heroicons/react/24/outline";
+import { BoldIcon, ItalicIcon, LinkIcon, UnderlineIcon } from "@heroicons/react/24/outline";
 import { softStroke } from "../../components/icon-stroke";
 import { Button } from "../../components/Button";
 import { EmojiPicker } from "../../components/EmojiPicker";
@@ -12,6 +13,9 @@ import { useContextMenu } from "../../lib/use-context-menu";
 import { TOOLBAR_BUTTON, TOOLBAR_BUTTON_ACTIVE } from "../../components/toolbar-styles";
 import { escapeAttribute, isDrawable, REMOTE_IMAGE_NOTE } from "../../lib/remote-image";
 import { linesToHtml } from "./blocks/block-text";
+import { keepingSelection } from "./kept-selection";
+import { LIST_MARKERS, markerOf, type ListMarker } from "./list-marker";
+import { ListTool } from "./ListTool";
 
 /**
  * What the composer can ask of the body: the intro and the outro sit in marked
@@ -66,8 +70,24 @@ function textOf(element: HTMLElement): string {
 function outroAnchor(host: HTMLElement): Element | null {
 	const quote = [...host.children].find((child) => child.tagName === "BLOCKQUOTE");
 	if (!quote) return null;
+	// The line that introduces the quote is a line of its own (a `<p>` in drafts
+	// made before the composer's lines were used), never an empty one.
 	const before = quote.previousElementSibling;
-	return before && before.tagName === "P" ? before : quote;
+	if (!before || (before.tagName !== "DIV" && before.tagName !== "P")) return quote;
+	const intro = (before.textContent ?? "").trim() ? before : quote;
+	// The empty line over it keeps the quote apart from the answer, so the
+	// sign-off goes above that line, unless it is the only one to write on.
+	const gap = intro.previousElementSibling;
+	const isGap = gap !== null && !(gap.textContent ?? "").trim() && !gap.querySelector("img");
+	const above = isGap ? gap.previousElementSibling : null;
+	return isGap && above && !above.hasAttribute(BLOCK_ATTRIBUTE) ? gap : intro;
+}
+
+/** The innermost list a place in the message sits in. */
+function listAt(host: HTMLElement, node: Node | null): HTMLElement | null {
+	const element = node instanceof Element ? node : node?.parentElement;
+	const list = element?.closest<HTMLElement>("ul, ol") ?? null;
+	return list && host.contains(list) ? list : null;
 }
 
 type MessageEditorProps = {
@@ -129,6 +149,16 @@ function forMessage(value: string): string {
 		chip.removeAttribute(MISSING_ATTRIBUTE);
 		chip.removeAttribute("title");
 	});
+	// A recipient's client puts its own margin and indent on a bare list, so
+	// every list without a style of its own is written with the house one. A
+	// marker chosen in the toolbar is not such a style and stays behind it.
+	document.querySelectorAll<HTMLElement>("ul, ol").forEach((list) => {
+		const marker = list.style.listStyleType;
+		const own = list.getAttribute("style")?.trim() ?? "";
+		if (own && !(marker && list.style.length === 1)) return;
+		list.setAttribute("style", LIST_STYLE);
+		if (marker) list.style.listStyleType = marker;
+	});
 	return document.body.innerHTML;
 }
 
@@ -163,6 +193,7 @@ export default function MessageEditor({ text, html, onChange, toolbarStart, ref 
 	const [linkUrl, setLinkUrl] = useState("");
 	const [linkReady, setLinkReady] = useState(false);
 	const [activeFormats, setActiveFormats] = useState<Set<string>>(new Set());
+	const [activeMarker, setActiveMarker] = useState<ListMarker | null>(null);
 
 	// What the caret currently sits inside, so the toolbar can show it: a
 	// button stays highlighted for as long as typing there would still be
@@ -184,6 +215,8 @@ export default function MessageEditor({ text, html, onChange, toolbarStart, ref 
 		const anchorElement = anchor instanceof Element ? anchor : anchor?.parentElement;
 		if (anchorElement?.closest("a")) next.add("link");
 		setActiveFormats(next);
+		const list = listAt(host, anchor);
+		setActiveMarker(list ? markerOf(list.tagName === "OL", list.style.listStyleType) : null);
 	}, []);
 
 	useEffect(() => {
@@ -278,6 +311,56 @@ export default function MessageEditor({ text, html, onChange, toolbarStart, ref 
 	function exec(command: string, arg?: string) {
 		hostRef.current?.focus();
 		document.execCommand(command, false, arg);
+		update();
+	}
+
+	// The lists the selection starts and ends in, which is one list unless it
+	// was drawn over several.
+	function selectedLists(): HTMLElement[] {
+		const host = hostRef.current;
+		const selection = window.getSelection();
+		if (!host || !selection) return [];
+		const found = [listAt(host, selection.anchorNode), listAt(host, selection.focusNode)];
+		return [...new Set(found)].filter((list): list is HTMLElement => list !== null);
+	}
+
+	// The browser's own command changes the kind of the one line the caret is
+	// on and splits the list around it. A person means the list, so the list is
+	// what changes.
+	function setListKind(lists: HTMLElement[], ordered: boolean): HTMLElement[] {
+		return lists.map((list) => {
+			if ((list.tagName === "OL") === ordered) return list;
+			const next = document.createElement(ordered ? "ol" : "ul");
+			next.style.cssText = list.style.cssText;
+			// The marker belonged to the other kind.
+			next.style.listStyleType = "";
+			next.append(...list.childNodes);
+			list.replaceWith(next);
+			return next;
+		});
+	}
+
+	function toggleList(ordered: boolean) {
+		const host = hostRef.current;
+		if (!host) return;
+		host.focus();
+		const lists = selectedLists();
+		keepingSelection(host, () => {
+			if (lists.some((list) => (list.tagName === "OL") !== ordered)) setListKind(lists, ordered);
+			else document.execCommand(ordered ? "insertOrderedList" : "insertUnorderedList");
+		});
+		update();
+	}
+
+	function pickMarker(marker: ListMarker) {
+		const host = hostRef.current;
+		const choice = LIST_MARKERS.find((item) => item.id === marker);
+		if (!host || !choice) return;
+		host.focus();
+		const lists = selectedLists();
+		keepingSelection(host, () => {
+			for (const list of setListKind(lists, choice.ordered)) list.style.listStyleType = choice.type;
+		});
 		update();
 	}
 
@@ -404,26 +487,20 @@ export default function MessageEditor({ text, html, onChange, toolbarStart, ref 
 
 				<span aria-hidden className="mx-1 h-5 w-px bg-[var(--line-strong)]" />
 
-				<button
-					type="button"
-					aria-label="Bullet list"
-					aria-pressed={activeFormats.has("ul")}
-					title="Bullet list"
-					onClick={() => exec("insertUnorderedList")}
-					className={`${TOOLBAR_BUTTON}${activeFormats.has("ul") ? ` ${TOOLBAR_BUTTON_ACTIVE}` : ""}`}
-				>
-					<ListBulletIcon width={16} height={16} strokeWidth={softStroke(16)} aria-hidden />
-				</button>
-				<button
-					type="button"
-					aria-label="Numbered list"
-					aria-pressed={activeFormats.has("ol")}
-					title="Numbered list"
-					onClick={() => exec("insertOrderedList")}
-					className={`${TOOLBAR_BUTTON}${activeFormats.has("ol") ? ` ${TOOLBAR_BUTTON_ACTIVE}` : ""}`}
-				>
-					<NumberedListIcon width={16} height={16} strokeWidth={softStroke(16)} aria-hidden />
-				</button>
+				<ListTool
+					ordered={false}
+					active={activeFormats.has("ul")}
+					marker={activeMarker}
+					onToggle={() => toggleList(false)}
+					onPick={pickMarker}
+				/>
+				<ListTool
+					ordered
+					active={activeFormats.has("ol")}
+					marker={activeMarker}
+					onToggle={() => toggleList(true)}
+					onPick={pickMarker}
+				/>
 
 				<span aria-hidden className="mx-1 h-5 w-px bg-[var(--line-strong)]" />
 
@@ -488,7 +565,7 @@ export default function MessageEditor({ text, html, onChange, toolbarStart, ref 
 				onFocus={refreshActiveFormats}
 				onBlur={refreshActiveFormats}
 				data-placeholder="Write your message"
-				className="min-h-0 flex-1 overflow-y-auto bg-[var(--surface)] px-6 py-4 text-document text-[var(--ink)] outline-none empty:before:text-[var(--ink-faint)] empty:before:content-[attr(data-placeholder)] [&_a]:text-[var(--accent)] [&_a]:underline [&_[data-juno-variable]]:mx-0.5 [&_[data-juno-variable]]:inline-flex [&_[data-juno-variable]]:h-[22px] [&_[data-juno-variable]]:items-center [&_[data-juno-variable]]:rounded-[var(--radius-sm)] [&_[data-juno-variable]]:bg-[var(--accent-soft)] [&_[data-juno-variable]]:px-1.5 [&_[data-juno-variable]]:align-baseline [&_[data-juno-variable]]:text-sm [&_[data-juno-variable]]:font-[var(--weight-medium)] [&_[data-juno-variable]]:text-[var(--accent)] [&_[data-missing]]:bg-[var(--warn-soft)] [&_[data-missing]]:text-[var(--warn)] [&_img]:max-w-full [&_img]:rounded-[var(--radius-md)] [&_img[data-juno-src]]:inline-block [&_img[data-juno-src]]:min-h-12 [&_img[data-juno-src]]:min-w-32 [&_img[data-juno-src]]:border [&_img[data-juno-src]]:border-dashed [&_img[data-juno-src]]:border-[var(--line-strong)] [&_img[data-juno-src]]:bg-[var(--sunken)] [&_img[data-juno-src]]:p-2 [&_img[data-juno-src]]:text-sm [&_img[data-juno-src]]:text-[var(--ink-muted)]"
+				className="min-h-0 flex-1 overflow-y-auto bg-[var(--surface)] px-6 py-4 text-document text-[var(--ink)] outline-none empty:before:text-[var(--ink-faint)] empty:before:content-[attr(data-placeholder)] [&_a]:text-[var(--accent)] [&_a]:underline [&_ul]:list-disc [&_ol]:list-decimal [&_ul]:pl-6 [&_ol]:pl-6 [&_ul_ul]:list-[circle] [&_ol_ul]:list-[circle] [&_ul_ul_ul]:list-[square] [&_[data-juno-variable]]:mx-0.5 [&_[data-juno-variable]]:inline-flex [&_[data-juno-variable]]:h-[22px] [&_[data-juno-variable]]:items-center [&_[data-juno-variable]]:rounded-[var(--radius-sm)] [&_[data-juno-variable]]:bg-[var(--accent-soft)] [&_[data-juno-variable]]:px-1.5 [&_[data-juno-variable]]:align-baseline [&_[data-juno-variable]]:text-sm [&_[data-juno-variable]]:font-[var(--weight-medium)] [&_[data-juno-variable]]:text-[var(--accent)] [&_[data-missing]]:bg-[var(--warn-soft)] [&_[data-missing]]:text-[var(--warn)] [&_img]:max-w-full [&_img]:rounded-[var(--radius-md)] [&_img[data-juno-src]]:inline-block [&_img[data-juno-src]]:min-h-12 [&_img[data-juno-src]]:min-w-32 [&_img[data-juno-src]]:border [&_img[data-juno-src]]:border-dashed [&_img[data-juno-src]]:border-[var(--line-strong)] [&_img[data-juno-src]]:bg-[var(--sunken)] [&_img[data-juno-src]]:p-2 [&_img[data-juno-src]]:text-sm [&_img[data-juno-src]]:text-[var(--ink-muted)]"
 			/>
 			{menu.at ? <ContextMenu at={menu.at} items={editItems} onClose={menu.close} ariaLabel="Edit message" /> : null}
 		</div>

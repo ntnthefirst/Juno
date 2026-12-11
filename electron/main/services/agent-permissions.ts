@@ -17,6 +17,11 @@
  * whatever the level, because nobody is there to have chosen Allow for it
  * (.claude/rules/mcp.md section 5).
  *
+ * A call that parks may still run, once, if a person's earlier yes covers it:
+ * `grantCovering` asks the grant store (decision 96). That never changes a
+ * level, so a row that is Off still refuses and a locked row still parks for
+ * anything the grant does not cover.
+ *
  * **Every tool must be in the table.** `mcp/host.test.ts` fails when one is
  * not, and `rowOf` throws for one that is not, so a new tool cannot be added
  * and quietly run unclassified.
@@ -39,6 +44,7 @@ import type {
 	AgentPermissions,
 	AgentPermissionsView,
 } from "../../shared/types";
+import * as grants from "./agent-grants";
 import * as settings from "./settings";
 
 /** What a caller is told, in words that point at the setting. Code lets an adapter pick its own shape. */
@@ -459,6 +465,34 @@ export async function gate(input: GateInput): Promise<Verdict> {
  */
 export function isForbiddenInAutomation(toolName: string): boolean {
 	return toolName.startsWith("mail.rules.") && ROW_OF.get(toolName) !== "read";
+}
+
+export interface GrantCheckInput {
+	name: string;
+	args: Record<string, unknown>;
+	source: AgentActionSource;
+	/** The MCP connection that made the call. */
+	connectionId?: string | null;
+}
+
+/**
+ * A live grant that covers a call the gate parked, with its place taken.
+ *
+ * Called by the host only after `gate` said "park" and after the tool's own
+ * `prepare` accepted the call, so a grant never stretches over a request that
+ * could not run, and never over a row that is Off (the gate refuses that
+ * first). The never-list and automations are refused inside `match`, which is
+ * the same check the grant was made under (decision 96).
+ */
+export async function grantCovering(input: GrantCheckInput): Promise<string | null> {
+	const covering = await grants.match({
+		toolName: input.name,
+		row: rowOf(input.name),
+		args: input.args,
+		connectionId: input.connectionId,
+		source: input.source,
+	});
+	return covering?.id ?? null;
 }
 
 /** True for a tool in a row that can never be Allow. False for one nobody classified. */

@@ -36,7 +36,8 @@ import type { ToolListing } from "./host";
 
 export interface HttpServerDeps {
 	listTools: () => ToolListing[];
-	callTool: (name: string, args: Record<string, unknown>) => Promise<unknown>;
+	/** The connection id is the client whose token made the request, which a grant is tied to. */
+	callTool: (name: string, args: Record<string, unknown>, connectionId: string) => Promise<unknown>;
 	isLocked: () => boolean;
 	/** Reported to the client as the server's own version. */
 	version: string;
@@ -273,7 +274,8 @@ async function handleMcp(request: IncomingMessage, response: ServerResponse, met
 	if (!deps) return;
 
 	const token = bearerOf(request);
-	if (!connections.verifyToken(token)) {
+	const connection = connections.verifyToken(token);
+	if (!connection) {
 		const metadata = `${baseOf(request)}/.well-known/oauth-protected-resource/mcp`;
 		sendJson(
 			response,
@@ -307,7 +309,7 @@ async function handleMcp(request: IncomingMessage, response: ServerResponse, met
 		return;
 	}
 
-	const mcp = await buildMcpServer(deps);
+	const mcp = await buildMcpServer(deps, connection.id);
 	const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
 	response.on("close", () => {
 		void transport.close();
@@ -359,7 +361,7 @@ export function toolsAsListed(tools: ToolListing[]) {
 	}));
 }
 
-async function buildMcpServer(current: HttpServerDeps): Promise<Server> {
+async function buildMcpServer(current: HttpServerDeps, connectionId: string): Promise<Server> {
 	const instructions = (await current.instructions?.().catch(() => "")) || undefined;
 	const mcp = new Server(
 		{ name: "juno", version: current.version },
@@ -370,7 +372,7 @@ async function buildMcpServer(current: HttpServerDeps): Promise<Server> {
 
 	mcp.setRequestHandler(CallToolRequestSchema, async (call) => {
 		try {
-			const result = await current.callTool(call.params.name, call.params.arguments ?? {});
+			const result = await current.callTool(call.params.name, call.params.arguments ?? {}, connectionId);
 			return { content: contentOf(result) };
 		} catch (cause: unknown) {
 			return {

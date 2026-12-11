@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { Icon } from "../../components/Icon";
-import { useClickGate } from "../../lib/click-timing";
 import { listCommandFor, stepFor, type ListCommand } from "../../lib/list-keys";
 import {
 	clickSelection,
@@ -35,8 +34,8 @@ type ExplorerViewProps = {
 	onRename: (item: ExplorerItem, name: string) => void;
 	onRenameEnd: () => void;
 	cutKeys: ReadonlySet<string>;
-	/** A single click or Space previews; a double click or Enter opens. */
-	onActivate: (item: ExplorerItem, how: "preview" | "open") => void;
+	/** Opens it in Juno: a click, Space and Enter. */
+	onActivate: (item: ExplorerItem) => void;
 	/** Every list key the list does not answer itself: rename, delete, copy and the rest. */
 	onCommand: (command: ListCommand) => void;
 	onItemMenu: (item: ExplorerItem, event: MouseEvent) => void;
@@ -99,11 +98,11 @@ function carriesSomething(event: DragEvent): boolean {
 
 /**
  * The content of a folder, as a dense list or a grid of tiles, behaving like
- * the file manager it stands in for: a click selects and, held for a moment
- * so a double click is not mistaken for it, previews; a double click opens;
+ * the file manager it stands in for: a click selects and opens it in Juno at
+ * once, and a double click does the same and nothing more (decision 97).
  * Ctrl and Shift select without opening. The keys work while the list has
- * the focus: arrows move, Space previews, Enter opens, and the rest are
- * handed to the screen.
+ * the focus: arrows move, Space and Enter open, and the rest are handed to
+ * the screen.
  *
  * One row has the tab stop at a time (the focused one, or the first), so Tab
  * goes into the list once and out of it once.
@@ -146,16 +145,6 @@ export function ExplorerView({
 	const held = useMemo(() => new Set(selection.selected), [selection.selected]);
 	const stop = selection.focus !== null && byKey.has(selection.focus) ? selection.focus : (keys[0] ?? null);
 
-	const gate = useClickGate<string>({
-		single: (key) => {
-			const item = byKey.get(key);
-			if (item) onActivate(item, "preview");
-		},
-		double: (key) => {
-			const item = byKey.get(key);
-			if (item) onActivate(item, "open");
-		},
-	});
 
 	// How many tiles fit across, for the arrow keys in the grid: the tiles on
 	// the first row are the ones level with the first.
@@ -216,9 +205,8 @@ export function ExplorerView({
 			case "open":
 				if (!focused) return;
 				event.preventDefault();
-				gate.cancel();
 				if (!held.has(focused.key)) onSelection(selectOnly(focused.key));
-				onActivate(focused, command.kind);
+				onActivate(focused);
 				return;
 			default:
 				event.preventDefault();
@@ -239,21 +227,20 @@ export function ExplorerView({
 			onClick: (event: MouseEvent<HTMLElement>) => {
 				const toggle = event.ctrlKey || event.metaKey;
 				if (toggle || event.shiftKey) {
-					gate.cancel();
 					onSelection(clickSelection(selection, keys, item.key, { toggle, range: event.shiftKey }));
 					return;
 				}
 				onSelection(selectOnly(item.key));
-				gate.click(item.key, event.detail);
+				// One click, a double click and Enter all open it in Juno, at once (decision 97):
+				// its own app is in the preview's header and the right-click menu.
+				if (event.detail <= 1) onActivate(item);
 			},
 			onContextMenu: (event: MouseEvent<HTMLElement>) => {
-				gate.cancel();
 				if (!held.has(item.key)) onSelection(selectOnly(item.key));
 				onItemMenu(item, event);
 			},
 			onDragStart: (event: DragEvent<HTMLElement>) => {
 				if (!drag) return;
-				gate.cancel();
 				if (onDragOut?.(item, event)) return;
 				event.dataTransfer.setData(DRAG_TYPE, encodeDrag(drag));
 				event.dataTransfer.effectAllowed = "move";
@@ -347,7 +334,6 @@ export function ExplorerView({
 						rowSelector: "[data-explorer-item]",
 						idOf: (row) => row.getAttribute("data-explorer-item"),
 						onChange: (hits) => {
-							gate.cancel();
 							onSelection(bandSelection(base, hits, keys));
 						},
 						onEnd: () => undefined,

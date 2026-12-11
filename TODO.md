@@ -14,47 +14,6 @@ app and what still differs is listed at the end, with the reason it was left.
 Asked for on 2026-12-04. Each is drawn in the Figma file and agreed before any
 code is written.
 
-### 1. An approval that covers more than one action
-
-Today a person approves each thing an agent sends, signs, files or deletes,
-one at a time. A bulk call is already one request that lists every row, but
-nothing is remembered from one request to the next (decisions 44 and 57, and
-`.claude/rules/mcp.md` section 4: "No confirm once, apply to all. No remembered
-consent"). The owner wants that to give: one yes can cover a batch, such as
-twenty mails, or a stretch of work, such as one conversation with an agent.
-
-This replaces a rule, so it starts with a new decision that amends 44 and 57
-and rewrites that section. What the decision has to say:
-
-- **What a yes covers.** A grant is offered on the request itself, beside
-  Approve: this one only, the rest of this batch, or this conversation. It
-  names the permission row (send, file and so on), a ceiling on the count, and
-  what it is limited to (these recipients, this client, this project, this
-  account). Anything outside it parks as it does now.
-- **How it ends.** When the count is used up, after a set time, when Juno is
-  locked or quit, when the client disconnects, and whenever the owner ends it
-  from the Agent tab. It is never kept across a restart and never becomes a
-  setting.
-- **What it can never cover.** Proposed: signing, a permanent delete, mailbox
-  rules, calendar subscriptions, and anything an automation runs. Sending and
-  filing are what it is for. The owner picks the list.
-- **Where it is enforced.** In the service, with the gate
-  (`services/agent-actions.ts`, `services/agent-permissions.ts`), so IPC and
-  MCP read the same grant. No tool makes, widens or renews one: that is a
-  person in the window, as `agent.approve` is.
-- **What the owner still sees.** Every action done under a grant is in the
-  audit log with the grant it ran under, the Agent tab shows live grants with
-  what is left of each and a button to end it, and a mail sent this way is in
-  Sent like any other.
-- **Wording.** The request says what the yes covers in plain words before it
-  is given ("Send this and up to 19 more to clients of Noir koffiebar, for the
-  next 30 minutes").
-
-Then: the grant table or in-memory store (it does not outlive the run, so
-likely memory, with the audit rows in the database), the gate, the Agent tab,
-`host.test.ts` and the permission tests, the rules files, and release notes
-that say plainly what changed about approvals.
-
 ### 2. The rest of the hundred file types
 
 Decision 95 gave a preview to the kinds that fit a shape Juno already has:
@@ -71,7 +30,6 @@ Still to do, each drawn first where it shows something new:
   `libheif-js`) is LGPL-3.0, about 9 MB of WebAssembly, and carries the
   HEVC codec. Whether that ships in Juno is the owner's call; the code is a
   small step after it.
-- **bzip2, xz and Kindle books** (`.mobi`), each a reader of its own.
 - **JSON and XML folded and coloured.** They are shown as their source.
 - **3D.** STL, OBJ, PLY, 3MF, glTF and GLB with a viewer bundled in the
   window. A compressed GLB needs WebAssembly, which the content policy
@@ -83,23 +41,6 @@ Still to do, each drawn first where it shows something new:
   of them and checks its shape; the Markdown view, the player and the new
   pages have not yet been looked at by a person, and none was drawn in
   Figma first.
-
-### 3. An attachment's preview without the column beside it
-
-In Mail, an attachment's full preview has a column at its right for keeping
-it in Documents: the client, the project, the link to the conversation, and
-Add to project files (`features/mail/AttachmentSaveColumn.tsx`, placed by
-`MessageView.tsx` through `FullPreview`'s `column`). The owner wants the
-column gone and the same thing shown better. Nothing it does may be lost:
-keeping the file, choosing where, linking the conversation, opening the
-document it already is, and adding it to the project.
-
-Draw it first. One direction to try: the preview takes the whole width, and
-its header says where the file will be kept as one line ("Keep in Noir
-koffiebar, Website") with Keep beside it and a small menu to change the
-place, turning into "Kept in Noir koffiebar, open it" once it is. The same
-header then serves a document's and a project file's preview, which have no
-column today.
 
 ---
 
@@ -255,6 +196,26 @@ The file is read only from the code side. These are yours to draw or tidy.
 
 Nothing here needs a decision, only time.
 
+- **The conversation column beside an open mail runs the wrong way, and
+  arrives without a move.** `features/mail/ConversationPanel.tsx`, opened
+  from the "Show the conversation" button in `ThreadView.tsx`, lists the
+  messages oldest first, so the one just received or sent is at the foot and
+  the column has to be scrolled to find it. Put the newest at the top, with
+  the timeline drawn the same way down. Four things with it:
+  - The button uses the generic `panel` glyph, which reads as "a sidebar" and
+    says nothing about a conversation. It needs an icon of its own, a thread
+    or a stack of messages, drawn in Figma with the rest of the set.
+  - The column appears and disappears at once (`overviewOpen ? ... : null`).
+    It should open the way Mail's folders do, its grid track animated so the
+    message beside it makes room instead of jumping, with `--ease-smooth` and
+    `--duration-smooth`, and leave in 60% of that (styling.md section 5e).
+    Under reduced motion it fades, as everything else does.
+  - A row in it answers no swipe. It should take the same swipe as a
+    conversation in the list (`lib/use-swipe-reveal.ts`,
+    `components/SwipeAction.tsx`): Archive, Flag and Trash on the message, and
+    two fingers moved left over the column close it, as over the folders
+    (`lib/use-swipe.ts`).
+  - Draw the order, the icon and the motion in Figma first.
 - **Keeping a mail as a document has no place in the window.** An agent can
   (`documents.import_message`, decision 88) and a person cannot: the reader's
   "..." and the list's right-click menu have no "Keep as document". The
@@ -263,11 +224,6 @@ Nothing here needs a decision, only time.
   view passed along (`services/menu-registry.ts`, the `mail` kind), an IPC
   channel, and the place question for a conversation filed under nothing
   (`AttachmentPlacePage`). Draw the menu item first.
-- **Forward in the composer carries no attachments.** The window's Forward
-  starts from `replySeed`, which is text. `mail-outbox-files.forward` makes
-  the draft with the original's files on it and is what an agent calls
-  (`mail.forward`); pointing the Forward button at it changes what Forward
-  does for a person, so it waits for a yes.
 - **`documents.list` has no page.** It returns every document of the client,
   the project or the whole business, without bodies since 1.4.4. A limit in
   the service would also cut the window's list, which reads all of them, so

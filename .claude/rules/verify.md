@@ -54,10 +54,14 @@ is the first visit to each and `screen.again` a return to it, and
 `return.clients` leaves Clients for Mail and comes back, once from a scrolled
 list and once from an open client. It fails the run
 when a screen is still changing after nine seconds, which is a render loop, when it cannot find a record to open, which means the walk no longer matches the screen, and when a mode comes back without its scroll or its open record.
-Compare two runs line by line before and after a change that should be faster. Add
-`JUNO_SMOKE_FRONT=1` to keep the window above every other window for the run;
-without it, a window somebody covers produces stale captures (see the
-`capturePage` trap below). The run gives up after fifteen minutes; on a machine busy with something
+Compare two runs line by line before and after a change that should be faster.
+**A smoke run stays out of sight.** Its windows stand past the edge of the last
+screen, are never activated and have no taskbar button
+(`electron/main/smoke-quiet.ts`), so it can run while somebody works on the
+machine. A new window in the app gets this for free, as long as it is shown with
+`window.show()` and focused with `window.focus()`. `JUNO_SMOKE_FRONT=1` puts the
+windows on the screen, above everything else, for watching a run; it takes the
+screen and the keyboard, so use it only when the owner asks to see one. The run gives up after fifteen minutes; on a machine busy with something
 else, `JUNO_SMOKE_MINUTES=25` gives the demo walk more room without changing
 what counts as stuck.
 `JUNO_SMOKE_ONLY=mail` with the demo run walks only the mailbox and the composer
@@ -175,15 +179,16 @@ A clean typecheck is not proof a screen works.
   theme shows the previous frame, and the smoke run waits for two animation
   frames to avoid that. What the wait cannot fix is a window that is **occluded
   or minimised**: it is not composited at all, so no frame is produced and no
-  wait conjures one. A run under a window somebody clicked in front of writes a
-  folder where whole stretches of images are the same picture under different
-  names, every one of them plausible on its own.
+  wait conjures one, and a run writes a folder where whole stretches of images
+  are the same picture under different names, every one of them plausible on its
+  own. A smoke run's windows are past the edge of the screen, which Chromium
+  counts as occluded too, so `scripts/smoke.mjs` starts Juno with the switches
+  that turn that check off. Without them every capture is stale.
   **`npm run smoke` counts the identical images and says so at the end. Read
   that line before using any screenshot as evidence**, and if it reports
-  repeats, run it again with the window in front, or with
-  `JUNO_SMOKE_FRONT=1`, which puts it there and keeps it there. Two captures of
-  the same screen in the same state are identical too; check which ones repeat
-  before calling them stale.
+  repeats, look at which ones. Two captures of the same screen in the same
+  state are identical too. If they are stale, the display was probably off or
+  the session locked: run it again with both on.
 - **A smoke step that asks the page for an element gets the one on show.**
   The modes not on show are still in the page, hidden (decision 94), so a
   bare `document.querySelector` in a walk would find a row in a mode nobody

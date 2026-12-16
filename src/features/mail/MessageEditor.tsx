@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from "react";
-import type { ComposeBlockKind, ComposeBlockVariable } from "@shared/types";
+import type { ComposeBlockKind, ComposeBlockVariable, MailLineSpacing } from "@shared/types";
 import { LIST_STYLE } from "@shared/mail-list-style";
 import { chipHtml, VARIABLE_ATTRIBUTE, VARIABLE_NAMES } from "@shared/mail-variables";
 import { BoldIcon, ItalicIcon, LinkIcon, UnderlineIcon } from "@heroicons/react/24/outline";
@@ -96,6 +96,8 @@ type MessageEditorProps = {
 	onChange: (text: string, html: string | null) => void;
 	/** Drawn at the start of the toolbar, before the formatting buttons. */
 	toolbarStart?: ReactNode;
+	/** What Enter does: an empty line between paragraphs, or the next line. Settings, Mail, Writing. */
+	lineSpacing?: MailLineSpacing;
 	ref?: Ref<MessageEditorHandle>;
 };
 
@@ -168,7 +170,14 @@ function forMessage(value: string): string {
  * around the body itself, so it reads as the page continuing rather than a
  * box sitting on it.
  */
-export default function MessageEditor({ text, html, onChange, toolbarStart, ref }: MessageEditorProps) {
+export default function MessageEditor({
+	text,
+	html,
+	onChange,
+	toolbarStart,
+	lineSpacing = "spaced",
+	ref,
+}: MessageEditorProps) {
 	const hostRef = useRef<HTMLDivElement>(null);
 	const toolbarRef = useRef<HTMLDivElement>(null);
 	const savedRangeRef = useRef<Range | null>(null);
@@ -428,6 +437,32 @@ export default function MessageEditor({ text, html, onChange, toolbarStart, ref 
 		},
 	];
 
+	/**
+	 * Enter with spaced lines starts a paragraph with an empty line over it,
+	 * made of the same two pieces every line is (shared/mail-lines.ts), so it
+	 * reads the same in any mail client. Shift and Enter is the browser's own
+	 * line break and stays close. A list, a quote, an intro or outro and an
+	 * empty line keep what Enter always did: a new item, or one line more.
+	 */
+	function handleKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
+		if (lineSpacing !== "spaced" || event.key !== "Enter" || event.nativeEvent.isComposing) return;
+		if (event.shiftKey || event.ctrlKey || event.metaKey || event.altKey) return;
+		const host = hostRef.current;
+		const selection = window.getSelection();
+		if (!host || !selection || selection.rangeCount === 0 || !host.contains(selection.anchorNode)) return;
+		const anchor = selection.anchorNode;
+		const element = anchor instanceof Element ? anchor : anchor?.parentElement;
+		if (!element || listAt(host, anchor)) return;
+		if (element.closest(`blockquote, [${BLOCK_ATTRIBUTE}]`)) return;
+		const line = element === host ? null : element.closest("div, p");
+		const lineText = line && host.contains(line) ? (line.textContent ?? "") : (anchor?.textContent ?? "");
+		const hasPicture = line instanceof Element && line.querySelector("img") !== null;
+		if (!lineText.trim() && !hasPicture) return;
+		event.preventDefault();
+		document.execCommand("insertParagraph");
+		document.execCommand("insertParagraph");
+	}
+
 	function handlePaste(event: React.ClipboardEvent<HTMLDivElement>) {
 		const image = [...event.clipboardData.items].find((item) => item.type.startsWith("image/"));
 		if (!image) return;
@@ -558,6 +593,7 @@ export default function MessageEditor({ text, html, onChange, toolbarStart, ref 
 				aria-label="Message"
 				aria-multiline="true"
 				onInput={update}
+				onKeyDown={handleKeyDown}
 				onPaste={handlePaste}
 				onContextMenu={openEditMenu}
 				onKeyUp={refreshActiveFormats}

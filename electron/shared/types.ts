@@ -673,10 +673,16 @@ export type SettingsSection = "general" | "business" | "mail" | "documents" | "s
 
 /**
  * Somewhere inside a settings tab a screen can send you, beyond the tab: the
- * Add calendar page, or a new rule on one mail account's page. Both live on
- * the Mail accounts tab.
+ * Add calendar page or a new rule on one mail account's page, which are on
+ * Mail, Accounts, and the intros and outros, one of them or a new one of a
+ * kind, which are on Mail, Intros and outros.
  */
-export type SettingsTarget = { kind: "add-calendar" } | { kind: "new-rule"; accountId: string };
+export type SettingsTarget =
+	| { kind: "add-calendar" }
+	| { kind: "new-rule"; accountId: string }
+	| { kind: "blocks" }
+	| { kind: "block"; blockId: string }
+	| { kind: "new-block"; blockKind: ComposeBlockKind };
 
 /** The four records that are made in a small window of their own (decision 60). */
 export type NewRecordKind = "event" | "client" | "project" | "reminder";

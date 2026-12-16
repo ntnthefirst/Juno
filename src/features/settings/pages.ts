@@ -1,4 +1,4 @@
-import type { SettingsSection } from "@shared/types";
+import type { SettingsSection, SettingsTarget } from "@shared/types";
 import type { IconName } from "../../components/Icon";
 
 /**
@@ -24,7 +24,9 @@ export type SettingsPageId =
 	| "details"
 	| "contact"
 	| "accounting"
-	| "mail"
+	| "accounts"
+	| "writing"
+	| "intros"
 	| "statuses"
 	| "signature"
 	| "certificate"
@@ -59,7 +61,7 @@ export type SettingsGroup = {
 export const GROUPS: SettingsGroup[] = [
 	{ id: "general", label: "General", icon: "settings" },
 	{ id: "business", label: "Your business", icon: "client" },
-	{ id: "mail", label: "Mail accounts", icon: "mail" },
+	{ id: "mail", label: "Mail", icon: "mail" },
 	{ id: "documents", label: "Documents", icon: "documents" },
 	{ id: "security", label: "Security and data", icon: "lock" },
 	{ id: "mcp", label: "MCP", icon: "agent" },
@@ -76,7 +78,9 @@ export const PAGES: SettingsPage[] = [
 	{ id: "contact", group: "business", label: "Emails and phones", anchors: ["owner-emails", "owner-phones"], solo: false },
 	{ id: "accounting", group: "business", label: "Accounting", anchors: ["accounting"], solo: true },
 
-	{ id: "mail", group: "mail", label: "Mail accounts", anchors: ["mail-accounts", "calendar-subscriptions", "mail-rules", "mail-rule-history", "mail-folders", "removed-accounts"], solo: false },
+	{ id: "accounts", group: "mail", label: "Accounts", anchors: ["mail-accounts", "calendar-subscriptions", "mail-rules", "mail-rule-history", "mail-folders", "removed-accounts"], solo: false },
+	{ id: "writing", group: "mail", label: "Writing", anchors: ["mail-writing"], solo: true },
+	{ id: "intros", group: "mail", label: "Intros and outros", anchors: ["mail-blocks"], solo: true },
 
 	{ id: "statuses", group: "documents", label: "Statuses and labels", anchors: ["reference"], solo: true },
 	{ id: "signature", group: "documents", label: "Signature image", anchors: ["documents-folder", "signature"], solo: false },
@@ -124,4 +128,10 @@ export function firstPageOf(group: SettingsSection): SettingsPageId {
 /** The page that draws a section, or null for an anchor nothing draws. */
 export function pageOfAnchor(anchor: string): SettingsPage | null {
 	return PAGES.find((page) => page.anchors.includes(anchor)) ?? null;
+}
+
+/** Where a screen's request lands: the intros page for a block, the group's first page otherwise. */
+export function pageForTarget(group: SettingsSection, target: SettingsTarget | null): SettingsPageId {
+	if (target?.kind === "blocks" || target?.kind === "block" || target?.kind === "new-block") return "intros";
+	return firstPageOf(group);
 }

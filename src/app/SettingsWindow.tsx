@@ -11,10 +11,12 @@ import { DocumentsFolderSection } from "../features/settings/DocumentsFolderSect
 import { CertificateSection } from "../features/settings/CertificateSection";
 import { LockSection } from "../features/settings/LockSection";
 import { MailSection } from "../features/settings/MailSection";
+import { IntrosPage } from "../features/settings/blocks/IntrosPage";
+import { WritingSection } from "../features/settings/WritingSection";
 import { OnboardingSection } from "../features/settings/OnboardingSection";
 import { OwnerSection } from "../features/settings/OwnerSection";
 import { PageHeader } from "../features/settings/PageHeader";
-import { firstPageOf, pageById, pageOfAnchor, type SettingsPageId } from "../features/settings/pages";
+import { firstPageOf, pageById, pageForTarget, pageOfAnchor, type SettingsPageId } from "../features/settings/pages";
 import { ReferenceSection } from "../features/settings/ReferenceSection";
 import { SearchResults } from "../features/settings/SearchResults";
 import { searchSettings, resultId, type SettingEntry } from "../features/settings/search";
@@ -54,7 +56,7 @@ type SettingsWindowProps = {
  */
 export function SettingsWindow({ initialSection, initialTarget }: SettingsWindowProps) {
 	const [theme, setTheme] = useTheme();
-	const [page, setPage] = useState<SettingsPageId>(firstPageOf(initialSection ?? "general"));
+	const [page, setPage] = useState<SettingsPageId>(() => pageForTarget(initialSection ?? "general", initialTarget));
 	const [toast, setToast] = useState<string | null>(null);
 	const [query, setQuery] = useState("");
 	const [active, setActive] = useState(0);
@@ -102,6 +104,9 @@ export function SettingsWindow({ initialSection, initialTarget }: SettingsWindow
 	function goToPage(id: SettingsPageId) {
 		setQuery("");
 		setPage(id);
+		// What a screen asked for was done when it was shown. Coming back to the
+		// page later starts from its list.
+		setTarget(null);
 		main.current?.scrollTo({ top: 0 });
 	}
 
@@ -165,8 +170,8 @@ export function SettingsWindow({ initialSection, initialTarget }: SettingsWindow
 		() =>
 			window.juno.window.onShowSection((group, next) => {
 				setQuery("");
-				setPage(firstPageOf(group));
-				if (next) setTarget({ value: next, nonce: Date.now() });
+				setPage(pageForTarget(group, next));
+				setTarget(next ? { value: next, nonce: Date.now() } : null);
 			}),
 		[],
 	);
@@ -217,8 +222,10 @@ export function SettingsWindow({ initialSection, initialTarget }: SettingsWindow
 						/>
 					) : (
 						<SoloSectionContext.Provider value={current.solo}>
-							{page === "mail" ? (
+							{page === "accounts" ? (
 								<MailSection onSaved={setToast} page={current} target={target} />
+							) : page === "intros" ? (
+								<IntrosPage onSaved={setToast} page={current} target={target} />
 							) : (
 								<div className={PAGE_PADDING}>
 									<PageHeader page={current} />
@@ -252,7 +259,7 @@ type PageBodyProps = {
 	onNotice: (message: string) => void;
 };
 
-/** What each page holds. The mail page is drawn by the window, since it takes its own edges. */
+/** What each page holds. Accounts and Intros and outros are drawn by the window, since they take their own edges. */
 function PageBody({ page, theme, onTheme, onNotice }: PageBodyProps): ReactNode {
 	switch (page) {
 		case "appearance":
@@ -309,7 +316,10 @@ function PageBody({ page, theme, onTheme, onNotice }: PageBodyProps): ReactNode 
 			return <PermissionsPanel onNotice={onNotice} />;
 		case "mcp-instructions":
 			return <InstructionsPanel onNotice={onNotice} />;
-		case "mail":
+		case "writing":
+			return <WritingSection onSaved={onNotice} />;
+		case "accounts":
+		case "intros":
 			return null;
 	}
 }

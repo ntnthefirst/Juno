@@ -3825,3 +3825,31 @@ kept from the message it came in, which is where it belongs.
 dot, which would leave only the markers every client knows; or an owner who
 clears the box on most forwards, which would make leaving the files out the
 start.
+
+## 99. Mail in settings is three pages, and Enter leaves a line
+
+Amends decision 66 and the manage page it added in Mail. The Mail accounts
+group in settings becomes Mail, with three pages in this order: Accounts,
+which is everything the old page held, Writing, and Intros and outros.
+
+- **Intros and outros are edited in settings.** They were edited on a page
+  that took the mail screen, and the composer was closed and reopened around
+  it. The right-click menu on the intro and outro buttons now opens settings
+  on Intros and outros, on the block or the new one it named, and the message
+  stays open behind the modal window. The composer reads the blocks again
+  when the window closes. New intro or outro in Mail's New menu opens the
+  same page. The list keeps its order rules: drag, or Alt with an arrow, and
+  the higher one wins.
+- **Enter follows a setting.** Writing holds Line spacing, Spaced or Close,
+  Spaced by default. Spaced makes Enter start a paragraph with an empty line
+  above it, made of the same two pieces as any line (decision 98), so it
+  reads the same in every mail client. Close is a line at a time. Shift and
+  Enter is always the next line, so either choice can still write the other.
+  In a list, a quote, an intro or outro and on an empty line, Enter does what
+  it did before. The value is in the settings file (`mailWriting`), and an
+  agent reads it with `mail.writing.get` to space a draft the same way.
+
+**What would reverse this:** an owner who edits a block while writing a mail
+often enough that a modal window over the message is in the way, which would
+bring back a page in Mail beside the composer; or recipients whose client
+draws the empty line as a large gap, which would make the space a margin.

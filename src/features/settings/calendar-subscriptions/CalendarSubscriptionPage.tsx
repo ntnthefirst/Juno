@@ -159,7 +159,7 @@ export function CalendarSubscriptionPage({ subscription, onClose, onSaved }: Cal
 		<FormPage
 			title={subscription ? "Edit calendar" : "Add calendar"}
 			onBack={onClose}
-			backLabel="Mail accounts"
+			backLabel="Accounts"
 			description={
 				subscription
 					? "Juno fetches this calendar on its own. Its events cannot be changed here."

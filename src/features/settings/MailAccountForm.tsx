@@ -275,7 +275,7 @@ export function MailAccountForm({ account, onClose, onSaved }: MailAccountFormPr
 		<FormPage
 			title={account ? "Edit mail account" : "Add mail account"}
 			onBack={onClose}
-			backLabel="Mail accounts"
+			backLabel="Accounts"
 			steps={STEPS}
 			step={step}
 			onStep={setStep}
@@ -319,7 +319,7 @@ export function MailAccountForm({ account, onClose, onSaved }: MailAccountFormPr
 						{account?.authKind === "microsoft" ? (
 							<p className="text-sm text-[var(--ink-muted)] sm:col-span-2">
 								This account signs in through Microsoft and has no password here. When Microsoft asks
-								again, Mail accounts shows Sign in again.
+								again, Accounts shows Sign in again.
 							</p>
 						) : (
 							<div className="sm:col-span-2">

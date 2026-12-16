@@ -283,7 +283,7 @@ export async function recordSync(
 }
 
 function signInAgainMessage(email: string): string {
-	return `Microsoft asks ${email} to sign in again. Open Mail accounts in Settings and press Sign in again.`;
+	return `Microsoft asks ${email} to sign in again. Open Settings, Mail, Accounts and press Sign in again.`;
 }
 
 /**

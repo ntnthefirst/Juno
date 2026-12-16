@@ -4903,40 +4903,90 @@ if (!app.requestSingleInstanceLock()) {
 										this.items.find((item) => item.label === "Manage intros and outros")?.click();
 										options?.callback?.();
 									};
-									let blocksPage: string;
 									try {
-										blocksPage = (await window.webContents.executeJavaScript(
+										await window.webContents.executeJavaScript(
 											`(async () => {
-												const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 												// The pick above closed its menu, so nothing is open to dismiss.
 												const intro = document.querySelector("button[aria-label='Intro']");
 												intro.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 200, clientY: 200 }));
-												await wait(700);
-												if (![...document.querySelectorAll("h1")].some((el) => el.textContent.includes("Intros and outros"))) return "no manage page";
-												// Plain text, so a textarea under its label rather than an editor with chips.
-												const text = [...document.querySelectorAll("label")].find((el) => el.textContent.trim() === "Text");
-												if (!text || !(text.control instanceof HTMLTextAreaElement)) return "no text field";
-												return "ok";
+												await new Promise((r) => setTimeout(r, 300));
 											})()`,
-										)) as string;
+										);
 									} finally {
 										Menu.prototype.popup = realPopup;
 									}
 									if (!offered.includes("Manage intros and outros")) throw new Error(`Smoke: the intro menu offered ${offered.join(" | ") || "nothing"}`);
-									if (blocksPage !== "ok") throw new Error(`Smoke: manage page ${blocksPage}`);
-									await shoot("mail-blocks");
-									const backToCompose = await window.webContents.executeJavaScript(
+									// Intros and outros are kept in settings, which opens over the
+									// message on the page that lists them, and the message waits behind it.
+									const { closeSettingsWindow: closeBlocks, getSettingsWindow: blocksWindow } = await import("./main/windows");
+									let blocksSettings: Electron.BrowserWindow | null = null;
+									for (let tries = 0; tries < 30 && !blocksSettings; tries++) {
+										blocksSettings = blocksWindow();
+										if (!blocksSettings) await new Promise((resolve) => setTimeout(resolve, 100));
+									}
+									if (!blocksSettings) throw new Error("Smoke: Manage intros and outros opened no settings window");
+									const blocksPage = (await blocksSettings.webContents.executeJavaScript(
 										`(async () => {
-											// The way back is in the title bar. The mode named Mail is a
-											// button with the same text, and it is not the way back.
-											const back = [...document.querySelectorAll("header button")].find((el) => el.textContent.trim() === "Mail" && !el.closest("[data-modes]"));
-											if (!back) return "no back link";
-											back.click();
-											await new Promise((r) => setTimeout(r, 700));
-											return document.querySelector("input[role=combobox]") ? "ok" : "the composer did not come back";
+											const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+											for (let i = 0; i < 40 && ![...document.querySelectorAll("h1")].some((el) => el.textContent.includes("Intros and outros")); i++) await wait(100);
+											if (![...document.querySelectorAll("h1")].some((el) => el.textContent.includes("Intros and outros"))) return "no intros page";
+											// The list reads after the page paints.
+											for (let i = 0; i < 40 && !document.querySelector("button[aria-label='Edit Friendly']"); i++) await wait(100);
+											const edit = document.querySelector("button[aria-label='Edit Friendly']");
+											if (!edit) return "Friendly is not listed, the page shows: " + document.querySelector("main")?.innerText.slice(0, 300);
+											edit.click();
+											await wait(400);
+											// Plain text, so a textarea under its label rather than an editor with chips.
+											const text = [...document.querySelectorAll("label")].find((el) => el.textContent.trim() === "Text");
+											if (!text || !(text.control instanceof HTMLTextAreaElement)) return "no text field";
+											return "ok";
+										})()`,
+									)) as string;
+									if (blocksPage !== "ok") throw new Error(`Smoke: manage page ${blocksPage}`);
+									closeBlocks();
+									await new Promise((resolve) => setTimeout(resolve, 500));
+									const backToCompose = (await window.webContents.executeJavaScript(
+										`document.querySelector("input[role=combobox]") ? "ok" : "the composer did not stay open"`,
+									)) as string;
+									if (backToCompose !== "ok") throw new Error(`Smoke: back to the composer ${backToCompose}`);
+
+									// Enter with spaced lines, the default (decision 99): a line typed under
+									// the intro, a real Enter pressed, and an empty line between it and the
+									// next. The lines are taken out again so the walk goes on as it was.
+									await window.webContents.executeJavaScript(
+										`(() => {
+											const editor = document.querySelector("[role=textbox][aria-label='Message']");
+											const line = document.createElement("div");
+											line.id = "smoke-spaced";
+											line.textContent = "Smoke line";
+											const intro = editor.querySelector("[data-juno-block='intro']");
+											editor.insertBefore(line, intro ? intro.nextSibling : editor.firstChild);
+											editor.focus();
+											const range = document.createRange();
+											range.setStart(line.firstChild, line.firstChild.length);
+											range.collapse(true);
+											const selection = window.getSelection();
+											selection.removeAllRanges();
+											selection.addRange(range);
 										})()`,
 									);
-									if (backToCompose !== "ok") throw new Error(`Smoke: back to the composer ${backToCompose}`);
+									window.webContents.sendInputEvent({ type: "keyDown", keyCode: "Enter" });
+									window.webContents.sendInputEvent({ type: "keyUp", keyCode: "Enter" });
+									await new Promise((resolve) => setTimeout(resolve, 300));
+									const spaced = (await window.webContents.executeJavaScript(
+										`(() => {
+											const line = document.getElementById("smoke-spaced");
+											const gap = line?.nextElementSibling;
+											const next = gap?.nextElementSibling;
+											const empty = (el) => el && el.tagName === "DIV" && !el.textContent.trim();
+											const result = !line ? "the line went" : !empty(gap) ? "no empty line under it: " + (gap?.outerHTML ?? "nothing") : !empty(next) ? "no new line to write on" : "ok";
+											next?.remove();
+											gap?.remove();
+											line?.remove();
+											return result;
+										})()`,
+									)) as string;
+									if (spaced !== "ok") throw new Error(`Smoke: spaced Enter ${spaced}`);
 
 									// Attaching: every document, searchable, and this computer. The
 									// list opens over the message and closes on a second press.
@@ -5840,7 +5890,7 @@ if (!app.requestSingleInstanceLock()) {
 										}
 									};
 
-									await openPage("mail", "mail");
+									await openPage("accounts", "mail");
 									await pause(400);
 									const hasFoldersButton = (await inSettings(
 										`[...document.querySelectorAll("main button")].some((b) => b.textContent.trim() === "Folders")`,
@@ -5921,7 +5971,7 @@ if (!app.requestSingleInstanceLock()) {
 									await mustFit("the account page with three rules");
 									await photograph("mail-account-rules");
 
-									if (!(await clicked("Mail accounts"))) throw new Error("Smoke: the account page has no way back");
+									if (!(await clicked("Accounts"))) throw new Error("Smoke: the account page has no way back");
 									await pause(500);
 									const back = (await inSettings(`document.querySelector("main [data-account]") !== null`)) as boolean;
 									if (!back) throw new Error("Smoke: going back did not show the list of accounts");
@@ -5933,7 +5983,7 @@ if (!app.requestSingleInstanceLock()) {
 								// section with the account still in it.
 								{
 									const { existsSync: exists } = await import("node:fs");
-									await openPage("mail", "mail");
+									await openPage("accounts", "mail");
 									await new Promise((r) => setTimeout(r, 400));
 									const listed = (await settingsWindow.webContents.executeJavaScript(
 										`(() => { const text = document.querySelector("main").textContent; return text.includes("Removed accounts") && text.includes("oud@juno.test") && text.includes("Delete stored mail"); })()`,

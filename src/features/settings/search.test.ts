@@ -4,7 +4,7 @@ import { isNear, locationOf, queryWords, SETTING_ENTRIES, searchSettings } from 
 
 // The renderer has no filesystem, so the sources come in through Vite.
 const files = import.meta.glob(
-	["../../app/SettingsWindow.tsx", "../agent/ConnectionPanel.tsx", "../agent/PermissionsPanel.tsx", "../agent/InstructionsPanel.tsx", "./*.tsx", "./mail-account/*.tsx", "./calendar-subscriptions/*.tsx"],
+	["../../app/SettingsWindow.tsx", "../agent/ConnectionPanel.tsx", "../agent/PermissionsPanel.tsx", "../agent/InstructionsPanel.tsx", "./*.tsx", "./mail-account/*.tsx", "./calendar-subscriptions/*.tsx", "./blocks/*.tsx"],
 	{ query: "?raw", import: "default", eager: true },
 ) as Record<string, string>;
 
@@ -104,7 +104,7 @@ describe("settings search, further", () => {
 		const signature = SETTING_ENTRIES.find((entry) => entry.anchor === "signature")!;
 		expect(locationOf(signature)).toBe("Documents > Signature image");
 		const mail = SETTING_ENTRIES.find((entry) => entry.anchor === "mail-accounts")!;
-		expect(locationOf(mail)).toBe("Mail accounts");
+		expect(locationOf(mail)).toBe("Mail > Accounts");
 	});
 
 	it("says one slip apart the way a person would", () => {

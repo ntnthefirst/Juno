@@ -4,7 +4,7 @@ import type { CalendarSubscription } from "@shared/types";
  * Subscribes to the calendar that comes with a mail account, such as Google's
  * secret address in iCal format, as the Add account frame's "Google Calendar"
  * switch does. Read only, fetched every hour, in the accent colour, and listed
- * under the account in Settings > Mail accounts.
+ * under the account in Settings > Mail > Accounts.
  *
  * Juno fetches the address before anything is saved, so this rejects with a
  * sentence to show under the field when the address is wrong, and saves

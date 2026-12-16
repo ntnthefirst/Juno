@@ -224,3 +224,27 @@ describe("the desktop settings", () => {
 		expect((await settings.getDesktop()).newNoteShortcut).toEqual({ enabled: true, accelerator: "Ctrl+Alt+N" });
 	});
 });
+
+describe("how mail is laid out", () => {
+	beforeEach(() => {
+		freshStore();
+	});
+
+	it("starts spaced", async () => {
+		expect(await settings.getMailWriting()).toEqual({ lineSpacing: "spaced" });
+	});
+
+	it("keeps close once it is chosen", async () => {
+		await settings.setMailWriting({ lineSpacing: "close" });
+		expect(await settings.getMailWriting()).toEqual({ lineSpacing: "close" });
+		expect((await settings.get()).mailWriting.lineSpacing).toBe("close");
+	});
+
+	it("refuses a spacing that is not a choice and reads a stored one as the default", async () => {
+		// What an agent or a stale window could send, which the types alone do not stop.
+		const patch: Parameters<typeof settings.setMailWriting>[0] = JSON.parse('{"lineSpacing":"double"}');
+		await expect(settings.setMailWriting(patch)).rejects.toThrow(/spaced/);
+		freshStore({ mailWriting: { lineSpacing: "double" } });
+		expect(await settings.getMailWriting()).toEqual({ lineSpacing: "spaced" });
+	});
+});

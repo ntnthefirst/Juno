@@ -11,6 +11,7 @@ import type {
 	ComposeBlockContext,
 	ComposeBlockInput,
 	ComposeBlockKind,
+	MailWritingSettings,
 	ComposeBlockPatch,
 	GoogleFontRequest,
 	MailAccountInput,
@@ -37,6 +38,7 @@ import { guess as guessAutoconfig, resolveByMx } from "../services/mail-autoconf
 import { openProviderPage } from "../services/mail-provider-pages";
 import * as signIns from "../services/mail-sign-in";
 import * as blocks from "../services/mail-blocks";
+import * as writing from "../services/mail-writing";
 import * as folders from "../services/mail-folders";
 import * as fonts from "../services/mail-fonts";
 import * as pictures from "../services/mail-pictures";
@@ -214,6 +216,8 @@ export function registerMailIpc(): void {
 	ipcMain.handle("mail.blocks.reorder", (_event, kind: ComposeBlockKind, ids: string[]) =>
 		blocks.reorder(kind, ids),
 	);
+	ipcMain.handle("mail.writing.get", () => writing.get());
+	ipcMain.handle("mail.writing.update", (_event, patch: Partial<MailWritingSettings>) => writing.update(patch));
 	// The owner writing a rule is the one way a rule comes to exist; an agent goes
 	// through the tools, which ask first.
 	ipcMain.handle("mail.rules.list", (_event, accountId: string) => rules.list(accountId));

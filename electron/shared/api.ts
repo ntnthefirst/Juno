@@ -25,6 +25,7 @@ import type {
 	ComposeBlockPatch,
 	ComposeBlockRendered,
 	ComposeBlockVariable,
+	MailWritingSettings,
 	ComposeBlockResolution,
 	MailRule,
 	MailRuleInput,
@@ -1156,6 +1157,11 @@ export interface JunoApi {
 			render(id: string, context: ComposeBlockContext): Promise<ComposeBlockRendered>;
 			/** What each variable would be for a message like this, so the composer can flag a chip with nothing to put in. */
 			values(context: ComposeBlockContext): Promise<Record<ComposeBlockVariable, string>>;
+		};
+		/** How a mail is laid out as it is typed: what Enter does in the composer. */
+		writing: {
+			get(): Promise<MailWritingSettings>;
+			update(patch: Partial<MailWritingSettings>): Promise<MailWritingSettings>;
 		};
 		/**
 		 * Rules per mailbox, checked top to bottom against new mail in the inbox

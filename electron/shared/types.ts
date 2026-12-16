@@ -806,6 +806,8 @@ export interface AppSettings {
 	mcpServer: McpServerSettings;
 	/** Toasts, the tray icon, the taskbar badge and the global shortcut. */
 	desktop: DesktopSettings;
+	/** How the composer lays out what is typed. */
+	mailWriting: MailWritingSettings;
 	/** Which kinds of suggestion the reader may make under a message. */
 	suggestions: SuggestionSources;
 	/** How far an agent may go on its own, per kind of thing it can do. */
@@ -906,6 +908,18 @@ export interface DesktopSettings {
 	badge: boolean;
 	/** A shortcut that works from any program. Off until a person turns it on. */
 	newNoteShortcut: { enabled: boolean; accelerator: string };
+}
+
+/**
+ * What Enter does in the composer. Spaced leaves an empty line between
+ * paragraphs and Close goes to the next line with no gap. Shift and Enter is
+ * always the next line, with no gap.
+ */
+export type MailLineSpacing = "spaced" | "close";
+
+/** How the owner likes a mail laid out as it is typed. */
+export interface MailWritingSettings {
+	lineSpacing: MailLineSpacing;
 }
 
 /** The shortcut as the settings page shows it: taken, or why it is not. */

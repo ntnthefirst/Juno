@@ -66,7 +66,7 @@ export function MailAccountPage({ account, onBack, onEdit, onSaved, startNewRule
 	return (
 		<FormPage
 			title={account.label}
-			backLabel="Mail accounts"
+			backLabel="Accounts"
 			onBack={onBack}
 			width="wide"
 			description={account.label !== account.email ? account.email : undefined}

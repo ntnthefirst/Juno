@@ -2,6 +2,20 @@
 
 Newest first. The rules for writing an entry are in `.claude/rules/release-notes.md`.
 
+## 1.4.16
+Released: 2026-12-17
+
+Settings has a Mail group, with a choice of how far apart the lines of a mail sit.
+
+### New
+- Choose under Settings, Mail, Writing whether Enter leaves an empty line between paragraphs or goes straight to the next line.
+- Intros and outros are edited and ordered under Settings, Mail, Intros and outros.
+- An agent can read and change the line spacing of mail, after you approve the change.
+
+### Improvements
+- Mail accounts moved to Settings, Mail, Accounts.
+- Manage on the intro or outro button opens Settings over your message, and the message picks up what you changed.
+
 ## 1.4.15
 Released: 2026-12-11
 

@@ -223,7 +223,7 @@ export function AddAccountFlow({ onClose, onSaved }: AddAccountFlowProps) {
 				title="Add mail account"
 				description="Where does your mail live? Pick it, or type any address."
 				onBack={onClose}
-				backLabel="Mail accounts"
+				backLabel="Accounts"
 			>
 				<ProviderPicker onPick={(id) => start(id)} onOther={() => start(null)} onByHand={() => setStage("by-hand")} />
 			</FormPage>
@@ -275,7 +275,7 @@ export function AddAccountFlow({ onClose, onSaved }: AddAccountFlowProps) {
 		<FormPage
 			title="Add mail account"
 			onBack={added ? () => onSaved(added) : onClose}
-			backLabel="Mail accounts"
+			backLabel="Accounts"
 			steps={STEPS}
 			step={step}
 			stepsAhead

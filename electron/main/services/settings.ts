@@ -37,6 +37,8 @@ import type {
 	DesktopPatch,
 	DesktopSettings,
 	LockSettings,
+	MailLineSpacing,
+	MailWritingSettings,
 	McpServerSettings,
 	OnboardingPatch,
 	OnboardingState,
@@ -147,6 +149,14 @@ const DEFAULT_DESKTOP: DesktopSettings = {
 	newNoteShortcut: { enabled: false, accelerator: DEFAULT_NEW_NOTE_ACCELERATOR },
 };
 
+/**
+ * Enter starts a paragraph with an empty line over it, which is how most
+ * people expect a letter to look. Close is a line at a time.
+ */
+const DEFAULT_MAIL_WRITING: MailWritingSettings = { lineSpacing: "spaced" };
+
+const LINE_SPACINGS: MailLineSpacing[] = ["spaced", "close"];
+
 const DEFAULT_SUGGESTIONS: SuggestionSources = { calendar: true, projects: true, reminders: true };
 
 /** Below the operating systems' ephemeral ranges, so nothing else is handed it. */
@@ -169,6 +179,7 @@ const DEFAULTS: AppSettings = {
 	updates: DEFAULT_UPDATES,
 	mcpServer: DEFAULT_MCP_SERVER,
 	desktop: DEFAULT_DESKTOP,
+	mailWriting: DEFAULT_MAIL_WRITING,
 	suggestions: DEFAULT_SUGGESTIONS,
 	agentPermissions: DEFAULT_PERMISSIONS,
 	agentInstructions: DEFAULT_INSTRUCTIONS,
@@ -361,6 +372,7 @@ function normalise(raw: unknown): AppSettings {
 		updates: normaliseUpdates(raw.updates),
 		mcpServer: normaliseMcpServer(raw.mcpServer),
 		desktop: normaliseDesktop(raw.desktop),
+		mailWriting: normaliseMailWriting(raw.mailWriting),
 		suggestions: normaliseSuggestions(raw.suggestions),
 		agentPermissions: normalisePermissions(raw.agentPermissions),
 		agentInstructions: normaliseInstructions(raw.agentInstructions),
@@ -380,6 +392,11 @@ function normaliseDesktop(raw: unknown): DesktopSettings {
 			accelerator: normaliseAccelerator(shortcut.accelerator) ?? DEFAULT_DESKTOP.newNoteShortcut.accelerator,
 		},
 	};
+}
+
+function normaliseMailWriting(raw: unknown): MailWritingSettings {
+	const writing = isRecord(raw) ? raw : {};
+	return { lineSpacing: oneOf(writing.lineSpacing, LINE_SPACINGS, DEFAULT_MAIL_WRITING.lineSpacing) };
 }
 
 function normaliseSuggestions(raw: unknown): SuggestionSources {
@@ -463,6 +480,7 @@ export async function get(): Promise<AppSettings> {
 		updates: { ...current.updates },
 		mcpServer: { ...current.mcpServer },
 		desktop: normaliseDesktop(current.desktop),
+		mailWriting: { ...current.mailWriting },
 		suggestions: { ...current.suggestions },
 		agentPermissions: { ...current.agentPermissions },
 		agentInstructions: normaliseInstructions(current.agentInstructions),
@@ -547,6 +565,20 @@ export async function setDesktop(
 		},
 	};
 	return { ...write({ ...current, desktop: next }).desktop };
+}
+
+export async function getMailWriting(): Promise<MailWritingSettings> {
+	return { ...read().mailWriting };
+}
+
+/** A value that is not one of the choices is refused, so a wrong call says so rather than doing nothing. */
+export async function setMailWriting(patch: Partial<MailWritingSettings>): Promise<MailWritingSettings> {
+	const current = read();
+	if (patch.lineSpacing !== undefined && !LINE_SPACINGS.includes(patch.lineSpacing)) {
+		throw new Error(`Line spacing is "spaced" or "close", not "${String(patch.lineSpacing)}".`);
+	}
+	const next: MailWritingSettings = { lineSpacing: patch.lineSpacing ?? current.mailWriting.lineSpacing };
+	return { ...write({ ...current, mailWriting: next }).mailWriting };
 }
 
 export async function getSuggestionSources(): Promise<SuggestionSources> {

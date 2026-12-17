@@ -195,6 +195,8 @@ function special(toolName: string, args: Record<string, unknown>, db: Db): strin
 			return "Change whether updates install by themselves";
 		case "desktop.update":
 			return "Change the desktop settings";
+		case "mail.writing.update":
+			return "Change the line spacing of mail";
 		case "mail.file.set_folder_seen":
 			return named ? `Mark every mail in "${named}" as read` : "Mark every mail in a folder as read";
 		case "mail.file.empty_folder":

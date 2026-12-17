@@ -31,8 +31,6 @@ import { useRecordsChanged } from "../../lib/new-record";
 import { useRecentTouch } from "../../lib/use-recent-touch";
 import { useLiveScreenAction, useScreenAction, type ScreenAction } from "../../lib/screen-actions";
 import { blankMenuFor } from "../../lib/blank-menu";
-import { BlocksPage } from "./blocks/BlocksPage";
-import type { ManageTarget } from "./blocks/BlockMenu";
 import { ComposePage, type ComposeSeed } from "./ComposePage";
 import { FolderNav, type FolderAction, type FolderNaming, type NavSelection } from "./FolderNav";
 import { describeMailFileResult } from "./format";
@@ -207,7 +205,6 @@ export function MailScreen() {
 	// An address pressed anywhere else arrives as a request for a new message to it.
 	const [compose, setCompose] = useState<ComposeSeed | null>(() => composeSeedOf(peekPending("compose")));
 	// The page for intros and outros, and what to reopen when it is left.
-	const [blocksPage, setBlocksPage] = useState<{ target: ManageTarget; returnTo: ComposeSeed | null } | null>(null);
 	const [accountsVersion, setAccountsVersion] = useState(0);
 	const [outboxVersion, setOutboxVersion] = useState(0);
 	// A conversation dropped on a client or a project from the rail is filed from outside this screen.
@@ -304,7 +301,7 @@ export function MailScreen() {
 				);
 				return true;
 			case "new-block":
-				setBlocksPage({ target: null, returnTo: null });
+				void window.juno.window.openSettings("mail", { kind: "new-block", blockKind: "intro" });
 				return true;
 			default:
 				return false;
@@ -480,11 +477,9 @@ export function MailScreen() {
 	// asking it to close the way Escape does, saving first.
 	const styledDraftId = compose?.draft?.styled ? compose.draft.id : null;
 	usePublishBreadcrumb(
-		blocksPage
-			? []
-			: styledDraftId
-				? [{ label: "Styled mail", onSelect: () => setComposeClose((n) => n + 1) }, { label: "" }]
-				: [{ label: compose ? "" : folderTitle }],
+		styledDraftId
+			? [{ label: "Styled mail", onSelect: () => setComposeClose((n) => n + 1) }, { label: "" }]
+			: [{ label: compose ? "" : folderTitle }],
 	);
 	const inTrash = selection?.view === "trash";
 	// The list there is the folder as it is, so neither a search nor a filter
@@ -1253,20 +1248,6 @@ export function MailScreen() {
 		);
 	}
 
-	// A form takes the screen. Both of these have fields in them, and neither
-	// belongs over the top of the list it came from.
-	if (blocksPage) {
-		return (
-			<BlocksPage
-				target={blocksPage.target}
-				onBack={() => {
-					setCompose(blocksPage.returnTo);
-					setBlocksPage(null);
-				}}
-			/>
-		);
-	}
-
 	const selectedOutbox = outboxRows?.find((m) => m.id === selectedOutboxId) ?? null;
 	const activeFolders = selection?.accountId ? (folders[selection.accountId] ?? []) : [];
 	const selectedFolder = selection?.folderId
@@ -1424,10 +1405,6 @@ export function MailScreen() {
 							seed={compose}
 							closeRequest={composeClose}
 							escapeCloses={!bothOpen || front === "compose"}
-							onManage={(draft, target) => {
-								setBlocksPage({ target, returnTo: draft ? { draft } : compose });
-								setCompose(null);
-							}}
 							onClose={() => setCompose(null)}
 							onDeleted={composeDeleted}
 							onDone={composeDone}

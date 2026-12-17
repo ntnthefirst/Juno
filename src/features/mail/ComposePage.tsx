@@ -5,7 +5,9 @@ import type {
 	ComposeBlockKind,
 	MailAccount,
 	MailAddress,
+	MailLineSpacing,
 	MailOutboxMessage,
+	SettingsTarget,
 } from "@shared/types";
 import { Button } from "../../components/Button";
 import { Field } from "../../components/Field";
@@ -55,12 +57,6 @@ type ComposePageProps = {
 	/** `closedRequest` is the title of the agent request that sending this draft closed, if there was one. */
 	onDone: (message: MailOutboxMessage, queued: boolean, closedRequest?: string | null) => void;
 	/**
-	 * Opens the manage screen for intros and outros. The draft is saved first and
-	 * handed over, so coming back reopens the message as it was left. Left out
-	 * where the composer has no screen to go back to, and the menus then only pick.
-	 */
-	onManage?: (draft: MailOutboxMessage | null, target: ManageTarget) => void;
-	/**
 	 * False while something else on the screen that Escape also closes is on
 	 * top (the styled mail column), so one press closes one thing.
 	 */
@@ -88,7 +84,6 @@ export function ComposePage({
 	onClose,
 	onDeleted,
 	onDone,
-	onManage,
 	escapeCloses = true,
 	closeRequest = 0,
 }: ComposePageProps) {
@@ -197,12 +192,16 @@ export function ComposePage({
 		};
 	}, []);
 
+	// Read again when the settings window closes, where the blocks are edited,
+	// so the menus offer what was just saved without leaving the message.
+	const [blocksVersion, setBlocksVersion] = useState(0);
+	useEffect(() => window.juno.window.onChildClosed(() => setBlocksVersion((version) => version + 1)), []);
 	useEffect(() => {
 		let cancelled = false;
 		window.juno.mail.blocks
 			.list()
 			.then((rows) => {
-				if (!cancelled) setBlocks(rows);
+				if (!cancelled) setBlocks((current) => (current && sameBlocks(current, rows) ? current : rows));
 			})
 			.catch((cause: unknown) => {
 				if (!cancelled) setError(messageOf(cause));
@@ -210,7 +209,24 @@ export function ComposePage({
 		return () => {
 			cancelled = true;
 		};
-	}, []);
+	}, [blocksVersion]);
+
+	// What Enter does, read with the blocks, since both are kept in settings.
+	const [lineSpacing, setLineSpacing] = useState<MailLineSpacing>("spaced");
+	useEffect(() => {
+		let cancelled = false;
+		window.juno.mail.writing
+			.get()
+			.then((writing) => {
+				if (!cancelled) setLineSpacing(writing.lineSpacing);
+			})
+			.catch(() => {
+				// Spaced is the default, and a message can be written either way.
+			});
+		return () => {
+			cancelled = true;
+		};
+	}, [blocksVersion]);
 
 	const replying = Boolean(seed.draft?.replyToMessageId ?? seed.replyToMessageId);
 	const blockContext = useMemo<ComposeBlockContext>(
@@ -501,10 +517,10 @@ export function ComposePage({
 		}
 	}
 
-	async function manageBlocks(target: ManageTarget) {
-		if (busy) return;
-		const saved = await persist(false);
-		onManage?.(saved, target);
+	// Intros and outros are kept in settings. The message stays open behind
+	// the window, and the menus read the blocks again when it closes.
+	function manageBlocks(target: ManageTarget) {
+		void window.juno.window.openSettings("mail", settingsTargetOf(target));
 	}
 
 	// Whether this is a forward that has not been changed, which has nothing
@@ -749,6 +765,7 @@ export function ComposePage({
 							text={bodyText}
 							html={bodyHtml}
 							onChange={editBody}
+							lineSpacing={lineSpacing}
 							toolbarStart={
 								<>
 									{(["intro", "outro"] as const).map((kind) => (
@@ -758,7 +775,7 @@ export function ComposePage({
 											blocks={(blocks ?? []).filter((block) => block.kind === kind)}
 											activeId={activeBlocks[kind]}
 											onPick={(blockId) => void pickBlock(kind, blockId)}
-											onManage={onManage ? (target) => void manageBlocks(target) : undefined}
+											onManage={manageBlocks}
 										/>
 									))}
 								</>
@@ -769,4 +786,20 @@ export function ComposePage({
 			</div>
 		</div>
 	);
+}
+
+/** Where Manage in an intro or outro menu opens settings. */
+function settingsTargetOf(target: ManageTarget): SettingsTarget {
+	if (target && "blockId" in target) return { kind: "block", blockId: target.blockId };
+	if (target && "newKind" in target) return { kind: "new-block", blockKind: target.newKind };
+	return { kind: "blocks" };
+}
+
+/**
+ * Whether a fresh read says the same as the one held. The rules that put a
+ * block in run again whenever the list changes, so a read that changed
+ * nothing keeps the old list and leaves the message alone.
+ */
+function sameBlocks(a: ComposeBlock[], b: ComposeBlock[]): boolean {
+	return a.length === b.length && a.every((block, index) => block.id === b[index]?.id && block.updatedAt === b[index]?.updatedAt);
 }

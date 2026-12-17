@@ -645,6 +645,10 @@ const api: JunoApi = {
 			render: (id, context) => call("mail.blocks.render", id, context),
 			values: (context) => call("mail.blocks.values", context),
 		},
+		writing: {
+			get: () => call("mail.writing.get"),
+			update: (patch) => call("mail.writing.update", patch),
+		},
 		rules: {
 			list: (accountId) => call("mail.rules.list", accountId),
 			get: (id) => call("mail.rules.get", id),

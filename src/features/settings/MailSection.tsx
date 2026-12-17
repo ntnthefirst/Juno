@@ -24,7 +24,7 @@ type MailSectionProps = {
 	onSaved: (message: string) => void;
 	/** The page whose title is drawn here, because the account form replaces the whole page, header included. */
 	page: SettingsPage;
-	/** Where another screen sent this tab: the Add calendar page, or a new rule on one account. */
+	/** Where another screen sent this page: the Add calendar page, or a new rule on one account. Others are ignored. */
 	target?: { value: SettingsTarget; nonce: number } | null;
 };
 
@@ -49,11 +49,12 @@ export function MailSection({ onSaved, page, target = null }: MailSectionProps) 
 	const [seenTarget, setSeenTarget] = useState(0);
 	if (target && target.nonce !== seenTarget) {
 		setSeenTarget(target.nonce);
-		setForm(null);
 		if (target.value.kind === "add-calendar") {
+			setForm(null);
 			setOpened(null);
 			setCalendarPage({ subscription: null });
-		} else {
+		} else if (target.value.kind === "new-rule") {
+			setForm(null);
 			setCalendarPage(null);
 			setOpened(target.value.accountId);
 			setRuleStart(target.nonce);

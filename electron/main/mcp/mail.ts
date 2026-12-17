@@ -97,7 +97,7 @@ export const mailTools: ToolDescriptor[] = [
 			"Adds an IMAP account that signs in with a password. The password is stored in the operating " +
 			"system keychain and cannot be read back through any tool. Test the settings first with " +
 			"mail.accounts.test. Outlook.com and Microsoft 365 accept no password: the owner adds those " +
-			"in Settings, Mail accounts, by signing in to Microsoft.",
+			"in Settings, Mail, Accounts, by signing in to Microsoft.",
 		readOnly: false,
 		requiresConfirmation: true,
 		inputSchema: {

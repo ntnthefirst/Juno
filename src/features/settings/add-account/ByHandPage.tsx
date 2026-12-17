@@ -57,7 +57,7 @@ export function ByHandPage({ initialEmail, initialServers, onBack, onClose, onSa
 			title="Set up by hand"
 			description="For a server Juno does not know. Your host's help pages list these."
 			onBack={onClose}
-			backLabel="Mail accounts"
+			backLabel="Accounts"
 			actions={
 				<>
 					<Button onClick={onBack}>Back</Button>

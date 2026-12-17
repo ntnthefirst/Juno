@@ -673,10 +673,16 @@ export type SettingsSection = "general" | "business" | "mail" | "documents" | "s
 
 /**
  * Somewhere inside a settings tab a screen can send you, beyond the tab: the
- * Add calendar page, or a new rule on one mail account's page. Both live on
- * the Mail accounts tab.
+ * Add calendar page or a new rule on one mail account's page, which are on
+ * Mail, Accounts, and the intros and outros, one of them or a new one of a
+ * kind, which are on Mail, Intros and outros.
  */
-export type SettingsTarget = { kind: "add-calendar" } | { kind: "new-rule"; accountId: string };
+export type SettingsTarget =
+	| { kind: "add-calendar" }
+	| { kind: "new-rule"; accountId: string }
+	| { kind: "blocks" }
+	| { kind: "block"; blockId: string }
+	| { kind: "new-block"; blockKind: ComposeBlockKind };
 
 /** The four records that are made in a small window of their own (decision 60). */
 export type NewRecordKind = "event" | "client" | "project" | "reminder";
@@ -806,6 +812,8 @@ export interface AppSettings {
 	mcpServer: McpServerSettings;
 	/** Toasts, the tray icon, the taskbar badge and the global shortcut. */
 	desktop: DesktopSettings;
+	/** How the composer lays out what is typed. */
+	mailWriting: MailWritingSettings;
 	/** Which kinds of suggestion the reader may make under a message. */
 	suggestions: SuggestionSources;
 	/** How far an agent may go on its own, per kind of thing it can do. */
@@ -906,6 +914,18 @@ export interface DesktopSettings {
 	badge: boolean;
 	/** A shortcut that works from any program. Off until a person turns it on. */
 	newNoteShortcut: { enabled: boolean; accelerator: string };
+}
+
+/**
+ * What Enter does in the composer. Spaced leaves an empty line between
+ * paragraphs and Close goes to the next line with no gap. Shift and Enter is
+ * always the next line, with no gap.
+ */
+export type MailLineSpacing = "spaced" | "close";
+
+/** How the owner likes a mail laid out as it is typed. */
+export interface MailWritingSettings {
+	lineSpacing: MailLineSpacing;
 }
 
 /** The shortcut as the settings page shows it: taken, or why it is not. */

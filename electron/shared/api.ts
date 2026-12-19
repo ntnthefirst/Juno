@@ -26,6 +26,8 @@ import type {
 	ComposeBlockRendered,
 	ComposeBlockVariable,
 	MailWritingSettings,
+	SpellLanguage,
+	SpellingAtPointer,
 	ComposeBlockResolution,
 	MailRule,
 	MailRuleInput,
@@ -333,6 +335,23 @@ export interface JunoApi {
 		show(request: MenuRequest): Promise<MenuOutcome>;
 		/** Hands over the pictures the native menus draw beside their labels. */
 		setIcons(icons: MenuIconSet): Promise<void>;
+	};
+
+	/**
+	 * What the composer tells the spell checker. The settings themselves are
+	 * mail.writing; these describe the window, so they have no tool.
+	 */
+	spelling: {
+		/** A composer opened (true) or closed (false). Words are checked while one is open. */
+		composer(open: boolean): Promise<void>;
+		/** The language the open message is written in, or null for every chosen one. */
+		useLanguage(language: SpellLanguage | null): Promise<void>;
+		/**
+		 * Asked while a right click is handled, and only when the page did not
+		 * cancel it: the word Chromium found under the pointer if it does not
+		 * know it, and up to five corrections.
+		 */
+		atPointer(): Promise<SpellingAtPointer>;
 	};
 
 	clients: {
@@ -1162,6 +1181,12 @@ export interface JunoApi {
 		writing: {
 			get(): Promise<MailWritingSettings>;
 			update(patch: Partial<MailWritingSettings>): Promise<MailWritingSettings>;
+			/** The words added to the spell checker's dictionary, sorted. */
+			words(): Promise<string[]>;
+			/** Teaches the spell checker one word. Answers with the whole list. */
+			addWord(word: string): Promise<string[]>;
+			/** Takes an added word back out. Answers with the whole list. */
+			removeWord(word: string): Promise<string[]>;
 		};
 		/**
 		 * Rules per mailbox, checked top to bottom against new mail in the inbox

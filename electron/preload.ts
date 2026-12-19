@@ -49,6 +49,11 @@ const api: JunoApi = {
 		show: (request) => call("menu.show", request),
 		setIcons: (icons) => call("menu.setIcons", icons),
 	},
+	spelling: {
+		composer: (open) => call("spelling.composer", open),
+		useLanguage: (language) => call("spelling.useLanguage", language),
+		atPointer: () => call("spelling.atPointer"),
+	},
 	window: {
 		openSettings: (section, target) => call("window.openSettings", section, target),
 		closeSettings: () => call("window.closeSettings"),
@@ -648,6 +653,9 @@ const api: JunoApi = {
 		writing: {
 			get: () => call("mail.writing.get"),
 			update: (patch) => call("mail.writing.update", patch),
+			words: () => call("mail.writing.words"),
+			addWord: (word) => call("mail.writing.addWord", word),
+			removeWord: (word) => call("mail.writing.removeWord", word),
 		},
 		rules: {
 			list: (accountId) => call("mail.rules.list", accountId),

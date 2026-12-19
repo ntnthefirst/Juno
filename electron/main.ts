@@ -24,6 +24,15 @@ import {
 import { safeStorageCredentialStore } from "./main/credential-store";
 import { registerAllIpc } from "./main/ipc";
 import { applyStoredTheme } from "./main/ipc/settings";
+import { configureSpelling } from "./main/services/mail-writing";
+import {
+	addWord,
+	installDictionaries,
+	removeWord,
+	useSettings as useSpellingSettings,
+	watchRightClicks,
+	words as spellingWords,
+} from "./main/spelling";
 import * as agentAudit from "./main/services/agent-audit";
 import { configureClaudeDesktop } from "./main/services/claude-desktop";
 import { serverStatus, startAgentSurface, startAutomationScheduler, stopAgentSurface } from "./main/mcp";
@@ -128,6 +137,12 @@ if (!app.requestSingleInstanceLock()) {
 		// service has to import `electron` and every one stays testable in plain
 		// Node.
 		settings.configureSettings(userDataDir());
+		// Before the first page exists, so every right click is seen, and before a
+		// language is set, so Chromium finds the shipped dictionaries and fetches none.
+		installDictionaries();
+		watchRightClicks();
+		configureSpelling({ apply: useSpellingSettings, words: spellingWords, addWord, removeWord });
+		useSpellingSettings(await settings.getMailWriting());
 		// Before the splash and the first window, so both open in the chosen theme.
 		await applyStoredTheme();
 		followSystemTheme();
@@ -4988,6 +5003,72 @@ if (!app.requestSingleInstanceLock()) {
 									)) as string;
 									if (spaced !== "ok") throw new Error(`Smoke: spaced Enter ${spaced}`);
 
+									// Spelling (decision 100): a misspelled word typed into the message
+									// is right-clicked for real, so Chromium says which word it was, and
+									// the first correction replaces it. The intro and outro are Dutch, so
+									// the message is checked in Dutch and offers English instead.
+									await window.webContents.executeJavaScript(
+										`(() => {
+											const editor = document.querySelector("[role=textbox][aria-label='Message']");
+											const line = document.createElement("div");
+											line.id = "smoke-spelling";
+											line.textContent = "Smoke vandaagg";
+											const intro = editor.querySelector("[data-juno-block='intro']");
+											editor.insertBefore(line, intro ? intro.nextSibling : editor.firstChild);
+											editor.focus();
+											const range = document.createRange();
+											range.setStart(line.firstChild, line.firstChild.length);
+											range.collapse(true);
+											window.getSelection().removeAllRanges();
+											window.getSelection().addRange(range);
+										})()`,
+									);
+									// A word is checked once it is finished, so a space is typed after it.
+									window.webContents.sendInputEvent({ type: "char", keyCode: " " });
+									const spellPoint = (await window.webContents.executeJavaScript(
+										`(async () => {
+											await new Promise((r) => setTimeout(r, 1500));
+											const text = document.getElementById("smoke-spelling").firstChild;
+											const at = text.data.indexOf("vandaagg");
+											const range = document.createRange();
+											range.setStart(text, at + 3);
+											range.setEnd(text, at + 4);
+											const box = range.getBoundingClientRect();
+											return { x: Math.round(box.left + box.width / 2), y: Math.round(box.top + box.height / 2) };
+										})()`,
+									)) as { x: number; y: number };
+									window.webContents.sendInputEvent({ type: "mouseDown", button: "right", clickCount: 1, ...spellPoint });
+									window.webContents.sendInputEvent({ type: "mouseUp", button: "right", clickCount: 1, ...spellPoint });
+									const spellMenu = (await window.webContents.executeJavaScript(
+										`(async () => {
+											const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+											for (let i = 0; i < 20 && !document.querySelector("[role=menu][aria-label='Edit message']"); i++) await wait(100);
+											const menu = document.querySelector("[role=menu][aria-label='Edit message']");
+											if (!menu) return { error: "no menu opened" };
+											return { labels: [...menu.querySelectorAll("[role=menuitem]")].map((el) => el.innerText.split("\\n")[0].trim()) };
+										})()`,
+									)) as { error?: string; labels?: string[] };
+									const spellLabels = spellMenu.labels ?? [];
+									if (spellMenu.error) throw new Error(`Smoke: spelling ${spellMenu.error}`);
+									if (!spellLabels.includes("Add to dictionary")) throw new Error(`Smoke: the spelling menu offered ${spellLabels.join(" | ")}`);
+									if (!spellLabels.includes("Check in English")) {
+										throw new Error(`Smoke: the message was not read as Dutch, the menu offered ${spellLabels.join(" | ")}`);
+									}
+									await shoot("mail-compose-spelling");
+									const corrected = (await window.webContents.executeJavaScript(
+										`(async () => {
+											const first = document.querySelector("[role=menu][aria-label='Edit message'] [role=menuitem]");
+											const suggestion = first.innerText.trim();
+											first.click();
+											await new Promise((r) => setTimeout(r, 300));
+											const line = document.getElementById("smoke-spelling");
+											const text = line?.textContent ?? "";
+											line?.remove();
+											return text.includes("vandaagg") ? "the word was not replaced: " + text : text.includes(suggestion) ? "ok" : "it reads " + text;
+										})()`,
+									)) as string;
+									if (corrected !== "ok") throw new Error(`Smoke: spelling correction ${corrected}`);
+
 									// Attaching: every document, searchable, and this computer. The
 									// list opens over the message and closes on a second press.
 									const attachList = await window.webContents.executeJavaScript(
@@ -5745,6 +5826,11 @@ if (!app.requestSingleInstanceLock()) {
 										await openPage(id);
 										pages.push(id);
 										await photograph(id);
+										// Writing holds two subjects, and the languages are under the fold.
+										if (id === "writing") {
+											await inSettings(`document.querySelector("[data-setting='mail-spelling']")?.scrollIntoView({ block: "start" })`);
+											await photograph("writing-spelling");
+										}
 									}
 								}
 								if (pages.length < 14) throw new Error(`Smoke: the settings window offered ${pages.length} pages`);

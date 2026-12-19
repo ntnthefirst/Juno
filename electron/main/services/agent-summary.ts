@@ -196,7 +196,13 @@ function special(toolName: string, args: Record<string, unknown>, db: Db): strin
 		case "desktop.update":
 			return "Change the desktop settings";
 		case "mail.writing.update":
-			return "Change the line spacing of mail";
+			return "Change how mail is laid out and checked";
+		case "mail.writing.add_word":
+			return typeof args.word === "string" && args.word ? `Add "${clip(args.word)}" to the dictionary` : "Add a word to the dictionary";
+		case "mail.writing.remove_word":
+			return typeof args.word === "string" && args.word
+				? `Remove "${clip(args.word)}" from the dictionary`
+				: "Remove a word from the dictionary";
 		case "mail.file.set_folder_seen":
 			return named ? `Mark every mail in "${named}" as read` : "Mark every mail in a folder as read";
 		case "mail.file.empty_folder":

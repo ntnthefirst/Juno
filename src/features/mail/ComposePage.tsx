@@ -5,7 +5,7 @@ import type {
 	ComposeBlockKind,
 	MailAccount,
 	MailAddress,
-	MailLineSpacing,
+	MailWritingSettings,
 	MailOutboxMessage,
 	SettingsTarget,
 } from "@shared/types";
@@ -211,17 +211,18 @@ export function ComposePage({
 		};
 	}, [blocksVersion]);
 
-	// What Enter does, read with the blocks, since both are kept in settings.
-	const [lineSpacing, setLineSpacing] = useState<MailLineSpacing>("spaced");
+	// What Enter does and how words are checked, read with the blocks, since
+	// all of them are kept in settings and change while Settings is open over this.
+	const [writing, setWriting] = useState<MailWritingSettings | null>(null);
 	useEffect(() => {
 		let cancelled = false;
 		window.juno.mail.writing
 			.get()
-			.then((writing) => {
-				if (!cancelled) setLineSpacing(writing.lineSpacing);
+			.then((next) => {
+				if (!cancelled) setWriting(next);
 			})
 			.catch(() => {
-				// Spaced is the default, and a message can be written either way.
+				// Spaced and unchecked until it can be read, and a message can be written either way.
 			});
 		return () => {
 			cancelled = true;
@@ -765,7 +766,7 @@ export function ComposePage({
 							text={bodyText}
 							html={bodyHtml}
 							onChange={editBody}
-							lineSpacing={lineSpacing}
+							writing={writing}
 							toolbarStart={
 								<>
 									{(["intro", "outro"] as const).map((kind) => (

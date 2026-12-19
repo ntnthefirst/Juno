@@ -16,23 +16,32 @@ type Point = { x: number; y: number };
  * Opening it stops the event, which is what lets `EditMenu` sit on the document
  * as the fallback for everything that has no menu of its own.
  */
+/**
+ * Where a menu opens for a click. The keyboard menu key fires one with no
+ * coordinates; hanging the menu off the focused element is what a platform
+ * menu does in that case.
+ */
+function pointOf(event: ReactMouseEvent): Point {
+	if (event.clientX === 0 && event.clientY === 0 && event.currentTarget instanceof HTMLElement) {
+		const box = event.currentTarget.getBoundingClientRect();
+		return { x: box.left + 8, y: box.top + box.height };
+	}
+	return { x: event.clientX, y: event.clientY };
+}
+
 export function useContextMenu() {
 	const [at, setAt] = useState<Point | null>(null);
 
 	const open = useCallback((event: ReactMouseEvent) => {
 		event.preventDefault();
 		event.stopPropagation();
-		// The keyboard menu key fires this with no coordinates. Hanging the menu
-		// off the focused element is what a platform menu does in that case.
-		if (event.clientX === 0 && event.clientY === 0 && event.currentTarget instanceof HTMLElement) {
-			const box = event.currentTarget.getBoundingClientRect();
-			setAt({ x: box.left + 8, y: box.top + box.height });
-			return;
-		}
-		setAt({ x: event.clientX, y: event.clientY });
+		setAt(pointOf(event));
 	}, []);
+
+	/** Opens at a point taken earlier, for a surface that waits on something before it shows its menu. */
+	const openAt = useCallback((point: Point) => setAt(point), []);
 
 	const close = useCallback(() => setAt(null), []);
 
-	return { at, open, close };
+	return { at, open, openAt, pointOf, close };
 }

@@ -3853,3 +3853,42 @@ which is everything the old page held, Writing, and Intros and outros.
 often enough that a modal window over the message is in the way, which would
 bring back a page in Mail beside the composer; or recipients whose client
 draws the empty line as a large gap, which would make the space a margin.
+
+## 100. Spelling is checked in the composer, offline, in the language of the message
+
+Chromium's own spell checker, with the two dictionaries Juno ships, Dutch and
+American English. Electron downloads a dictionary from Google the first time a
+language is used; Juno does not. The `.bdic` files from Electron's release are
+in `build/dictionaries/` (sources and checksums in its `SOURCES.md`), copied
+into the session's own folder at startup, and the download address points at
+this machine, so a missing file fails here and never fetches
+(`main/spelling.ts`).
+
+- **Only while a message is written.** One session draws every field, so the
+  checker is switched on while a composer is open and off when none is. A
+  search box underlining client names would be noise.
+- **The language of the message.** Hunspell does not detect a language: with
+  both loaded it accepts a word either knows. The composer works it out from
+  the owner's own words, leaving a quoted message out, once a few common words
+  say which (`shared/spell-language.ts`), and checks it in that one. The
+  right-click menu says which it is and switches it for that message.
+- **Corrections from the right-click menu.** Chromium says which word was
+  clicked, and how to correct it, only in `context-menu` on the main side and
+  only for a click the page did not cancel. So a checked field lets the click
+  through, asks the main process for the word, and then draws its own menu with
+  up to five corrections, Add to dictionary, and the edit commands. A
+  correction is typed over the word, so Ctrl and Z takes it back. The page's
+  own word check (`webFrame.isWordMisspelled`) answers false on Windows, which
+  is why it is not used.
+- **Settings, Mail, Writing** holds Check spelling, the languages, at least one,
+  and Detect the language of each message (`mailWriting` in the settings file),
+  and lists the added words with a way to take one out. The added words are
+  Chromium's own list, which is what checks them. An agent reads and changes the
+  settings with `mail.writing.get` and `update`, and the words with
+  `mail.writing.words`, `add_word` and `remove_word`, the last in the Delete
+  row.
+
+**What would reverse this:** an owner who writes in a third language often,
+which adds a dictionary and a list of its common words; or Windows' own checker
+becoming reachable from Electron with its suggestions, which would make the
+shipped files unnecessary.

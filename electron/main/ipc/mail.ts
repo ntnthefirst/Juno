@@ -218,6 +218,9 @@ export function registerMailIpc(): void {
 	);
 	ipcMain.handle("mail.writing.get", () => writing.get());
 	ipcMain.handle("mail.writing.update", (_event, patch: Partial<MailWritingSettings>) => writing.update(patch));
+	ipcMain.handle("mail.writing.words", () => writing.words());
+	ipcMain.handle("mail.writing.addWord", (_event, word: string) => writing.addWord(word));
+	ipcMain.handle("mail.writing.removeWord", (_event, word: string) => writing.removeWord(word));
 	// The owner writing a rule is the one way a rule comes to exist; an agent goes
 	// through the tools, which ask first.
 	ipcMain.handle("mail.rules.list", (_event, accountId: string) => rules.list(accountId));

@@ -923,9 +923,25 @@ export interface DesktopSettings {
  */
 export type MailLineSpacing = "spaced" | "close";
 
-/** How the owner likes a mail laid out as it is typed. */
+/** A language the spell checker has a dictionary for. Both ship inside Juno. */
+export type SpellLanguage = "nl" | "en";
+
+/** How the owner likes a mail laid out and checked as it is typed. */
 export interface MailWritingSettings {
 	lineSpacing: MailLineSpacing;
+	/** Underline words the dictionaries do not know, and offer corrections on a right click. */
+	spellCheck: boolean;
+	/** The languages a message may be written in. Never empty. */
+	spellLanguages: SpellLanguage[];
+	/** Check each message in the one language it is written in, rather than in all of them at once. */
+	detectLanguage: boolean;
+}
+
+/** The word under the pointer when a field was right-clicked, if the spell checker does not know it. */
+export interface SpellingAtPointer {
+	/** Empty when the word is spelled right, or there was no word. */
+	word: string;
+	suggestions: string[];
 }
 
 /** The shortcut as the settings page shows it: taken, or why it is not. */

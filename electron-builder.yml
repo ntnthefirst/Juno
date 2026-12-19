@@ -17,6 +17,8 @@ files:
   - build/icon.png
   # Every version's notes, read by Settings, Updates (services/release-notes.ts).
   - build/release-notes.md
+  # The spelling dictionaries, copied out at startup (main/spelling.ts).
+  - build/dictionaries/*.bdic
   # What is left out, and why. Every line is a file the running app never opens,
   # so it only makes the installer and every update bigger.
   # Source maps: nothing loads them in a packaged build.

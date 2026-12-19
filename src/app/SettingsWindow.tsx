@@ -13,6 +13,7 @@ import { LockSection } from "../features/settings/LockSection";
 import { MailSection } from "../features/settings/MailSection";
 import { IntrosPage } from "../features/settings/blocks/IntrosPage";
 import { WritingSection } from "../features/settings/WritingSection";
+import { SpellingSection } from "../features/settings/SpellingSection";
 import { OnboardingSection } from "../features/settings/OnboardingSection";
 import { OwnerSection } from "../features/settings/OwnerSection";
 import { PageHeader } from "../features/settings/PageHeader";
@@ -317,7 +318,12 @@ function PageBody({ page, theme, onTheme, onNotice }: PageBodyProps): ReactNode 
 		case "mcp-instructions":
 			return <InstructionsPanel onNotice={onNotice} />;
 		case "writing":
-			return <WritingSection onSaved={onNotice} />;
+			return (
+				<>
+					<WritingSection onSaved={onNotice} />
+					<SpellingSection onSaved={onNotice} />
+				</>
+			);
 		case "accounts":
 		case "intros":
 			return null;

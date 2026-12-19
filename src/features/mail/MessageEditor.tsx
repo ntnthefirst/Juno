@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from "react";
-import type { ComposeBlockKind, ComposeBlockVariable, MailLineSpacing } from "@shared/types";
+import type { ComposeBlockKind, ComposeBlockVariable, MailWritingSettings, SpellingAtPointer } from "@shared/types";
+import { spellLanguageName } from "@shared/spell-language";
 import { LIST_STYLE } from "@shared/mail-list-style";
 import { chipHtml, VARIABLE_ATTRIBUTE, VARIABLE_NAMES } from "@shared/mail-variables";
 import { BoldIcon, ItalicIcon, LinkIcon, UnderlineIcon } from "@heroicons/react/24/outline";
@@ -10,6 +11,14 @@ import { Field } from "../../components/Field";
 import { InsertImageControl } from "../../components/InsertImageControl";
 import { ContextMenu, type MenuItem } from "../../components/Menu";
 import { useContextMenu } from "../../lib/use-context-menu";
+import {
+	selectWordInEditable,
+	spellingItems,
+	typeOverSelection,
+	wordAtPointer,
+	type SpellingAction,
+} from "../../lib/spelling";
+import { useComposerSpelling } from "./use-spelling";
 import { TOOLBAR_BUTTON, TOOLBAR_BUTTON_ACTIVE } from "../../components/toolbar-styles";
 import { escapeAttribute, isDrawable, REMOTE_IMAGE_NOTE } from "../../lib/remote-image";
 import { linesToHtml } from "./blocks/block-text";
@@ -96,8 +105,12 @@ type MessageEditorProps = {
 	onChange: (text: string, html: string | null) => void;
 	/** Drawn at the start of the toolbar, before the formatting buttons. */
 	toolbarStart?: ReactNode;
-	/** What Enter does: an empty line between paragraphs, or the next line. Settings, Mail, Writing. */
-	lineSpacing?: MailLineSpacing;
+	/**
+	 * Settings, Mail, Writing: what Enter does (an empty line between
+	 * paragraphs, or the next line) and how words are checked. Null while it
+	 * is read, which writes spaced and checks nothing.
+	 */
+	writing?: MailWritingSettings | null;
 	ref?: Ref<MessageEditorHandle>;
 };
 
@@ -175,14 +188,17 @@ export default function MessageEditor({
 	html,
 	onChange,
 	toolbarStart,
-	lineSpacing = "spaced",
+	writing = null,
 	ref,
 }: MessageEditorProps) {
+	const lineSpacing = writing?.lineSpacing ?? "spaced";
 	const hostRef = useRef<HTMLDivElement>(null);
 	const toolbarRef = useRef<HTMLDivElement>(null);
 	const savedRangeRef = useRef<Range | null>(null);
 	const menu = useContextMenu();
 	const [hasSelection, setHasSelection] = useState(false);
+	const spelling = useComposerSpelling(hostRef, writing, text);
+	const [misspelled, setMisspelled] = useState<SpellingAtPointer>({ word: "", suggestions: [] });
 	const missingRef = useRef<ComposeBlockVariable[]>([]);
 
 	const applyMissing = useCallback(() => {
@@ -398,11 +414,49 @@ export default function MessageEditor({
 	// The right-click menu. The selection is taken when it opens, because pressing
 	// a menu item moves focus off the message, and the edit then has to land
 	// where the person right-clicked rather than nowhere.
-	function openEditMenu(event: React.MouseEvent<HTMLDivElement>) {
+	//
+	// While spelling is checked the click is left for Chromium too, which is the
+	// only way to learn the word under the pointer and its corrections, and
+	// Chromium selects that word as it does so. The selection is taken after.
+	async function openEditMenu(event: React.MouseEvent<HTMLDivElement>) {
+		if (!spelling.on) {
+			captureSelection();
+			setHasSelection(Boolean(savedRangeRef.current && !savedRangeRef.current.collapsed));
+			setMisspelled({ word: "", suggestions: [] });
+			menu.open(event);
+			return;
+		}
+		event.stopPropagation();
+		const point = menu.pointOf(event);
+		const found = await wordAtPointer();
 		captureSelection();
 		setHasSelection(Boolean(savedRangeRef.current && !savedRangeRef.current.collapsed));
-		menu.open(event);
+		setMisspelled(found);
+		menu.openAt(point);
 	}
+
+	function actOnSpelling(action: SpellingAction) {
+		if (action.type === "add") {
+			void window.juno.mail.writing.addWord(misspelled.word).then(spelling.recheck);
+			return;
+		}
+		if (action.type !== "replace") return;
+		restoreSelection();
+		if (selectWordInEditable(misspelled.word)) typeOverSelection(action.text);
+	}
+
+	const spellItems: MenuItem[] = [
+		...spellingItems(misspelled).map(({ action, ...item }) => ({ ...item, onSelect: () => actOnSpelling(action) })),
+		...spelling.others.map((other, index) => ({
+			id: `spelling-language-${other}`,
+			label: `Check in ${spellLanguageName(other)}`,
+			icon: "web" as const,
+			description:
+				index === 0 && spelling.language ? `This message is checked in ${spellLanguageName(spelling.language)}` : undefined,
+			separatorBefore: index === 0 && misspelled.word !== "",
+			onSelect: () => spelling.choose(other),
+		})),
+	];
 
 	// The edit itself fires an input event, so the message state follows on its own.
 	function runEdit(kind: "cut" | "copy" | "paste" | "pasteAsText" | "selectAll") {
@@ -411,7 +465,16 @@ export default function MessageEditor({
 	}
 
 	const editItems: MenuItem[] = [
-		{ id: "cut", label: "Cut", icon: "cut", hint: "Ctrl+X", disabled: !hasSelection, onSelect: () => runEdit("cut") },
+		...spellItems,
+		{
+			id: "cut",
+			label: "Cut",
+			icon: "cut",
+			hint: "Ctrl+X",
+			disabled: !hasSelection,
+			separatorBefore: spellItems.length > 0,
+			onSelect: () => runEdit("cut"),
+		},
 		{ id: "copy", label: "Copy", icon: "copy", hint: "Ctrl+C", disabled: !hasSelection, onSelect: () => runEdit("copy") },
 		{
 			id: "paste",
@@ -595,7 +658,8 @@ export default function MessageEditor({
 				onInput={update}
 				onKeyDown={handleKeyDown}
 				onPaste={handlePaste}
-				onContextMenu={openEditMenu}
+				onContextMenu={(event) => void openEditMenu(event)}
+				spellCheck={spelling.on}
 				onKeyUp={refreshActiveFormats}
 				onMouseUp={refreshActiveFormats}
 				onFocus={refreshActiveFormats}

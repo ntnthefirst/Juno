@@ -39,6 +39,7 @@ import type {
 	LockSettings,
 	MailLineSpacing,
 	MailWritingSettings,
+	SpellLanguage,
 	McpServerSettings,
 	OnboardingPatch,
 	OnboardingState,
@@ -153,9 +154,23 @@ const DEFAULT_DESKTOP: DesktopSettings = {
  * Enter starts a paragraph with an empty line over it, which is how most
  * people expect a letter to look. Close is a line at a time.
  */
-const DEFAULT_MAIL_WRITING: MailWritingSettings = { lineSpacing: "spaced" };
+const DEFAULT_MAIL_WRITING: MailWritingSettings = {
+	lineSpacing: "spaced",
+	spellCheck: true,
+	spellLanguages: ["nl", "en"],
+	detectLanguage: true,
+};
 
 const LINE_SPACINGS: MailLineSpacing[] = ["spaced", "close"];
+
+/** In the order the settings page lists them. */
+const SPELL_LANGUAGES: SpellLanguage[] = ["nl", "en"];
+
+/** Known languages only, each once, in the order above. */
+function spellLanguagesOf(raw: unknown): SpellLanguage[] {
+	if (!Array.isArray(raw)) return [];
+	return SPELL_LANGUAGES.filter((language) => raw.includes(language));
+}
 
 const DEFAULT_SUGGESTIONS: SuggestionSources = { calendar: true, projects: true, reminders: true };
 
@@ -396,7 +411,13 @@ function normaliseDesktop(raw: unknown): DesktopSettings {
 
 function normaliseMailWriting(raw: unknown): MailWritingSettings {
 	const writing = isRecord(raw) ? raw : {};
-	return { lineSpacing: oneOf(writing.lineSpacing, LINE_SPACINGS, DEFAULT_MAIL_WRITING.lineSpacing) };
+	const languages = spellLanguagesOf(writing.spellLanguages);
+	return {
+		lineSpacing: oneOf(writing.lineSpacing, LINE_SPACINGS, DEFAULT_MAIL_WRITING.lineSpacing),
+		spellCheck: bool(writing.spellCheck, DEFAULT_MAIL_WRITING.spellCheck),
+		spellLanguages: languages.length > 0 ? languages : [...DEFAULT_MAIL_WRITING.spellLanguages],
+		detectLanguage: bool(writing.detectLanguage, DEFAULT_MAIL_WRITING.detectLanguage),
+	};
 }
 
 function normaliseSuggestions(raw: unknown): SuggestionSources {
@@ -480,7 +501,7 @@ export async function get(): Promise<AppSettings> {
 		updates: { ...current.updates },
 		mcpServer: { ...current.mcpServer },
 		desktop: normaliseDesktop(current.desktop),
-		mailWriting: { ...current.mailWriting },
+		mailWriting: { ...current.mailWriting, spellLanguages: [...current.mailWriting.spellLanguages] },
 		suggestions: { ...current.suggestions },
 		agentPermissions: { ...current.agentPermissions },
 		agentInstructions: normaliseInstructions(current.agentInstructions),
@@ -568,7 +589,8 @@ export async function setDesktop(
 }
 
 export async function getMailWriting(): Promise<MailWritingSettings> {
-	return { ...read().mailWriting };
+	const writing = read().mailWriting;
+	return { ...writing, spellLanguages: [...writing.spellLanguages] };
 }
 
 /** A value that is not one of the choices is refused, so a wrong call says so rather than doing nothing. */
@@ -577,8 +599,28 @@ export async function setMailWriting(patch: Partial<MailWritingSettings>): Promi
 	if (patch.lineSpacing !== undefined && !LINE_SPACINGS.includes(patch.lineSpacing)) {
 		throw new Error(`Line spacing is "spaced" or "close", not "${String(patch.lineSpacing)}".`);
 	}
-	const next: MailWritingSettings = { lineSpacing: patch.lineSpacing ?? current.mailWriting.lineSpacing };
-	return { ...write({ ...current, mailWriting: next }).mailWriting };
+	for (const key of ["spellCheck", "detectLanguage"] as const) {
+		if (patch[key] !== undefined && typeof patch[key] !== "boolean") {
+			throw new Error(`${key} is true or false, not "${String(patch[key])}".`);
+		}
+	}
+	let languages = current.mailWriting.spellLanguages;
+	if (patch.spellLanguages !== undefined) {
+		const given: unknown = patch.spellLanguages;
+		if (!Array.isArray(given) || given.some((language) => !SPELL_LANGUAGES.includes(language as SpellLanguage))) {
+			throw new Error(`Spelling languages are ${SPELL_LANGUAGES.map((language) => `"${language}"`).join(" and ")}, not ${JSON.stringify(given)}.`);
+		}
+		languages = spellLanguagesOf(given);
+		if (languages.length === 0) throw new Error("Keep at least one spelling language. Turn spell check off instead to check none.");
+	}
+	const next: MailWritingSettings = {
+		lineSpacing: patch.lineSpacing ?? current.mailWriting.lineSpacing,
+		spellCheck: patch.spellCheck ?? current.mailWriting.spellCheck,
+		spellLanguages: languages,
+		detectLanguage: patch.detectLanguage ?? current.mailWriting.detectLanguage,
+	};
+	const saved = write({ ...current, mailWriting: next }).mailWriting;
+	return { ...saved, spellLanguages: [...saved.spellLanguages] };
 }
 
 export async function getSuggestionSources(): Promise<SuggestionSources> {

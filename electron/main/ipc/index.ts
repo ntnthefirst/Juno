@@ -32,6 +32,7 @@ import { registerSigningCertificateIpc } from "./signing-certificate";
 import { registerRecentIpc } from "./recent";
 import { registerSearchIpc } from "./search";
 import { registerSettingsIpc } from "./settings";
+import { registerSpellingIpc } from "./spelling";
 import { registerSuggestionsIpc } from "./suggestions";
 import { registerTimeIpc } from "./time";
 import { registerUpdatesIpc } from "./updates";
@@ -65,6 +66,7 @@ export function registerAllIpc(): void {
 	registerRemindersIpc();
 	registerMailIpc();
 	registerMenuIpc();
+	registerSpellingIpc();
 	registerSuggestionsIpc();
 	registerCalendarIpc();
 	registerCalendarSubscriptionsIpc();

@@ -230,13 +230,15 @@ describe("how mail is laid out", () => {
 		freshStore();
 	});
 
-	it("starts spaced", async () => {
-		expect(await settings.getMailWriting()).toEqual({ lineSpacing: "spaced" });
+	const DEFAULTS = { lineSpacing: "spaced", spellCheck: true, spellLanguages: ["nl", "en"], detectLanguage: true };
+
+	it("starts spaced, checking Dutch and English and detecting which", async () => {
+		expect(await settings.getMailWriting()).toEqual(DEFAULTS);
 	});
 
 	it("keeps close once it is chosen", async () => {
 		await settings.setMailWriting({ lineSpacing: "close" });
-		expect(await settings.getMailWriting()).toEqual({ lineSpacing: "close" });
+		expect(await settings.getMailWriting()).toEqual({ ...DEFAULTS, lineSpacing: "close" });
 		expect((await settings.get()).mailWriting.lineSpacing).toBe("close");
 	});
 
@@ -245,6 +247,29 @@ describe("how mail is laid out", () => {
 		const patch: Parameters<typeof settings.setMailWriting>[0] = JSON.parse('{"lineSpacing":"double"}');
 		await expect(settings.setMailWriting(patch)).rejects.toThrow(/spaced/);
 		freshStore({ mailWriting: { lineSpacing: "double" } });
-		expect(await settings.getMailWriting()).toEqual({ lineSpacing: "spaced" });
+		expect(await settings.getMailWriting()).toEqual(DEFAULTS);
+	});
+
+	it("changes only the spelling fields given", async () => {
+		await settings.setMailWriting({ spellCheck: false, detectLanguage: false });
+		expect(await settings.getMailWriting()).toEqual({ ...DEFAULTS, spellCheck: false, detectLanguage: false });
+		await settings.setMailWriting({ spellLanguages: ["en", "nl", "en"] });
+		expect((await settings.getMailWriting()).spellLanguages).toEqual(["nl", "en"]);
+		await settings.setMailWriting({ spellLanguages: ["en"] });
+		expect(await settings.getMailWriting()).toEqual({ ...DEFAULTS, spellCheck: false, detectLanguage: false, spellLanguages: ["en"] });
+	});
+
+	it("refuses no language, an unknown one, and a switch that is not true or false", async () => {
+		await expect(settings.setMailWriting({ spellLanguages: [] })).rejects.toThrow(/at least one/);
+		const french: Parameters<typeof settings.setMailWriting>[0] = JSON.parse('{"spellLanguages":["fr"]}');
+		await expect(settings.setMailWriting(french)).rejects.toThrow(/"nl" and "en"/);
+		const word: Parameters<typeof settings.setMailWriting>[0] = JSON.parse('{"spellCheck":"yes"}');
+		await expect(settings.setMailWriting(word)).rejects.toThrow(/true or false/);
+		expect(await settings.getMailWriting()).toEqual(DEFAULTS);
+	});
+
+	it("reads stored languages it does not know as the default ones", async () => {
+		freshStore({ mailWriting: { spellLanguages: ["fr"], spellCheck: "maybe" } });
+		expect(await settings.getMailWriting()).toEqual(DEFAULTS);
 	});
 });

@@ -2,6 +2,19 @@
 
 Newest first. The rules for writing an entry are in `.claude/rules/release-notes.md`.
 
+## 1.4.17
+Released: 2026-12-19
+
+Mail checks your spelling as you write, in Dutch or English.
+
+### New
+- Words the dictionary does not know are underlined while you write a mail, and a right click offers corrections.
+- Each message is checked in the language it is written in, Dutch or English, and the right-click menu switches it.
+- Add to dictionary in the right-click menu stops a name or a term from being underlined.
+- Turn spell check off, pick the languages and remove added words under Settings, Mail, Writing.
+- Spell check works offline, with the dictionaries that come with Juno.
+- An agent can read the spelling settings and the added words, and change them after you approve.
+
 ## 1.4.16
 Released: 2026-12-17
 

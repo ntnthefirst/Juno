@@ -237,7 +237,7 @@ function document(over: Json = {}, uri = true): Json {
 		scenes: [{ nodes: [0] }],
 		nodes: [{ mesh: 0, translation: [0, 0, 3], scale: [2, 2, 2] }],
 		meshes: [{ name: "part", primitives: [{ attributes: { POSITION: 0 }, indices: 1, material: 0 }] }],
-		materials: [{ pbrMetallicRoughness: { baseColorFactor: [0, 1, 0, 1] } }],
+		materials: [{ pbrMetallicRoughness: { baseColorFactor: [0, 1, 0.2140411, 1] } }],
 		accessors: [
 			{ bufferView: 0, componentType: 5126, count: 3, type: "VEC3" },
 			{ bufferView: 1, componentType: 5123, count: 3, type: "SCALAR" },
@@ -282,7 +282,10 @@ describe("glTF and GLB", () => {
 			expect(result.bounds).toEqual({ min: [0, 0, 3], max: [2, 2, 3] });
 			expect(result.unit).toBe("meter");
 			expect(result.upAxis).toBe("y");
-			expect(result.meshes[0]!.baseColor).toEqual([0, 1, 0, 1]);
+			// Half way in sRGB is a fifth of the light.
+			const [r, g, b, a] = result.meshes[0]!.baseColor!;
+			expect([r, g, a]).toEqual([0, 1, 1]);
+			expect(b).toBeCloseTo(0.5);
 			expect(result.meshes[0]!.name).toBe("part");
 		}
 	});

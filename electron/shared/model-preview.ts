@@ -20,9 +20,9 @@ export interface ModelMesh {
 	normals: Float32Array | null;
 	/** Three per triangle. Null when each three vertices in turn are a triangle. */
 	indices: Uint32Array | null;
-	/** r, g, b per vertex from 0 to 1, or null. */
+	/** sRGB r, g, b per vertex from 0 to 1, or null. */
 	colors: Float32Array | null;
-	/** The mesh's own colour as r, g, b, a from 0 to 1, or null when the file states none. */
+	/** The mesh's own colour as sRGB r, g, b and a from 0 to 1, or null when the file states none. */
 	baseColor: [number, number, number, number] | null;
 }
 
@@ -71,13 +71,19 @@ export type DrawingUnit =
 	| "micron"
 	| "decimeter";
 
+/** From one baseline to the next, in letter heights, as CAD programs set lines. */
+export const TEXT_LINE_SPACING = 5 / 3;
+
 export interface DrawingText {
+	/** Where the baseline of the first line stands. */
 	x: number;
 	y: number;
 	/** Height of the letters in drawing units. */
 	height: number;
 	/** Degrees, counter-clockwise. */
 	rotation: number;
+	/** Which part of each line stands at the point. Left when it is not said. */
+	align?: "center" | "right";
 	/** May hold newlines. */
 	text: string;
 }

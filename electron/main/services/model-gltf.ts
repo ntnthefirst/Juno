@@ -209,6 +209,13 @@ interface Primitive {
 	baseColor: [number, number, number, number] | null;
 }
 
+/** glTF keeps colours in linear light; what is drawn is sRGB. */
+function toSrgb(value: number): number {
+	if (value >= 1) return 1;
+	const light = Math.max(value, 0);
+	return light <= 0.0031308 ? light * 12.92 : 1.055 * light ** (1 / 2.4) - 0.055;
+}
+
 function baseColorOf(json: Json, material: unknown): [number, number, number, number] | null {
 	if (material === undefined) return null;
 	const found = at(list(json["materials"]), material)["pbrMetallicRoughness"];
@@ -216,7 +223,7 @@ function baseColorOf(json: Json, material: unknown): [number, number, number, nu
 	const factor = object(found)["baseColorFactor"];
 	if (factor === undefined) return null;
 	const [r, g, b, a] = numbers(factor, 4, []);
-	return [r!, g!, b!, a!];
+	return [toSrgb(r!), toSrgb(g!), toSrgb(b!), a!];
 }
 
 /** The triangles of one primitive, or null when it is lines or points. */
@@ -247,7 +254,7 @@ function readPrimitive(doc: Asset, primitive: Json): Primitive | null {
 		if (color.components >= 3 && color.count === count) {
 			colors = new Float32Array(count * 3);
 			for (let i = 0; i < count; i += 1) {
-				for (let c = 0; c < 3; c += 1) colors[i * 3 + c] = color.values[i * color.components + c]!;
+				for (let c = 0; c < 3; c += 1) colors[i * 3 + c] = toSrgb(color.values[i * color.components + c]!);
 			}
 		}
 	}

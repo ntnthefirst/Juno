@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useReducer, useRef, type RefObject } from "react";
 import {
 	canZoomIn,
 	canZoomOut,
 	FIT,
+	MAX_ZOOM,
 	scaleOf,
 	zoomByWheel,
 	zoomCommandFor,
@@ -25,7 +26,25 @@ export type PreviewZoom = {
 	fit: () => void;
 	/** For a viewer that zooms around a point of its own, such as a picture under the pointer. */
 	set: (zoom: Zoom) => void;
+	/** Where the last zoom was made, in pixels from the middle of the area. Null when it was a button or a key. */
+	at: { x: number; y: number } | null;
 };
+
+type PreviewZoomOptions = {
+	/** How far in this viewer goes, when that is not where the others stop. */
+	max?: number;
+	/** Called when fit is asked for, by its button or its key, also when it is at fit already. */
+	onFit?: () => void;
+};
+
+type Zoomed = { zoom: Zoom; at: PreviewZoom["at"] };
+
+const START: Zoomed = { zoom: FIT, at: null };
+
+function changed(current: Zoomed, change: { to: (zoom: Zoom) => Zoom; at?: PreviewZoom["at"] }): Zoomed {
+	const zoom = change.to(current.zoom);
+	return zoom === current.zoom ? current : { zoom, at: change.at ?? null };
+}
 
 /** A key pressed in one of these is the field's. */
 function isTyping(target: EventTarget | null): boolean {
@@ -44,16 +63,14 @@ function isTyping(target: EventTarget | null): boolean {
  * Each viewer has its own, and starts at fit, so the next file opens the way
  * the first one did.
  */
-export function usePreviewZoom(fitScale: number, area: RefObject<HTMLElement | null>): PreviewZoom {
-	const [zoom, setZoom] = useState<Zoom>(FIT);
+export function usePreviewZoom(fitScale: number, area: RefObject<HTMLElement | null>, { max = MAX_ZOOM, onFit }: PreviewZoomOptions = {}): PreviewZoom {
+	const [{ zoom, at }, change] = useReducer(changed, START);
 	const fitRef = useRef(fitScale);
+	const afterFit = useRef(onFit);
 	useEffect(() => {
 		fitRef.current = fitScale;
+		afterFit.current = onFit;
 	});
-
-	const apply = useCallback((change: (zoom: Zoom, fit: number) => Zoom) => {
-		setZoom((current) => change(current, fitRef.current));
-	}, []);
 
 	useEffect(() => {
 		const element = area.current;
@@ -62,11 +79,13 @@ export function usePreviewZoom(fitScale: number, area: RefObject<HTMLElement | n
 			if (!(event.ctrlKey || event.metaKey)) return;
 			// The window would zoom itself otherwise.
 			event.preventDefault();
-			apply((current, fit) => zoomByWheel(current, fit, event.deltaY));
+			const box = element!.getBoundingClientRect();
+			const at = { x: event.clientX - box.left - box.width / 2, y: event.clientY - box.top - box.height / 2 };
+			change({ to: (zoom) => zoomByWheel(zoom, fitRef.current, event.deltaY, max), at });
 		}
 		element.addEventListener("wheel", onWheel, { passive: false });
 		return () => element.removeEventListener("wheel", onWheel);
-	}, [area, apply]);
+	}, [area, max]);
 
 	useEffect(() => {
 		function onKey(event: KeyboardEvent) {
@@ -76,24 +95,31 @@ export function usePreviewZoom(fitScale: number, area: RefObject<HTMLElement | n
 			const command = zoomCommandFor(event);
 			if (!command) return;
 			event.preventDefault();
-			if (command === "in") apply(zoomIn);
-			else if (command === "out") apply(zoomOut);
-			else setZoom(FIT);
+			if (command === "in") change({ to: (zoom) => zoomIn(zoom, fitRef.current, max) });
+			else if (command === "out") change({ to: (zoom) => zoomOut(zoom, fitRef.current, max) });
+			else {
+				change({ to: () => FIT });
+				afterFit.current?.();
+			}
 		}
 		window.addEventListener("keydown", onKey);
 		return () => window.removeEventListener("keydown", onKey);
-	}, [apply]);
+	}, [max]);
 
-	const scale = scaleOf(zoom, fitScale);
+	const scale = scaleOf(zoom, fitScale, max);
 	return {
 		zoom,
 		scale,
-		label: zoomLabel(scale),
-		canIn: canZoomIn(zoom, fitScale),
-		canOut: canZoomOut(zoom, fitScale),
-		zoomIn: () => apply(zoomIn),
-		zoomOut: () => apply(zoomOut),
-		fit: () => setZoom(FIT),
-		set: setZoom,
+		label: zoomLabel(scale, max),
+		canIn: canZoomIn(zoom, fitScale, max),
+		canOut: canZoomOut(zoom, fitScale, max),
+		zoomIn: () => change({ to: (current) => zoomIn(current, fitScale, max) }),
+		zoomOut: () => change({ to: (current) => zoomOut(current, fitScale, max) }),
+		fit: () => {
+			change({ to: () => FIT });
+			onFit?.();
+		},
+		set: (next) => change({ to: () => next }),
+		at,
 	};
 }

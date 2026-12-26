@@ -18,55 +18,61 @@ export const FIT: Zoom = { fit: true };
 
 export const MIN_ZOOM = 0.25;
 export const MAX_ZOOM = 5;
+/**
+ * How far in a 3D model and a drawing go, whose 100% is all of it in the
+ * window: a screw in an assembly, a door in the plan of a site.
+ */
+export const MAX_ZOOM_MODEL = 20;
+export const MAX_ZOOM_DRAWING = 50;
 
 /** The scales Zoom in and Zoom out step through, as a document viewer's do. */
-export const ZOOM_STEPS = [0.25, 0.33, 0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4, 5];
+export const ZOOM_STEPS = [0.25, 0.33, 0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4, 5, 7.5, 10, 15, 20, 30, 40, 50];
 
 /** One notch of the wheel with Ctrl or Cmd held. */
 const WHEEL_FACTOR = 1.1;
 
-export function clampScale(scale: number): number {
+export function clampScale(scale: number, max = MAX_ZOOM): number {
 	if (!Number.isFinite(scale)) return 1;
-	return Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, scale));
+	return Math.min(max, Math.max(MIN_ZOOM, scale));
 }
 
 /** The scale a zoom stands for, given what fit is right now. */
-export function scaleOf(zoom: Zoom, fitScale: number): number {
-	return zoom.fit ? clampScale(fitScale) : clampScale(zoom.scale);
+export function scaleOf(zoom: Zoom, fitScale: number, max = MAX_ZOOM): number {
+	return clampScale(zoom.fit ? fitScale : zoom.scale, max);
 }
 
 /** The next step above where it is now. From fit, the next step above what fit is. */
-export function zoomIn(zoom: Zoom, fitScale: number): Zoom {
-	const now = scaleOf(zoom, fitScale);
-	const next = ZOOM_STEPS.find((step) => step > now + 0.001) ?? MAX_ZOOM;
-	return { fit: false, scale: next };
+export function zoomIn(zoom: Zoom, fitScale: number, max = MAX_ZOOM): Zoom {
+	const now = scaleOf(zoom, fitScale, max);
+	const next = ZOOM_STEPS.find((step) => step > now + 0.001) ?? max;
+	return { fit: false, scale: Math.min(next, max) };
 }
 
 /** The next step below where it is now. */
-export function zoomOut(zoom: Zoom, fitScale: number): Zoom {
-	const now = scaleOf(zoom, fitScale);
+export function zoomOut(zoom: Zoom, fitScale: number, max = MAX_ZOOM): Zoom {
+	const now = scaleOf(zoom, fitScale, max);
 	const next = [...ZOOM_STEPS].reverse().find((step) => step < now - 0.001) ?? MIN_ZOOM;
 	return { fit: false, scale: next };
 }
 
 /** A turn of the wheel with Ctrl or Cmd held: up zooms in, down zooms out, a notch at a time. */
-export function zoomByWheel(zoom: Zoom, fitScale: number, deltaY: number): Zoom {
+export function zoomByWheel(zoom: Zoom, fitScale: number, deltaY: number, max = MAX_ZOOM): Zoom {
 	if (deltaY === 0) return zoom;
-	const now = scaleOf(zoom, fitScale);
-	return { fit: false, scale: clampScale(deltaY < 0 ? now * WHEEL_FACTOR : now / WHEEL_FACTOR) };
+	const now = scaleOf(zoom, fitScale, max);
+	return { fit: false, scale: clampScale(deltaY < 0 ? now * WHEEL_FACTOR : now / WHEEL_FACTOR, max) };
 }
 
 /** "125%". */
-export function zoomLabel(scale: number): string {
-	return `${Math.round(clampScale(scale) * 100)}%`;
+export function zoomLabel(scale: number, max = MAX_ZOOM): string {
+	return `${Math.round(clampScale(scale, max) * 100)}%`;
 }
 
-export function canZoomIn(zoom: Zoom, fitScale: number): boolean {
-	return scaleOf(zoom, fitScale) < MAX_ZOOM - 0.001;
+export function canZoomIn(zoom: Zoom, fitScale: number, max = MAX_ZOOM): boolean {
+	return scaleOf(zoom, fitScale, max) < max - 0.001;
 }
 
-export function canZoomOut(zoom: Zoom, fitScale: number): boolean {
-	return scaleOf(zoom, fitScale) > MIN_ZOOM + 0.001;
+export function canZoomOut(zoom: Zoom, fitScale: number, max = MAX_ZOOM): boolean {
+	return scaleOf(zoom, fitScale, max) > MIN_ZOOM + 0.001;
 }
 
 /** The keys, as the shortcuts sheet draws them. `=` is drawn as plus. */

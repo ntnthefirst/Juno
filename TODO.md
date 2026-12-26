@@ -24,19 +24,14 @@ decoders after it added TIFF, PSD, camera raw, `.xls`, `.msg`, EPUB, 7-Zip,
 RAR, TAR and GZip, and an agent's drawing of a message, a calendar, cards,
 Markdown and a font. The list of a hundred, with what each still needs,
 is `docs/file-types.md`.
-Still to do, each drawn first where it shows something new:
+Decision 101 added HEIC, folded JSON and XML, a 3D viewer, DXF and the icons
+for them. Still to do:
 
-- **HEIC and HEIF.** The decoder that works (`heic-decode` over
-  `libheif-js`) is LGPL-3.0, about 9 MB of WebAssembly, and carries the
-  HEVC codec. Whether that ships in Juno is the owner's call; the code is a
-  small step after it.
-- **JSON and XML folded and coloured.** They are shown as their source.
-- **3D.** STL, OBJ, PLY, 3MF, glTF and GLB with a viewer bundled in the
-  window. A compressed GLB needs WebAssembly, which the content policy
-  refuses, so that is its own decision. DXF as lines.
-- **Icons** for a font, a message, a contact card, an e-book and a 3D model,
-  drawn in the Figma file, then in `scripts/make-file-icons.mjs`. They take
-  the blank page until then.
+- **Real files.** The 3D, DXF and HEIC readers have only met files made for
+  their tests. Open a photo from a phone, a 3MF from a slicer and a DXF from a
+  CAD program once each.
+- **A compressed GLB** needs WebAssembly in the window, which the content
+  policy refuses, so it is its own decision.
 - **Looking at the new previews in both themes.** The smoke walk opens each
   of them and checks its shape; the Markdown view, the player and the new
   pages have not yet been looked at by a person, and none was drawn in

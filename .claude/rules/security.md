@@ -94,6 +94,10 @@ partitioning and makes every relative fetch a surprise.
   build. Do not reach for `'unsafe-inline'` instead: that would leave the one
   build a developer actually looks at running a policy the shipped app does
   not have.
+- **No WebAssembly in the window either.** A decoder that needs it runs in the
+  file worker of the main process, as HEIC does, and hands back plain pixels
+  (decision 101). A format whose only reader is WebAssembly in the window is
+  refused with the reason.
 - Fonts are bundled and loaded from `'self'` (decision 10). No Google Fonts link,
   no CDN, no remote stylesheet.
 - **`media-src` names the preview addresses and nothing else** (decision 95),

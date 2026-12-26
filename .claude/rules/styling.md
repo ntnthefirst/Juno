@@ -443,6 +443,11 @@ The animations are utilities, not keyframes written at the call site:
   (decision 83). A zoom is not animated: the page takes its new size at once,
   and a PDF page keeps its old drawing, stretched, until the sharp one is
   ready, so it never blanks.
+- **A model and a drawing are canvases with the theme's colours** (decision
+  101, `lib/use-gl-canvas.ts`): read through `lib/theme-colour.ts`, never
+  written in a shader, drawn only when something changed, and given up when
+  the mode is hidden. The arrow keys turn a model that has the focus and go to
+  the next file when it has not.
 - **The calendar pages like a scroll** (`features/calendar/PageSlide.tsx`):
   the old month or week slides out the whole way while the next one follows
   edge to edge, with no fade, and the page waits for its items before it

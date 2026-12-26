@@ -3692,13 +3692,8 @@ They are listed, each with what Juno does with it, in `docs/file-types.md`.
   page its preview serves, in the hidden window that draws pictures
   (decision 87), with no script and no network, first screenful only.
 
-Left for later, each with what it would take in `docs/file-types.md`:
-HEIC, whose only working decoder is LGPL and carries HEVC, which is the
-owner's call; and the 3D viewer. The viewer needs
-a library bundled in the window and, for a compressed GLB, WebAssembly,
-which the content policy refuses; that is its own decision. New icons for
-fonts, messages and models are drawn in the Figma file first; until then
-they take the blank page.
+HEIC, the 3D viewer, folded JSON and XML and the last icons were left for
+later here, and are decision 101.
 
 ## 96. One yes may cover more than one request, for a while and no further
 
@@ -3892,3 +3887,38 @@ this machine, so a missing file fails here and never fetches
 which adds a dictionary and a list of its common words; or Windows' own checker
 becoming reachable from Electron with its suggestions, which would make the
 shipped files unnecessary.
+
+## 101. Phone photos, 3D models, CAD drawings and data have a preview
+
+Finishes what decision 95 left. Each was drawn in the Figma file first
+(frames N24 to N29).
+
+- **HEIC and HEIF are decoded by libheif in the file worker**, with the same
+  limits as a TIFF, and only the photo the file names as its own. It is
+  WebAssembly, and it runs in a worker of the main process, so the window's
+  content policy is unchanged and still refuses it. libheif is LGPL-3.0: it is
+  packed as files of its own that can be replaced, with its licence texts in
+  `build/third-party-licences/`.
+- **A 3D model is read in the file worker and drawn by the window** with WebGL
+  and shaders of Juno's own, no library. STL, OBJ, PLY, 3MF, glTF and GLB
+  become the same flat triangles, moved between threads and not copied. A model
+  past 2 million triangles is not read. The unit is said when the file states
+  one, and "no unit in the file" when it does not, because an STL never does.
+- **A compressed glTF is refused, with the reason.** Its decoders are
+  WebAssembly in every form that is kept up, and a model that keeps its shape
+  in separate files would need Juno to follow a path written in a file.
+- **A DXF is its lines and words**, hairlines at every zoom. What is not drawn
+  is counted and said under the drawing.
+- **JSON and XML are lines that fold**, laid out again so a minified file
+  reads, with every number and string kept as it is written. The window lays
+  the text out: sending 100,000 lines between processes held Juno for longer
+  than making them. A file that is not valid shows its source.
+- **An agent gets the same.** `documents.preview` gives a model's measures and
+  parts and a drawing's layers and words; `documents.view` gives a picture of
+  either, drawn in the file worker.
+- **A tile reads none of them.** A folder of models would be read whole for its
+  tiles, so a tile shows what Windows draws, or the icon.
+
+**What would reverse this:** a HEIC decoder in Chromium or Windows that can be
+relied on, or a licence cost on HEVC, for the first; and a reader that opens
+compressed glTF without WebAssembly for the third.

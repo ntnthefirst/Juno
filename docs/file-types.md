@@ -36,8 +36,8 @@ commit.
 | 22 | Plain text | txt, text | Its text | text |
 | 23 | Log | log | Its text | text |
 | 24 | Markdown | md, markdown | Drawn, with no HTML, link or picture followed | markdown |
-| 25 | JSON | json | Its source | text |
-| 26 | XML | xml | Its source | text |
+| 25 | JSON | json | Lines that fold, in colour; its source when it is not valid or past 8 MB | text |
+| 26 | XML | xml | The same, with no entity or DOCTYPE followed | text |
 | 27 | YAML | yaml, yml | Its source | text |
 | 28 | TOML, INI and settings files | toml, ini, cfg, conf, env, properties | Its source | text |
 | 29 | HTML | html, htm | Its source, never drawn | text |
@@ -79,6 +79,12 @@ commit.
 | 65 | bzip2 and xz | bz2, tbz2, xz, txz | What is inside a tar, read from its headers as the stream passes; a single file as one row sized from the index or by counting, with a ceiling | archive |
 | 66 | Kindle e-book | mobi, azw | Its chapters in order as one page, with only the pictures inside the book; a locked book, the Huffman compression and the KF8 layout say so | ebook |
 | 67 | HEIC and HEIF photos | heic, heif | The primary picture, turned as the file says, decoded to a picture | picture |
+| 68 | STL | stl | The model, to turn and zoom, solid or as edges | model |
+| 69 | OBJ | obj | The same; its materials are in another file and are not read | model |
+| 70 | PLY | ply | The same, with the colours it carries | model |
+| 71 | 3MF | 3mf | The same | model |
+| 72 | glTF | gltf, glb | The same, with plain colours and no textures; a compressed one, or one with its shape in separate files, says so | model |
+| 73 | DXF | dxf | Its lines and words; hatches and solids are counted, a binary DXF says so | drawing |
 
 ## Not shown yet, and why
 
@@ -87,23 +93,17 @@ and otherwise a sentence that names the kind of file and offers Open.
 
 | # | Type | Extensions | What it would take |
 | --- | --- | --- | --- |
-| 68 | Plain raw | raw | No header to say which camera wrote it |
-| 69 | Illustrator, EPS | ai, eps | A PostScript reader; Windows often has a thumbnail |
-| 70 | InDesign | indd | Its own app |
-| 71 | Matroska, AVI, WMV and older video | mkv, avi, wmv, flv, mpg, mpeg, 3gp | Chromium does not play them |
-| 72 | WMA, AIFF and older audio | wma, aiff, aif, amr | Chromium does not play them |
-| 73 | MIDI | mid, midi | A synthesiser; not worth it |
-| 74 | STL | stl | A 3D viewer bundled in the window (decided separately) |
-| 75 | OBJ | obj | The same viewer |
-| 76 | PLY | ply | The same viewer |
-| 77 | 3MF | 3mf | The same viewer |
-| 78 | glTF | gltf, glb | The same viewer; a compressed GLB also needs WebAssembly, which the content policy refuses |
-| 79 | FBX | fbx | No small honest reader. Open |
-| 80 | STEP | step, stp | No small honest reader. Open |
-| 81 | IGES | iges, igs | No small honest reader. Open |
-| 82 | SketchUp | skp | Its own app |
-| 83 | Blender | blend | Its own app |
-| 84 | DXF | dxf | Can be drawn as lines; not yet |
+| 74 | Plain raw | raw | No header to say which camera wrote it |
+| 75 | Illustrator, EPS | ai, eps | A PostScript reader; Windows often has a thumbnail |
+| 76 | InDesign | indd | Its own app |
+| 77 | Matroska, AVI, WMV and older video | mkv, avi, wmv, flv, mpg, mpeg, 3gp | Chromium does not play them |
+| 78 | WMA, AIFF and older audio | wma, aiff, aif, amr | Chromium does not play them |
+| 79 | MIDI | mid, midi | A synthesiser; not worth it |
+| 80 | FBX | fbx | No small honest reader. Open |
+| 81 | STEP | step, stp | No small honest reader. Open |
+| 82 | IGES | iges, igs | No small honest reader. Open |
+| 83 | SketchUp | skp | Its own app |
+| 84 | Blender | blend | Its own app |
 | 85 | DWG | dwg | No open reader. Open |
 | 86 | Visio | vsd, vsdx | Its own app |
 | 87 | OneNote | one | Its own app |

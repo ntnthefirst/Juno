@@ -21,7 +21,7 @@
  */
 import { randomBytes } from "node:crypto";
 import sanitizeHtml from "sanitize-html";
-import { FIND_SCRIPT, LINK_SCRIPT, QUOTE_SCRIPT } from "./mail-frame-script";
+import { FIND_SCRIPT, LINK_SCRIPT, QUOTE_SCRIPT, SWIPE_SCRIPT } from "./mail-frame-script";
 import { plainTextToQuotedMarkup } from "./mail-html";
 
 export interface SanitiseOptions {
@@ -348,7 +348,7 @@ export function sanitiseHtml(raw: string, options: SanitiseOptions = {}): Saniti
 		'<!doctype html><html><head><meta charset="utf-8">' +
 		`<meta http-equiv="Content-Security-Policy" content="${escapeAttribute(frameCsp(Boolean(options.allowRemoteImages), scriptNonce))}">` +
 		`<style>${BASE_CSS}</style><style>${css}</style></head><body>${body}</body>` +
-		`<script nonce="${scriptNonce}">${QUOTE_SCRIPT}${HEIGHT_SCRIPT}${LINK_SCRIPT}${FIND_SCRIPT}</script></html>`;
+		`<script nonce="${scriptNonce}">${QUOTE_SCRIPT}${HEIGHT_SCRIPT}${LINK_SCRIPT}${FIND_SCRIPT}${SWIPE_SCRIPT}</script></html>`;
 
 	return { document, scriptNonce, remoteImages, suspicious, links };
 }
@@ -380,6 +380,6 @@ export function textDocumentBody(text: string, options: Pick<SanitiseOptions, "p
 		'<!doctype html><html><head><meta charset="utf-8">' +
 		`<meta http-equiv="Content-Security-Policy" content="${escapeAttribute(frameCsp(false, scriptNonce))}">` +
 		`<style>${BASE_CSS} body { white-space: pre-wrap; } ${TEXT_DARK_CSS}</style></head>` +
-		`<body>${body}</body><script nonce="${scriptNonce}">${HEIGHT_SCRIPT}${LINK_SCRIPT}${FIND_SCRIPT}</script></html>`;
+		`<body>${body}</body><script nonce="${scriptNonce}">${HEIGHT_SCRIPT}${LINK_SCRIPT}${FIND_SCRIPT}${SWIPE_SCRIPT}</script></html>`;
 	return { document, scriptNonce, remoteImages: 0, suspicious: false, links: [] };
 }

@@ -3922,3 +3922,31 @@ Finishes what decision 95 left. Each was drawn in the Figma file first
 **What would reverse this:** a HEIC decoder in Chromium or Windows that can be
 relied on, or a licence cost on HEVC, for the first; and a reader that opens
 compressed glTF without WebAssembly for the third.
+
+## 102. The conversation beside a mail runs newest first and is swiped in
+
+Drawn in the Figma file first (frames N30, N31, N34 and N35).
+
+- **The newest message is at the top**, and the line runs down to the first.
+  The graph is still laid out oldest first, because an answer needs the message
+  it answers, and only the drawing is turned over. A branch leaves the message
+  it answers and runs up its own lane.
+- **Its button has an icon of its own**, two messages on a line, which is what
+  the column draws. The window with a column said sidebar.
+- **It opens on its grid track**, as Mail's folders do, in `--duration-smooth`
+  and leaves in 60% of that. It is mounted while it is closed and inert.
+- **Two fingers moved left over the mail bring it in, and right push it out**,
+  over the mail or over the column. Only a mail with nothing to scroll sideways
+  answers. One that is wider than its pane keeps the swipe, also when it stands
+  at its edge, because a scroll that turns into something else at the end is a
+  surprise.
+- **The message's frame reports the wheel.** The window hears nothing that
+  happens over a frame, so Juno's own script in it posts a sideways wheel and
+  the window reads it as untrusted numbers. The preview of a sent reply that
+  has not synced back runs no script at all, so a swipe over its text does
+  nothing; the space around it answers.
+- **A message in the column takes no swipe**, by the owner's choice. A click
+  opens it, and Archive, Flag and Trash stay in the toolbar over the message.
+
+**What would reverse this:** long conversations being read from the first
+message on more often than from the last, for the order.

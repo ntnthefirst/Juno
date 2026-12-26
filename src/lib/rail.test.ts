@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { WHEEL_REST, optionAt, stepFrom, wheelStep, wheelTravel, type WheelInput, type WheelState } from "./rail";
+import { WHEEL_REST, frameWheelTravel, optionAt, stepFrom, wheelStep, wheelTravel, type WheelInput, type WheelState } from "./rail";
 
 /** Feeds a run of wheel events, `gap` milliseconds apart, and returns the steps they took. */
 function feed(deltas: number[], gap = 16, start: WheelState = WHEEL_REST, from = 1000): { steps: number[]; state: WheelState; at: number } {
@@ -125,5 +125,18 @@ describe("optionAt", () => {
 	it("has nothing to offer on an empty rail", () => {
 		expect(optionAt([], 10)).toBe(-1);
 		expect(optionAt([null], 10)).toBe(-1);
+	});
+});
+
+describe("frameWheelTravel", () => {
+	it("reads a wheel a message passed on as the window's own", () => {
+		expect(frameWheelTravel({ type: "juno.mail.wheel", ...wheel({ deltaX: 12 }) })).toBe(-12);
+		expect(frameWheelTravel({ ...wheel({ deltaX: 12 }), ctrlKey: true })).toBeNull();
+	});
+
+	it("ignores what is not a wheel", () => {
+		expect(frameWheelTravel({})).toBeNull();
+		expect(frameWheelTravel({ ...wheel({}), deltaX: "12" })).toBeNull();
+		expect(frameWheelTravel({ ...wheel({}), deltaX: Infinity })).toBeNull();
 	});
 });

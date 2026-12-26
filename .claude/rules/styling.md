@@ -410,8 +410,9 @@ The animations are utilities, not keyframes written at the call site:
 - **Transform and opacity only.** An animation that changes height, margin or
   top relayouts the page on every frame. Collapsing a row is the one place a
   size changes, and it is done by animating `grid-template-rows` between `1fr`
-  and `0fr`, which the browser does without measuring. Mail's folders open
-  sideways the same way, on `grid-template-columns`. `components/Collapse.tsx`
+  and `0fr`, which the browser does without measuring. Mail's folders and
+  the conversation beside a mail open sideways the same way, on
+  `grid-template-columns`. `components/Collapse.tsx`
   is that for a list under a heading, and the heading's chevron turns a
   quarter rather than swapping its glyph.
 - **A clip may move too.** `clip-path` is painted, not laid out, so the modes
@@ -532,6 +533,12 @@ row, and take the row's menu target from `targets(id)`.
   wheel, and a second one closes it. The row is moved by writing its
   transform, never by state, and it stays away while several rows are
   selected.
+- **The conversation beside a mail is swiped in and out** (decision 102). Two
+  fingers moved left over the mail bring it in from the right edge, and right
+  over the mail or the column push it back out. A mail that scrolls sideways
+  keeps the swipe. It runs newest first, its 348px column moves on its grid
+  track with `--duration-smooth` and leaves in 60% of that, and its rows take
+  a click and no swipe.
 - A list that drops rows after an action does not animate them out. The rows
   below close up at once.
 - **Empty space draws a rectangle** (decision 90, `lib/band-select.ts`). A

@@ -56,6 +56,14 @@ export function wheelTravel(event: WheelInput, vertical = false): number | null 
 	return y;
 }
 
+/** The same for a wheel a message's frame passed on. What a frame sends is not trusted to be a wheel. */
+export function frameWheelTravel(data: object): number | null {
+	const { deltaX, deltaY, deltaMode, shiftKey, ctrlKey } = data as Record<keyof WheelInput, unknown>;
+	if (typeof deltaX !== "number" || typeof deltaY !== "number" || typeof deltaMode !== "number") return null;
+	if (!Number.isFinite(deltaX) || !Number.isFinite(deltaY)) return null;
+	return wheelTravel({ deltaX, deltaY, deltaMode, shiftKey: shiftKey === true, ctrlKey: ctrlKey === true });
+}
+
 /**
  * Whether one wheel event steps the rail, and which way: 1 to the right, -1 to
  * the left. `delta` is in pixels along the axis being read, `now` in

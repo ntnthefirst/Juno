@@ -32,6 +32,12 @@ describe("find inside the frame", () => {
 		expect(document).toContain("mark.juno-find");
 		expect(textDocument("najaar")).toContain("juno.mail.findResult");
 	});
+
+	it("passes a sideways wheel on to the window, and a printed copy does not", () => {
+		expect(sanitiseHtml("<p>Hi</p>").document).toContain("juno.mail.wheel");
+		expect(textDocument("Hi")).toContain("juno.mail.wheel");
+		expect(sanitiseHtml("<p>Hi</p>", { print: { lead: "" } }).document).not.toContain("juno.mail.wheel");
+	});
 });
 
 describe("sanitiseHtml", () => {

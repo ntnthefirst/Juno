@@ -273,3 +273,29 @@ export const FIND_SCRIPT = String.raw`(() => {
     }
   });
 })();`;
+
+/**
+ * Tells the window about a sideways wheel, which opens and closes the column
+ * with the conversation. The window never hears a wheel over a frame. A mail
+ * that is wider than its pane, or a part of it that scrolls sideways, keeps
+ * the wheel for itself, also when it stands at its edge.
+ */
+export const SWIPE_SCRIPT = String.raw`(() => {
+	const root = document.documentElement;
+	const over = (el) => el.scrollWidth > el.clientWidth + 1;
+	const overflow = (el) => getComputedStyle(el).overflowX;
+	const scrolls = (target) => {
+		// The page scrolls by what html says, or body when html says nothing.
+		const page = overflow(root) === 'visible' ? overflow(document.body) : overflow(root);
+		if (over(root) && page !== 'hidden' && page !== 'clip') return true;
+		for (let el = target; el instanceof Element && el !== root && el !== document.body; el = el.parentElement) {
+			const own = overflow(el);
+			if (over(el) && (own === 'auto' || own === 'scroll')) return true;
+		}
+		return false;
+	};
+	document.addEventListener('wheel', (event) => {
+		if (Math.abs(event.deltaX) <= Math.abs(event.deltaY) || scrolls(event.target)) return;
+		parent.postMessage({ type: 'juno.mail.wheel', deltaX: event.deltaX, deltaY: event.deltaY, deltaMode: event.deltaMode, shiftKey: event.shiftKey, ctrlKey: event.ctrlKey }, '*');
+	}, { passive: true });
+})();`;

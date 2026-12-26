@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import type { MailMessage, MailThreadOutgoing } from "@shared/types";
 import { Icon } from "../../components/Icon";
-import { layoutConversation } from "./conversation-graph";
+import { edgePath, layoutConversation } from "./conversation-graph";
 import { SPECIAL_LABELS } from "./folder-tree";
 import { displayName, formatWhen, participantsLine } from "./format";
 import { STATE_LABELS, STATE_TONES } from "./outbox-format";
@@ -11,6 +11,7 @@ export type ThreadEntry =
 	| { kind: "outgoing"; message: MailThreadOutgoing };
 
 type ConversationPanelProps = {
+	/** Oldest first, as the thread is read. The column shows them the other way up. */
 	entries: ThreadEntry[];
 	/** The entry on screen. */
 	openId: string | null;
@@ -34,7 +35,8 @@ const LANE_COLORS = ["var(--accent)", "var(--ok)", "var(--seal)", "var(--risk)",
 
 const laneColor = (lane: number) => LANE_COLORS[lane % LANE_COLORS.length]!;
 const laneX = (lane: number) => GUTTER + lane * LANE;
-const rowY = (index: number) => TOP + index * ROW + ROW / 2;
+/** The middle of a row, counted from the top of the column. */
+const rowY = (place: number) => TOP + place * ROW + ROW / 2;
 
 /** A message on its way out, or one that did not go: what Outbox lists. */
 function inOutbox(entry: ThreadEntry): boolean {
@@ -55,23 +57,9 @@ function snippetOf(entry: ThreadEntry): string {
 }
 
 /**
- * The path from the message answered to the one answering it. In the same lane
- * it is a straight line. Into another lane it leaves the parent at once in one
- * smooth S, then runs straight down its own lane to the child, which is how a
- * branch reads in a source graph: it starts where it started, not where it
- * ends.
- */
-function edgePath(from: { x: number; y: number }, to: { x: number; y: number }): string {
-	if (from.x === to.x) return `M ${from.x} ${from.y} V ${to.y}`;
-	const bend = Math.min(ROW * 0.9, to.y - from.y);
-	const mid = from.y + bend / 2;
-	const turn = `M ${from.x} ${from.y} C ${from.x} ${mid}, ${to.x} ${mid}, ${to.x} ${from.y + bend}`;
-	return bend < to.y - from.y ? `${turn} V ${to.y}` : turn;
-}
-
-/**
- * The whole conversation as a graph: what came in, what went out, and what is
- * still a draft or in Outbox. A message in Outbox carries an Outbox chip, as a
+ * The whole conversation as a graph, the newest message at the top and the line
+ * running down to the first: what came in, what went out, and what is still a
+ * draft or in Outbox. A message in Outbox carries an Outbox chip, as a
  * synced one carries its folder, and says where its time would be how far it
  * got, in red with a red node when it did not go. A second answer to the same mail, or a mail
  * sent on to somebody else, leaves the line as a branch in a colour of its own.
@@ -92,9 +80,12 @@ export function ConversationPanel({ entries, openId, onSelect }: ConversationPan
 	);
 	const gutter = laneX(graph.lanes - 1) + GUTTER;
 	const height = TOP * 2 + entries.length * ROW;
+	// The graph is laid out oldest first, because an answer needs what it answers. Only the drawing is turned over.
+	const placeOf = (index: number) => entries.length - 1 - index;
+	const newestFirst = entries.map((entry, index) => ({ entry, row: graph.rows[index]! })).reverse();
 
 	return (
-		<aside aria-label="Conversation" className="flex w-[348px] shrink-0 flex-col border-l border-[var(--line)] bg-[var(--shade)]">
+		<aside aria-label="Conversation" className="flex h-full w-[348px] shrink-0 flex-col border-l border-[var(--line)] bg-[var(--shade)]">
 			<h3 className="flex h-12 shrink-0 items-center justify-between px-4 text-overline uppercase text-[var(--ink-muted)]">
 				Conversation
 				<span className="tabular normal-case tracking-normal">{entries.length}</span>
@@ -110,8 +101,9 @@ export function ConversationPanel({ entries, openId, onSelect }: ConversationPan
 						{graph.rows.map((row, index) => {
 							if (row.parent === null) return null;
 							const d = edgePath(
-								{ x: laneX(graph.rows[row.parent]!.lane), y: rowY(row.parent) },
-								{ x: laneX(row.lane), y: rowY(index) },
+								{ x: laneX(graph.rows[row.parent]!.lane), y: rowY(placeOf(row.parent)) },
+								{ x: laneX(row.lane), y: rowY(placeOf(index)) },
+								ROW * 0.9,
 							);
 							return (
 								<g key={row.id} fill="none" strokeLinecap="round">
@@ -128,7 +120,7 @@ export function ConversationPanel({ entries, openId, onSelect }: ConversationPan
 							const unsent = entry.kind === "outgoing" && entry.message.state !== "sent";
 							const selected = entry.message.id === openId;
 							const x = laneX(row.lane);
-							const y = rowY(index);
+							const y = rowY(placeOf(index));
 							return (
 								<g key={entry.message.id}>
 									<circle
@@ -152,9 +144,8 @@ export function ConversationPanel({ entries, openId, onSelect }: ConversationPan
 						})}
 					</svg>
 					<ol>
-						{entries.map((entry, index) => {
+						{newestFirst.map(({ entry, row }, place) => {
 							const id = entry.message.id;
-							const row = graph.rows[index]!;
 							const selected = id === openId;
 							const outgoing = entry.kind === "outgoing";
 							const mine = outgoing || entry.message.folderUse === "sent";
@@ -173,7 +164,7 @@ export function ConversationPanel({ entries, openId, onSelect }: ConversationPan
 							const text = snippetOf(entry) || "(no text)";
 
 							return (
-								<li key={id} style={{ height: ROW, marginTop: index === 0 ? TOP : 0 }}>
+								<li key={id} style={{ height: ROW, marginTop: place === 0 ? TOP : 0 }}>
 									<button
 										type="button"
 										aria-current={selected ? "true" : undefined}

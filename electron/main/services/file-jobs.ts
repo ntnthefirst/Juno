@@ -17,6 +17,7 @@
 import JSZip from "jszip";
 import mammoth from "mammoth";
 import sanitizeHtml from "sanitize-html";
+import { drawingBuffers, modelBuffers, type DrawingReadResult, type ModelFormat, type ModelReadResult } from "../../shared/model-preview";
 import type { PreviewSheet } from "../../shared/types";
 import type { ArchiveListing } from "./archive-listing";
 import type { CalendarRead } from "./calendar-preview";
@@ -77,7 +78,11 @@ export type FileJob =
 	/** A Kindle `.mobi` or `.azw` as the same page and words (`mobi-read.ts`). */
 	| { kind: "kindle"; limit: number }
 	/** A 7-Zip, RAR, TAR, GZip, bzip2 or xz archive's file names and sizes (`archive-read.ts`). Nothing is unpacked. */
-	| { kind: "archive"; fileName: string; maxRows: number };
+	| { kind: "archive"; fileName: string; maxRows: number }
+	/** A 3D model as triangles (`model-read.ts`). */
+	| { kind: "model"; format: ModelFormat }
+	/** A DXF as lines and words by layer (`dxf-read.ts`). */
+	| { kind: "drawing" };
 
 /** What each kind of job answers with. Plain data, so it crosses between threads as it is. */
 export interface FileJobOutput {
@@ -97,6 +102,8 @@ export interface FileJobOutput {
 	ebook: EbookRead;
 	kindle: EbookRead;
 	archive: ArchiveListing | null;
+	model: ModelReadResult;
+	drawing: DrawingReadResult;
 }
 
 export type FileJobKind = FileJob["kind"];
@@ -449,7 +456,27 @@ export async function runFileJob(job: FileJob, bytes: Uint8Array): Promise<FileJ
 			const { readArchive } = await import("./archive-read");
 			return readArchive(bytes, job.fileName, job.maxRows);
 		}
+		case "model": {
+			const { readModel } = await import("./model-read");
+			return readModel(bytes, job.format);
+		}
+		case "drawing": {
+			const { readDxf } = await import("./dxf-read");
+			return readDxf(bytes);
+		}
 		default:
 			throw new Error("The file worker was asked for a job it does not know.");
 	}
+}
+
+/**
+ * The memory of an answer the worker may move rather than copy: a model's
+ * triangles and a drawing's lines, which can be a hundred megabytes. An answer
+ * with none is copied, as the others always were.
+ */
+export function movableBuffers(value: FileJobOutput[FileJobKind]): ArrayBuffer[] {
+	if (value === null || typeof value !== "object" || !("ok" in value) || !value.ok) return [];
+	const buffers = "model" in value ? modelBuffers(value.model) : drawingBuffers(value.drawing);
+	// Two meshes may share one buffer, and a buffer is moved once.
+	return [...new Set(buffers)].filter((buffer) => buffer instanceof ArrayBuffer);
 }

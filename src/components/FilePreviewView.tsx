@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
 import type { FilePreviewSource } from "@shared/types";
 import type { PreviewState } from "../lib/use-file-preview";
+import { DataPreview } from "./DataPreview";
+import { DrawingPreview } from "./DrawingPreview";
 import { FileTypeIcon } from "./FileTypeIcon";
 import { Button } from "./Button";
 import { HtmlPreview } from "./HtmlPreview";
@@ -8,6 +10,7 @@ import { ImagePreview } from "./ImagePreview";
 import { IworkPreview } from "./IworkPreview";
 import { MarkdownPreview } from "./MarkdownPreview";
 import { MediaPreview } from "./MediaPreview";
+import { ModelPreview } from "./ModelPreview";
 import { PdfBytesViewer } from "./PdfBytesViewer";
 import { PreviewSkeleton } from "./PreviewSkeleton";
 import { SheetPreview } from "./SheetPreview";
@@ -28,7 +31,8 @@ type FilePreviewViewProps = {
  * of it: a PDF in the viewer, a picture as a picture (an SVG through `<img>`
  * only, which runs nothing in it), a Word file as its HTML in a frame with an
  * empty sandbox, a spreadsheet as its cells, text as text, Markdown drawn, a
- * recording in the player, and anything else by the picture Windows draws of
+ * recording in the player, JSON and XML as lines that fold, a 3D model to turn,
+ * a DXF as its lines, and anything else by the picture Windows draws of
  * it or a sentence saying what it is and why not (decision 95).
  *
  * While the file is read the space holds the shape of a page, so nothing moves
@@ -95,6 +99,12 @@ export function FilePreviewView({ state, onOpen, caption, source }: FilePreviewV
 					<SheetPreview key={preview.meta.name} sheets={preview.sheets} truncatedSheets={preview.truncatedSheets} />
 				</div>
 			);
+		case "data":
+			return <DataPreview format={preview.format} text={preview.text} />;
+		case "model":
+			return <ModelPreview model={preview.model} name={preview.meta.name} />;
+		case "drawing":
+			return <DrawingPreview drawing={preview.drawing} name={preview.meta.name} />;
 		case "thumbnail":
 			return (
 				<div className="animate-fade flex h-full flex-col items-center justify-center gap-4 bg-[var(--sunken)] p-6">

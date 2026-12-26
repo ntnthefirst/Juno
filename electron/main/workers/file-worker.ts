@@ -12,14 +12,14 @@
  * the main process, and read from inside `app.asar` in a packaged build.
  */
 import { parentPort } from "node:worker_threads";
-import { runFileJob, type FileJobReply, type FileJobRequest, type FileWorkerReady } from "../services/file-jobs";
+import { movableBuffers, runFileJob, type FileJobReply, type FileJobRequest, type FileWorkerReady } from "../services/file-jobs";
 
 const port = parentPort;
 if (!port) throw new Error("The file worker runs as a worker thread of the main process only.");
 
 port.on("message", (request: FileJobRequest) => {
 	void runFileJob(request.job, request.bytes).then(
-		(value) => port.postMessage({ id: request.id, ok: true, value } satisfies FileJobReply),
+		(value) => port.postMessage({ id: request.id, ok: true, value } satisfies FileJobReply, movableBuffers(value)),
 		(error: unknown) =>
 			port.postMessage({
 				id: request.id,

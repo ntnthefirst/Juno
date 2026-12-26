@@ -25,7 +25,9 @@ import { readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import JSZip from "jszip";
+import { MAX_DATA_SOURCE, type DataTree } from "../../shared/data-tree";
 import { extensionOf } from "../../shared/mime";
+import type { DrawingPreview, ModelPreview } from "../../shared/model-preview";
 import type {
 	FilePreview,
 	FilePreviewBatch,
@@ -44,6 +46,7 @@ import {
 	isTextual,
 	isZipBytes,
 	mediaTypeFor,
+	modelFormatOf,
 	safeExtensionOf,
 	unshownReason,
 	ZIP_LIMITS,
@@ -67,10 +70,11 @@ import {
 import { archiveSheet, listingSheet } from "./archive-list";
 import { archiveFormatOf, lockedSentence } from "./archive-read";
 import { vcardsAsText } from "./vcard";
-import { sanitiseDocumentHtml } from "./file-jobs";
+import { decodeText, sanitiseDocumentHtml } from "./file-jobs";
+import { DRAWING_REFUSALS, drawingAsText, MODEL_REFUSALS, modelAsText } from "./model-text";
 import { pictureFormatOf, type DecodedPicture } from "./picture-decode";
 import { FileReadError, readInWorker, type ReadOptions } from "./file-reader";
-import { PREVIEW_LIMITS, readableText, readIwork, readSheets } from "./file-text";
+import { looksBinary, PREVIEW_LIMITS, readableText, readIwork, readSheets } from "./file-text";
 import { iworkAppOf } from "./iwork-read";
 import { ebookBody, ebookAsText, type EbookRead } from "./epub-read";
 import { isMobiBytes, KINDLE_SENTENCES } from "./mobi-read";
@@ -349,6 +353,44 @@ function reasonFor(error: unknown, otherwise: string): string {
 	return otherwise;
 }
 
+/* ------------------------------------------- data, models, drawings */
+
+/**
+ * The whole text of a JSON or XML file, for the window to lay out as lines
+ * that fold, or null when it is another kind, too long or not text. Laying it
+ * out takes the window a tenth of a second at most; sending the lines instead
+ * would hold this process for longer than that.
+ */
+function dataOf(file: SourceFile): { format: DataTree["format"]; text: string } | null {
+	const format = extensionOf(file.name);
+	if ((format !== "json" && format !== "xml") || file.size > MAX_DATA_SOURCE) return null;
+	const bytes = bytesOf(file);
+	return bytes.length === 0 || looksBinary(bytes) ? null : { format, text: decodeText(bytes) };
+}
+
+/** A 3D model's triangles, or the sentence for why there are none. */
+async function readModelFile(file: SourceFile): Promise<ModelPreview | string> {
+	const format = modelFormatOf(file.name);
+	if (!format) return unshownReason(file.name);
+	try {
+		// What a 3MF unpacks to is counted by its reader, in the worker.
+		const read = await readInWorker({ kind: "model", format }, bytesOf(file), { fileName: file.name, transfer: ownBytes(file) });
+		return read.ok ? read.model : MODEL_REFUSALS[read.reason];
+	} catch (error) {
+		return reasonFor(error, MODEL_REFUSALS.unreadable);
+	}
+}
+
+/** A DXF's lines and words, or the sentence for why there are none. */
+async function readDrawingFile(file: SourceFile): Promise<DrawingPreview | string> {
+	try {
+		const read = await readInWorker({ kind: "drawing" }, bytesOf(file), { fileName: file.name, transfer: ownBytes(file) });
+		return read.ok ? read.drawing : DRAWING_REFUSALS[read.reason];
+	} catch (error) {
+		return reasonFor(error, DRAWING_REFUSALS.unreadable);
+	}
+}
+
 /* ----------------------------------------------------------- e-books */
 
 /** A Kindle book, read by its own reader. An EPUB is a ZIP and is read by another. */
@@ -552,6 +594,9 @@ async function previewOf(file: SourceFile, family: FileFamily, options: FilePrev
 			}
 		}
 		case "text": {
+			// A tile draws no text, so nothing is laid out for one.
+			const data = options.convert === false ? null : dataOf(file);
+			if (data) return { kind: "data", meta, ...data };
 			const { text, truncated } = await readableText(bytesOf(file), file.name);
 			if (text === null) return fallback(file, meta, "This file has no text Juno can show. Open it to see it.");
 			return { kind: "text", meta, text, truncated };
@@ -628,6 +673,17 @@ async function previewOf(file: SourceFile, family: FileFamily, options: FilePrev
 			if (file.size > MAX_FONT_BYTES) return fallback(file, meta, "This font is larger than Juno draws. Open it to see it.");
 			const { body, css } = fontSpecimen(file.name, meta.extension, bytesOf(file));
 			return pageFor(meta, file.name, body, css, FONT_CSP);
+		}
+		case "model": {
+			// A folder of models is not read for its tiles: each shows what Windows draws, or its icon.
+			if (options.convert === false) return fallback(file, meta, unshownReason(file.name));
+			const model = await readModelFile(file);
+			return typeof model === "string" ? fallback(file, meta, model) : { kind: "model", meta, model };
+		}
+		case "drawing": {
+			if (options.convert === false) return fallback(file, meta, unshownReason(file.name));
+			const drawing = await readDrawingFile(file);
+			return typeof drawing === "string" ? fallback(file, meta, drawing) : { kind: "drawing", meta, drawing };
 		}
 		case "iwork": {
 			// The picture it carries of its first page, then its words (decision 83).
@@ -717,6 +773,10 @@ function agentKindOf(family: FileFamily): FilePreview["kind"] {
 		case "audio":
 		case "video":
 			return "media";
+		case "model":
+			return "model";
+		case "drawing":
+			return "drawing";
 		default:
 			return "none";
 	}
@@ -772,6 +832,20 @@ export async function previewForAgent(source: FilePreviewSource, db: Db = getDb(
 		} catch {
 			return none;
 		}
+	}
+	if (family === "model" || family === "drawing") {
+		const limit = PREVIEW_LIMITS.maxTextCharacters;
+		let text: string;
+		if (family === "model") {
+			const model = await readModelFile(file);
+			if (typeof model === "string") return none;
+			text = modelAsText(model);
+		} else {
+			const drawing = await readDrawingFile(file);
+			if (typeof drawing === "string") return none;
+			text = drawingAsText(drawing);
+		}
+		return { meta, kind, text: text.slice(0, limit), truncated: text.length > limit, sheets: null };
 	}
 	if (family === "iwork") {
 		// The same words the window shows under the cover picture (decision 83).

@@ -55,7 +55,7 @@ export function leadingBytes(bytes: Uint8Array, maxBytes: number): { bytes: Uint
 }
 
 /** A file that calls itself text and is not: a NUL byte in the first part gives it away. */
-function looksBinary(bytes: Uint8Array): boolean {
+export function looksBinary(bytes: Uint8Array): boolean {
 	const sample = bytes.subarray(0, Math.min(bytes.length, 8000));
 	return sample.includes(0);
 }

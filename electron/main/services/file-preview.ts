@@ -70,9 +70,7 @@ import {
 import { archiveSheet, listingSheet } from "./archive-list";
 import { archiveFormatOf, lockedSentence } from "./archive-read";
 import { vcardsAsText } from "./vcard";
-import { MAX_DXF_BYTES } from "./dxf-read";
 import { decodeText, sanitiseDocumentHtml, type PictureResult } from "./file-jobs";
-import { MAX_MODEL_BYTES } from "./model-mesh";
 import { DRAWING_REFUSALS, drawingAsText, MODEL_REFUSALS, modelAsText } from "./model-text";
 import { pictureFormatOf, type DecodedPicture } from "./picture-decode";
 import { FileReadError, readInWorker, type ReadOptions } from "./file-reader";
@@ -1018,8 +1016,8 @@ export async function fileForView(source: FilePreviewSource, db: Db = getDb()): 
 	const meta = metaOf(file);
 	const family = familyOf(file.name);
 	if (family === "model" || family === "drawing") {
-		// Only a small drawing of it is sent, so its own reader's limit is the one that counts.
-		if (file.size > (family === "model" ? MAX_MODEL_BYTES : MAX_DXF_BYTES)) {
+		// Only a small drawing of it is sent, so what the window reads is the limit, not what is sent as a picture.
+		if (file.size > MAX_PREVIEW_BYTES) {
 			throw new Error((family === "model" ? MODEL_REFUSALS : DRAWING_REFUSALS)["too-large"]);
 		}
 		const drawn = await shapeForView(file, family);

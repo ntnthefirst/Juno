@@ -23,6 +23,7 @@ import { contextMenuFor, type MenuHandlers, type MenuTarget } from "../../lib/na
 import { requestOpen } from "../../lib/open-entity";
 import { requestOpenClient } from "../../lib/open-client";
 import { useContextMenu } from "../../lib/use-context-menu";
+import { WHEEL_REST, frameWheelTravel, wheelStep } from "../../lib/rail";
 import { messageOf } from "../../lib/errors";
 import { announceDocumentsChanged, describeOutcome, onDocumentsChanged, type ImportItem } from "../../lib/pdf-drop";
 import { fileTypeLabel } from "../../lib/file-type";
@@ -53,6 +54,8 @@ type MessageViewProps = {
 	project: { id: string; name: string } | null;
 	/** A file action on this message changed it (read, flagged): reload the thread. */
 	onChanged: () => void;
+	/** A sideways swipe over the message itself, whose frame keeps its wheel from the window: -1 left, 1 right. */
+	onSwipe?: (direction: -1 | 1) => void;
 };
 
 /** Lets a plain mouse wheel move a row that only scrolls sideways. */
@@ -109,6 +112,7 @@ export function MessageView({
 	clientLinked,
 	clientId,
 	project,
+	onSwipe,
 }: MessageViewProps) {
 	const senderAddress = message.from?.address.toLowerCase() ?? null;
 	const emailTrusted = readTrust(TRUSTED_EMAILS_KEY).includes(message.id);
@@ -139,7 +143,10 @@ export function MessageView({
 	const [mine, setMine] = useState<ReadonlySet<string>>(() => new Set());
 	const [measuredFrame, setMeasuredFrame] = useState<{ messageId: string; height: number } | null>(null);
 	const [hoveredLink, setHoveredLink] = useState<{ messageId: string; href: string; x: number; y: number } | null>(null);
-	const hideTimer = useRef<number | null>(null);	const noticeRef = useRef(onNotice);
+	const hideTimer = useRef<number | null>(null);
+	const noticeRef = useRef(onNotice);
+	const swipeRef = useRef(onSwipe);
+	const wheel = useRef(WHEEL_REST);
 	const [offers, setOffers] = useState<{ messageId: string; list: MessageSuggestion[] } | null>(null);
 	const [offerBusy, setOfferBusy] = useState(false);
 	const [findOpen, setFindOpen] = useState(false);
@@ -170,6 +177,7 @@ export function MessageView({
 
 	useEffect(() => {
 		noticeRef.current = onNotice;
+		swipeRef.current = onSwipe;
 	});
 
 	// Read again after a save here, after one anywhere else (a drop, another message), and when the filing changes.
@@ -270,6 +278,14 @@ export function MessageView({
 					cancelHide();
 					hideTimer.current = window.setTimeout(() => setHoveredLink(null), 220);
 				}
+				return;
+			}
+			if (data.type === "juno.mail.wheel") {
+				const travel = frameWheelTravel(data);
+				if (travel === null) return;
+				const result = wheelStep(wheel.current, travel, performance.now());
+				wheel.current = result.state;
+				if (result.step !== 0) swipeRef.current?.(result.step);
 				return;
 			}
 			if (data.type === "juno.mail.findResult") {

@@ -5352,6 +5352,58 @@ if (!app.requestSingleInstanceLock()) {
 										})()`,
 									);
 									if (measured !== "ok") throw new Error(`Smoke: mail reader height ${measured}`);
+									// The conversation runs newest first. Two fingers moved right over
+									// the message push it away and left bring it back, both reported by
+									// the message's own frame, and right over the column closes it too.
+									const conversationOpen = () =>
+										window.webContents.executeJavaScript(
+											`(() => {
+												const column = document.querySelector("[data-mail-conversation]");
+												return column ? column.dataset.open + ":" + Math.round(column.getBoundingClientRect().width) : "none";
+											})()`,
+										);
+									const swipeMail = async (deltaX: number, markup = "") => {
+										await mailFrame.executeJavaScript(
+											`(() => {
+												const extra = ${JSON.stringify(markup)};
+												if (extra) document.body.insertAdjacentHTML("beforeend", extra);
+												const at = document.getElementById("smoke-wide") ?? document.body;
+												for (let i = 0; i < 6; i++) at.dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaX: ${deltaX}, deltaY: 0 }));
+												document.getElementById("smoke-wide")?.remove();
+											})()`,
+										);
+										await new Promise((r) => setTimeout(r, 900));
+										return conversationOpen();
+									};
+									const newestFirst = await window.webContents.executeJavaScript(
+										`document.querySelector('aside[aria-label="Conversation"] ol button')?.textContent.trim().startsWith("You") ?? false`,
+									);
+									if (!newestFirst) throw new Error("Smoke: the reply just sent is not at the top of the conversation");
+									// The usual window leaves the pane too narrow for the column, and then a swipe changes nothing.
+									if ((await swipeMail(-20)) !== "true:0") throw new Error(`Smoke: a swipe in a narrow pane left the conversation ${await conversationOpen()}`);
+									const mailBounds = window.getBounds();
+									window.setBounds({ ...mailBounds, width: 1760 });
+									await new Promise((r) => setTimeout(r, 900));
+									if ((await conversationOpen()) !== "true:348") throw new Error(`Smoke: the conversation column starts ${await conversationOpen()}`);
+									const swipes = [await swipeMail(-20)];
+									await shoot("mail-conversation-closed");
+									swipes.push(
+										await swipeMail(20, '<div id="smoke-wide" style="width:100px;overflow-x:auto"><div style="width:900px">wide</div></div>'),
+										await swipeMail(20),
+									);
+									await window.webContents.executeJavaScript(
+										`(() => {
+											const row = document.querySelector('aside[aria-label="Conversation"] ol button');
+											for (let i = 0; i < 6; i++) row.dispatchEvent(new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaX: -20, deltaY: 0 }));
+										})()`,
+									);
+									await new Promise((r) => setTimeout(r, 900));
+									swipes.push(await conversationOpen(), await swipeMail(20));
+									console.log(`SMOKE_DEMO conversation swipes=${swipes.join(" ")}`);
+									if (swipes.join(" ") !== "false:0 false:0 true:348 false:0 true:348") throw new Error(`Smoke: the conversation swipes went ${swipes.join(" ")}`);
+									await shoot("mail-conversation");
+									window.setBounds(mailBounds);
+									await new Promise((r) => setTimeout(r, 600));
 									// A link in the message is clickable and hovering it shows the real
 									// address with a way to open or copy it. The frame reports the hover to
 									// the window, which draws the popover; the shell opens https and nothing

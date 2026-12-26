@@ -51,3 +51,21 @@ export function layoutConversation(nodes: GraphInput[]): ConversationGraph {
 
 	return { rows, lanes: Math.max(1, head.length) };
 }
+
+export type GraphPoint = { x: number; y: number };
+
+/**
+ * The path from the message answered to the one answering it, whichever of the
+ * two stands higher. In the same lane it is a straight line. Into another lane
+ * it leaves the parent at once in one smooth S, `bend` long at most, then runs
+ * straight along its own lane to the child, which is how a branch reads in a
+ * source graph: it starts where it started, not where it ends.
+ */
+export function edgePath(from: GraphPoint, to: GraphPoint, bend: number): string {
+	if (from.x === to.x) return `M ${from.x} ${from.y} V ${to.y}`;
+	const distance = to.y - from.y;
+	const turned = from.y + Math.sign(distance) * Math.min(bend, Math.abs(distance));
+	const mid = (from.y + turned) / 2;
+	const turn = `M ${from.x} ${from.y} C ${from.x} ${mid}, ${to.x} ${mid}, ${to.x} ${turned}`;
+	return turned === to.y ? turn : `${turn} V ${to.y}`;
+}

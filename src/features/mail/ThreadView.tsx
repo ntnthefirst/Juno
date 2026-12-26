@@ -6,6 +6,8 @@ import { Icon, type IconName } from "../../components/Icon";
 import { ActionMenu } from "../../components/ActionMenu";
 import type { MenuHandlers } from "../../lib/native-menu";
 import { messageOf } from "../../lib/errors";
+import { findShown } from "../../lib/shown";
+import { useSwipe } from "../../lib/use-swipe";
 import { describeMailFileResult } from "./format";
 import { requestOpenClient } from "../../lib/open-client";
 import { requestOpen } from "../../lib/open-entity";
@@ -167,10 +169,7 @@ export function ThreadView({
 		[threadId],
 	);
 
-	// A file action on one message (read, flag) or a client link change both
-	// mean the thread and the list behind it are out of date.
-	function toggleOverview() {
-		const next = !overviewOpen;
+	function showOverview(next: boolean) {
 		setOverviewOpen(next);
 		try {
 			localStorage.setItem(OVERVIEW_KEY, next ? "1" : "0");
@@ -179,6 +178,19 @@ export function ThreadView({
 		}
 	}
 
+	// Fingers moving left bring the conversation in from its edge, and moving
+	// right push it back out. In a pane too narrow to draw it there is nothing to
+	// bring in, and what covers the message keeps its swipes to itself.
+	const column = useRef<HTMLDivElement>(null);
+	function swipe(direction: -1 | 1) {
+		if (!column.current?.checkVisibility()) return;
+		if (findShown("[role='dialog'], [data-add-files], [data-full-preview]")) return;
+		if (direction < 0 !== overviewOpen) showOverview(direction < 0);
+	}
+	const reader = useSwipe<HTMLDivElement>(swipe, { yieldToScroll: true });
+
+	// A file action on one message (read, flag) or a client link change both
+	// mean the thread and the list behind it are out of date.
 	function refresh() {
 		setVersion((v) => v + 1);
 		onChanged();
@@ -418,10 +430,10 @@ export function ThreadView({
 						<span className="hidden items-center gap-1 @[760px]:flex">
 							<ToolbarDivider />
 							<ToolbarAction
-								icon="panel"
+								icon="conversation"
 								label={overviewOpen ? "Hide the conversation" : "Show the conversation"}
 								pressed={overviewOpen}
-								onClick={toggleOverview}
+								onClick={() => showOverview(!overviewOpen)}
 							/>
 						</span>
 					</div>
@@ -473,7 +485,7 @@ export function ThreadView({
 				<div className="h-3" />
 			</div>
 
-			<div className="flex min-h-0 flex-1">
+			<div ref={reader} className="flex min-h-0 flex-1">
 				<div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto">
 					{selected ? (
 						selected.kind === "message" ? (
@@ -492,6 +504,7 @@ export function ThreadView({
 								onNotice={onNotice}
 								onReply={onReply}
 								onChanged={refresh}
+								onSwipe={swipe}
 							/>
 						) : (
 							<OutgoingMessageView
@@ -504,11 +517,33 @@ export function ThreadView({
 						)
 					) : null}
 				</div>
-				{overviewOpen ? (
-					<div className="hidden @[760px]:flex">
+				{/*
+					The column opens as Mail's folders do, on its grid track, so the
+					message makes room for it. It keeps its own width and is clipped
+					on the way, and it leaves in 60% of the time it took to arrive.
+				*/}
+				<div
+					ref={column}
+					data-mail-conversation
+					data-open={overviewOpen}
+					className={[
+						"hidden shrink-0 grid-rows-[minmax(0,1fr)] transition-[grid-template-columns] ease-[var(--ease-smooth)] @[760px]:grid",
+						overviewOpen ? "duration-[var(--duration-smooth)]" : "duration-[calc(var(--duration-smooth)*0.6)]",
+					].join(" ")}
+					style={{ gridTemplateColumns: overviewOpen ? "348px" : "0px" }}
+				>
+					<div
+						inert={!overviewOpen}
+						className={[
+							"min-h-0 min-w-0 overflow-x-clip transition-[opacity,visibility] ease-[var(--ease-smooth)]",
+							overviewOpen
+								? "opacity-100 duration-[var(--duration-smooth)] motion-reduce:animate-fade"
+								: "invisible opacity-0 duration-[calc(var(--duration-smooth)*0.6)]",
+						].join(" ")}
+					>
 						<ConversationPanel entries={entries} openId={openId} onSelect={select} />
 					</div>
-				) : null}
+				</div>
 			</div>
 
 			{moving ? (

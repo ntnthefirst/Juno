@@ -113,6 +113,7 @@ export type IconName =
 	| "overview"
 	| "today"
 	| "panel"
+	| "conversation"
 	| "recent"
 	| "time"
 	| "clients"
@@ -311,11 +312,19 @@ const DRAWN = {
 			<path d="M8.5 12h7" />
 		</>,
 	),
-	// A window with a column on its right: the conversation beside a message.
+	// A window with a column on its right: the details beside a preview.
 	panel: glyph(
 		<>
 			<rect x="3.5" y="5" width="17" height="14" rx="2" />
 			<path d="M14.5 5v14" />
+		</>,
+	),
+	// Two messages on a line, as the conversation beside a mail draws them.
+	conversation: glyph(
+		<>
+			<circle cx="6" cy="6.25" r="2.5" />
+			<circle cx="6" cy="17.75" r="2.5" />
+			<path d="M6 8.75v6.5M12 6.25h8.75M12 17.75h8.75" />
 		</>,
 	),
 	// Two arrows out to two edges: a page as wide as the view.
@@ -528,6 +537,7 @@ const ICONS: Record<IconName, Glyph> = {
 	filter: FunnelIcon,
 	branch: DRAWN.branch,
 	panel: DRAWN.panel,
+	conversation: DRAWN.conversation,
 	read: EnvelopeOpenIcon,
 	unread: EyeIcon,
 	reply: ArrowUturnLeftIcon,

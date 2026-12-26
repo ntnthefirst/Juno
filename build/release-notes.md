@@ -2,6 +2,17 @@
 
 Newest first. The rules for writing an entry are in `.claude/rules/release-notes.md`.
 
+## 1.5.1
+Released: 2026-12-26
+
+The conversation beside a mail shows the newest message first and slides in with a swipe.
+
+### Improvements
+- The conversation beside an open mail lists the newest message at the top.
+- Swipe left with two fingers over an open mail to bring in its conversation, and right to push it away.
+- The conversation slides in from the right while the message makes room, instead of appearing at once.
+- The button that shows the conversation has its own icon, two messages on a line.
+
 ## 1.5.0
 Released: 2026-12-26
 

@@ -1,6 +1,6 @@
 /**
- * Bytes for the picture-format tests: small TIFF, PSD and JPEG-header files
- * built by hand, and the encoders (PackBits, LZW) their decoders are checked
+ * Bytes for the picture-format tests: small TIFF, PSD, HEIC and JPEG-header
+ * files built by hand, and the encoders (PackBits, LZW) their decoders are checked
  * against. Test support only.
  */
 import { deflateSync } from "node:zlib";
@@ -181,4 +181,97 @@ export function jpegHead(width: number, height: number, marker = 0xc0): Uint8Arr
 		0xff, marker, 0x00, 0x0b, 0x08, height >> 8, height & 0xff, width >> 8, width & 0xff, 0x01, 0x01, 0x11, 0x00,
 		0xff, 0xda, 0x00, 0x08, 0x01, 0x01, 0x00, 0x00, 0x3f, 0x00, 0x12, 0x34, 0xff, 0xd9,
 	]);
+}
+
+/* ----------------------------------------------------------------- HEIC */
+
+/**
+ * One HEVC still of 64 by 48 pixels, the left half red and the right half
+ * blue, and its decoder configuration. Encoded for these tests from a picture
+ * of two filled rectangles with libx265, so it is no one's photograph.
+ */
+const HEVC_CONFIG = Buffer.from(
+	"AAAAdWh2Y0MBAWAAAACQAAAAAAAe8AD8/fj4AAAPA6AAAQAYQAEMAf//AWAAAAMAkAAAAwAAAwAelZgJoQABAClCAQEBYAAAAwCQAAADAAADAB6gIIMWWVmuTK8BaAgAAAMACAAAAwDIQKIAAQAGRAHBc9CJ",
+	"base64",
+);
+const HEVC_FRAME = Buffer.from("AAAAHigBrx2A8A4I/+OYP5S8LmphV/6mfjzMo/qeTA7bdw==", "base64");
+
+export interface HeicItem {
+	/** The size the container claims, 64 by 48 unless a test lies about it. */
+	width?: number;
+	height?: number;
+	/** Quarter turns anticlockwise, as an `irot` box says them. */
+	turns?: 1 | 2 | 3;
+}
+
+function box(type: string, ...parts: Uint8Array[]): Buffer {
+	const body = Buffer.concat(parts);
+	const head = Buffer.alloc(8);
+	head.writeUInt32BE(body.length + 8, 0);
+	head.write(type, 4, "latin1");
+	return Buffer.concat([head, body]);
+}
+
+function fullBox(type: string, version: number, ...parts: Uint8Array[]): Buffer {
+	return box(type, Buffer.from([version, 0, 0, 0]), ...parts);
+}
+
+function u16(value: number): Buffer {
+	const out = Buffer.alloc(2);
+	out.writeUInt16BE(value, 0);
+	return out;
+}
+
+function u32(value: number): Buffer {
+	const out = Buffer.alloc(4);
+	out.writeUInt32BE(value, 0);
+	return out;
+}
+
+/** A HEIC container around the still above, one item for each entry, the one at `primary` marked as the photo. */
+export function buildHeic(items: HeicItem[] = [{}], primary = 0): Uint8Array {
+	const ftyp = box("ftyp", Buffer.from("heic"), u32(0), Buffer.from("mif1heic"));
+	const properties: Buffer[] = [HEVC_CONFIG];
+	const associations = items.map((item) => {
+		const own = [1];
+		own.push(properties.push(fullBox("ispe", 0, u32(item.width ?? 64), u32(item.height ?? 48))));
+		if (item.turns) own.push(properties.push(box("irot", Buffer.from([item.turns]))));
+		return own;
+	});
+	const meta = (dataStart: number) =>
+		fullBox(
+			"meta",
+			0,
+			fullBox("hdlr", 0, u32(0), Buffer.from("pict"), Buffer.alloc(13)),
+			fullBox("pitm", 0, u16(primary + 1)),
+			fullBox(
+				"iloc",
+				0,
+				Buffer.from([0x44, 0x00]),
+				u16(items.length),
+				...items.map((_, i) =>
+					Buffer.concat([u16(i + 1), u16(0), u16(1), u32(dataStart + i * HEVC_FRAME.length), u32(HEVC_FRAME.length)]),
+				),
+			),
+			fullBox(
+				"iinf",
+				0,
+				u16(items.length),
+				...items.map((_, i) => fullBox("infe", 2, u16(i + 1), u16(0), Buffer.from("hvc1\0"))),
+			),
+			box(
+				"iprp",
+				box("ipco", ...properties),
+				fullBox(
+					"ipma",
+					0,
+					u32(items.length),
+					// The high bit says a reader must understand the property.
+					...associations.map((own, i) => Buffer.concat([u16(i + 1), Buffer.from([own.length, ...own.map((p) => p | 0x80)])])),
+				),
+			),
+		);
+	const dataStart = ftyp.length + meta(0).length + 8;
+	const file = Buffer.concat([ftyp, meta(dataStart), box("mdat", ...items.map(() => HEVC_FRAME))]);
+	return new Uint8Array(file);
 }

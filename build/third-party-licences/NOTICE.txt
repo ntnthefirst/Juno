@@ -1,0 +1,22 @@
+Third-party libraries under their own licences
+
+libheif and libde265
+Licence: GNU Lesser General Public License, version 3 (LGPL-3.0.txt, which
+adds to GPL-3.0.txt).
+Used for: showing HEIC and HEIF photos. libheif reads the container and
+libde265 decodes the HEVC picture inside it. Juno uses them unchanged.
+
+They ship as the WebAssembly build in the libheif-js package, in
+node_modules/libheif-js inside the application, as a file of its own that can
+be replaced with another build of the same interface.
+
+Source code:
+  libheif    https://github.com/strukturag/libheif
+  libde265   https://github.com/strukturag/libde265
+  the build  https://github.com/catdad-experiments/libheif-js
+
+The exact version is the one in node_modules/libheif-js/package.json.
+
+heic-decode
+Licence: ISC. Copyright Kiril Vatev.
+https://github.com/catdad-experiments/heic-decode

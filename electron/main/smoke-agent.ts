@@ -18,6 +18,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { PDFDocument, StandardFonts } from "pdf-lib";
 import { serverStatus } from "./mcp";
+import { SMOKE_DXF, SMOKE_STL } from "./smoke-files";
 import * as actions from "./services/agent-actions";
 import * as connections from "./services/agent-connections";
 import { importFile } from "./services/document-import";
@@ -245,7 +246,19 @@ export async function checkAgentReads(): Promise<void> {
 				writeFileSync(join(process.env.JUNO_SMOKE_SHOT, `agent-view-${label}.${block.mimeType === "image/png" ? "png" : "jpg"}`), bytes);
 			}
 		}
-		const total = pages.concat(pictures, looks).reduce((sum, block) => sum + (block.data?.length ?? 0), 0);
+		// A 3D model and a CAD drawing are drawn in the file worker (decision 101).
+		const stlId = await keep("Smoke agent beugel.stl", new Uint8Array(Buffer.from(SMOKE_STL)));
+		const dxfId = await keep("Smoke agent plan.dxf", new Uint8Array(Buffer.from(SMOKE_DXF)));
+		const shapes = await call(status.url, made.token, "documents.view", { document_ids: [stlId, dxfId] });
+		if (shapes.map((block) => block.type).join(",") !== "text,image,image") {
+			throw new Error(`Smoke: a model and a drawing came back as ${shapes.map((block) => block.type).join(",")}`);
+		}
+		for (const [index, label] of ["model", "drawing"].entries()) {
+			const drawn = inked(Buffer.from(shapes[index + 1]!.data ?? "", "base64"));
+			if (drawn.share < 0.001) throw new Error(`Smoke: the ${label} was drawn blank`);
+			pageSizes.push(`${drawn.width}x${drawn.height}`);
+		}
+		const total = pages.concat(pictures, looks, shapes).reduce((sum, block) => sum + (block.data?.length ?? 0), 0);
 		const mail = await keepNewestMail(status.url, made.token, kept);
 		console.log(
 			`SMOKE_AGENT batch=text pdf=${sizes.join(",")} picture=${scaled.width}x${scaled.height} svg=png page=${pageSizes.join(",")} base64=${total} mail=${mail}`,

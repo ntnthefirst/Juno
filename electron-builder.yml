@@ -19,6 +19,8 @@ files:
   - build/release-notes.md
   # The spelling dictionaries, copied out at startup (main/spelling.ts).
   - build/dictionaries/*.bdic
+  # The licences of the libraries that ask for their text to travel with the app.
+  - build/third-party-licences/*.txt
   # What is left out, and why. Every line is a file the running app never opens,
   # so it only makes the installer and every update bigger.
   # Source maps: nothing loads them in a packaged build.
@@ -41,6 +43,13 @@ files:
   - "!**/node_modules/pdf-lib/dist/**"
   - "!**/node_modules/pdf-lib/src/**"
   - "!**/node_modules/pdf-lib/ts3.4/**"
+  # HEIC photos are decoded through libheif-js/wasm-bundle, which is one script
+  # with the WebAssembly inside it. The plain JavaScript build and the loose
+  # copy of the same WebAssembly are never loaded. Its licence files stay.
+  - "!**/node_modules/libheif-js/libheif/libheif.js"
+  - "!**/node_modules/libheif-js/libheif-wasm/libheif.js"
+  - "!**/node_modules/libheif-js/libheif-wasm/libheif.wasm"
+  - "!**/node_modules/libheif-js/libheif-wasm/libheif-bundle.mjs"
 
 # Updates come from the repository's public releases. electron-builder writes
 # the latest.yml / latest-mac.yml that electron-updater reads, and main/updates.ts

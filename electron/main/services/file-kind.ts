@@ -7,6 +7,7 @@
  * No Electron import, so every rule here is covered by a test.
  */
 import { extensionOf, mimeTypeOf } from "../../shared/mime";
+import type { ModelFormat } from "../../shared/model-preview";
 
 export type FileFamily =
 	| "pdf"
@@ -19,7 +20,7 @@ export type FileFamily =
 	| "text"
 	| "image"
 	| "svg"
-	/** A TIFF, a Photoshop file or a camera file, decoded in the file worker to a picture the window draws. */
+	/** A TIFF, a Photoshop file, a HEIC photo or a camera file, decoded in the file worker to a picture the window draws. */
 	| "picture"
 	| "iwork"
 	/** Markdown, drawn as the text it formats. */
@@ -43,13 +44,17 @@ export type FileFamily =
 	| "video"
 	/** A font, shown as a specimen. */
 	| "font"
+	/** A 3D model, read as triangles and drawn in the window. */
+	| "model"
+	/** A DXF, drawn as its lines and words. */
+	| "drawing"
 	| "other";
 
 /** Pictures every window can draw from bytes as they are. */
 const IMAGE_EXTENSIONS = new Set(["png", "jpg", "jpeg", "gif", "webp", "bmp", "ico", "avif"]);
 
-/** Pictures that need decoding first (`picture-decode.ts`): TIFF, Photoshop and the camera raw formats that carry a JPEG. */
-const PICTURE_EXTENSIONS = new Set(["tif", "tiff", "psd", "dng", "cr2", "cr3", "nef", "arw", "orf", "rw2"]);
+/** Pictures that need decoding first (`picture-decode.ts`): TIFF, Photoshop, HEIC and the camera raw formats that carry a JPEG. */
+const PICTURE_EXTENSIONS = new Set(["tif", "tiff", "psd", "heic", "heif", "dng", "cr2", "cr3", "nef", "arw", "orf", "rw2"]);
 
 /** Read as text: prose, notes, data and code. HTML is here too: it is shown as its source, never drawn. */
 const TEXT_EXTENSIONS = new Set([
@@ -113,6 +118,8 @@ const TEXT_EXTENSIONS = new Set([
 const AUDIO_EXTENSIONS = new Set(["mp3", "wav", "m4a", "aac", "ogg", "oga", "opus", "flac"]);
 const VIDEO_EXTENSIONS = new Set(["mp4", "m4v", "mov", "webm", "ogv"]);
 const FONT_EXTENSIONS = new Set(["ttf", "otf", "woff", "woff2"]);
+/** The 3D formats Juno reads (`model-read.ts`). */
+const MODEL_EXTENSIONS = new Set<string>(["stl", "obj", "ply", "3mf", "gltf", "glb"] satisfies ModelFormat[]);
 
 /** The archives Juno lists. A `.tar.gz` ends in `gz`, so the name decides what is inside. */
 const ARCHIVE_EXTENSIONS = new Set(["zip", "7z", "rar", "tar", "gz", "tgz", "taz", "bz2", "tbz2", "tbz", "xz", "txz"]);
@@ -143,6 +150,8 @@ export function familyOf(fileName: string): FileFamily {
 	if (AUDIO_EXTENSIONS.has(extension)) return "audio";
 	if (VIDEO_EXTENSIONS.has(extension)) return "video";
 	if (FONT_EXTENSIONS.has(extension)) return "font";
+	if (MODEL_EXTENSIONS.has(extension)) return "model";
+	if (extension === "dxf") return "drawing";
 	if (extension === "svg") return "svg";
 	if (IMAGE_EXTENSIONS.has(extension)) return "image";
 	if (PICTURE_EXTENSIONS.has(extension)) return "picture";
@@ -156,6 +165,12 @@ export function isTextual(family: FileFamily): boolean {
 	return family === "text" || family === "markdown" || family === "calendar" || family === "contacts";
 }
 
+/** The 3D format of a file, by its name, or null when it is not one Juno reads. */
+export function modelFormatOf(fileName: string): ModelFormat | null {
+	const extension = extensionOf(fileName);
+	return MODEL_EXTENSIONS.has(extension) ? (extension as ModelFormat) : null;
+}
+
 /** The media type a version is recorded with. */
 export function mediaTypeFor(fileName: string): string {
 	const extension = extensionOf(fileName);
@@ -166,12 +181,14 @@ export function mediaTypeFor(fileName: string): string {
 
 /** Kinds of file Juno knows but does not draw, each with what it is called in a sentence. */
 const KNOWN_UNSHOWN: [string[], string][] = [
-	[["heic", "heif", "ai", "eps", "indd", "raw"], "Juno cannot draw this kind of picture itself"],
-	[["tif", "tiff", "psd", "cr2", "cr3", "nef", "arw", "dng", "orf", "rw2"], "Juno could not draw this picture"],
+	[["ai", "eps", "indd", "raw"], "Juno cannot draw this kind of picture itself"],
+	[["tif", "tiff", "psd", "heic", "heif", "cr2", "cr3", "nef", "arw", "dng", "orf", "rw2"], "Juno could not draw this picture"],
 	[["mkv", "avi", "wmv", "flv", "mpg", "mpeg", "3gp"], "Juno cannot play this kind of video"],
 	[["wma", "aiff", "aif", "amr", "mid", "midi"], "Juno cannot play this kind of audio"],
-	[["stl", "obj", "ply", "3mf", "gltf", "glb", "fbx", "step", "stp", "iges", "igs", "blend", "skp", "3ds", "dae"], "This is a 3D model, which Juno cannot draw yet"],
-	[["dwg", "dxf"], "This is a CAD drawing, which Juno cannot draw"],
+	[["fbx", "step", "stp", "iges", "igs", "blend", "skp", "3ds", "dae"], "This is a 3D model of a kind Juno cannot draw"],
+	[["stl", "obj", "ply", "3mf", "gltf", "glb"], "Juno could not draw this 3D model"],
+	[["dwg"], "This is a CAD drawing, which Juno cannot draw"],
+	[["dxf"], "Juno could not draw this CAD drawing"],
 	[["exe", "msi", "dmg", "app", "apk", "cmd", "com", "scr", "jar", "dll"], "This is a program, which Juno does not preview"],
 	[["db", "sqlite", "mdb", "accdb"], "This is a database file"],
 	[["one"], "This is a OneNote notebook"],

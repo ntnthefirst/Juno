@@ -199,8 +199,8 @@ export const documentFileTools: ToolDescriptor[] = [
 		title: "Read a file's content",
 		description:
 			"What a file says, without opening it: its name, size, type and date, and its words (a PDF, a Word " +
-			"file, text, a Pages, Numbers or Keynote file) or its cells per sheet (a spreadsheet or a CSV), cut at " +
-			"a limit. An iWork file's words come in the order the file keeps them. A picture or any other " +
+			"file, text, a DXF drawing, a Pages, Numbers or Keynote file) or its cells per sheet (a spreadsheet or a CSV), cut at " +
+			"a limit. An iWork file's words come in the order the file keeps them. A 3D model gives its measures. A picture or any other " +
 			"file gives its details only; documents.view shows it. Name one file, or up to 10 with the " +
 			"plural lists: that returns { items } in the order document_ids, version_ids, attachment_ids, " +
 			"asset_ids, each shorter (the text is shared out over the files and a sheet stops at 100 rows), " +
@@ -217,6 +217,7 @@ export const documentFileTools: ToolDescriptor[] = [
 			"Shows a file as pictures you can see: a photo or a drawing (a mail attachment, an inline picture " +
 			"of a message, a document or a project file) or pages of a PDF, such as a scan that has no words " +
 			"for documents.preview. A Word file or a deck is shown only when Juno already has a PDF preview of it. " +
+			"A 3D model and a DXF drawing are drawn. " +
 			"A saved message, a calendar file, a file of contact cards, a Markdown file or a font is drawn as its " +
 			"preview page (the first screenful). A ZIP, a sheet, audio and video have words or cells in documents.preview. " +
 			"One file gives one picture, or up to 3 pages of a PDF from page on; a list of up to 3 files gives " +

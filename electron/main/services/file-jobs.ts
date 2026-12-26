@@ -17,6 +17,15 @@
 import JSZip from "jszip";
 import mammoth from "mammoth";
 import sanitizeHtml from "sanitize-html";
+import {
+	drawingBuffers,
+	modelBuffers,
+	type DrawingReadResult,
+	type DrawingRefusal,
+	type ModelFormat,
+	type ModelReadResult,
+	type ModelRefusal,
+} from "../../shared/model-preview";
 import type { PreviewSheet } from "../../shared/types";
 import type { ArchiveListing } from "./archive-listing";
 import type { CalendarRead } from "./calendar-preview";
@@ -68,7 +77,7 @@ export type FileJob =
 	| { kind: "contacts" }
 	/** An `.ods` workbook as rows of the text its cells show. */
 	| { kind: "open-sheet"; limits: SheetLimits }
-	/** A TIFF, a Photoshop file or a camera file as a PNG or JPEG the window draws, or null when it cannot be read. */
+	/** A TIFF, a Photoshop file, a HEIC photo or a camera file as a PNG or JPEG the window draws, or null when it cannot be read. */
 	| { kind: "picture"; format: PictureFormat }
 	/** An `.xls` workbook (Excel 97 to 2003) as rows of the text its cells show. */
 	| { kind: "legacy-sheet"; limits: SheetLimits }
@@ -77,7 +86,20 @@ export type FileJob =
 	/** A Kindle `.mobi` or `.azw` as the same page and words (`mobi-read.ts`). */
 	| { kind: "kindle"; limit: number }
 	/** A 7-Zip, RAR, TAR, GZip, bzip2 or xz archive's file names and sizes (`archive-read.ts`). Nothing is unpacked. */
-	| { kind: "archive"; fileName: string; maxRows: number };
+	| { kind: "archive"; fileName: string; maxRows: number }
+	/** A 3D model as triangles (`model-read.ts`). */
+	| { kind: "model"; format: ModelFormat }
+	/** A DXF as lines and words by layer (`dxf-read.ts`). */
+	| { kind: "drawing" }
+	/** The same model as a PNG of it from the front and above, for an agent (`model-picture.ts`). */
+	| { kind: "model-picture"; format: ModelFormat }
+	/** The same drawing as an SVG, for an agent (`drawing-svg.ts`). */
+	| { kind: "drawing-picture" };
+
+/** A picture made of a file for an agent to look at, or why there is none. */
+export type PictureResult<Reason> =
+	| { ok: true; mime: "image/png" | "image/svg+xml"; picture: Uint8Array }
+	| { ok: false; reason: Reason };
 
 /** What each kind of job answers with. Plain data, so it crosses between threads as it is. */
 export interface FileJobOutput {
@@ -97,6 +119,10 @@ export interface FileJobOutput {
 	ebook: EbookRead;
 	kindle: EbookRead;
 	archive: ArchiveListing | null;
+	model: ModelReadResult;
+	drawing: DrawingReadResult;
+	"model-picture": PictureResult<ModelRefusal>;
+	"drawing-picture": PictureResult<DrawingRefusal>;
 }
 
 export type FileJobKind = FileJob["kind"];
@@ -449,7 +475,44 @@ export async function runFileJob(job: FileJob, bytes: Uint8Array): Promise<FileJ
 			const { readArchive } = await import("./archive-read");
 			return readArchive(bytes, job.fileName, job.maxRows);
 		}
+		case "model": {
+			const { readModel } = await import("./model-read");
+			return readModel(bytes, job.format);
+		}
+		case "drawing": {
+			const { readDxf } = await import("./dxf-read");
+			return readDxf(bytes);
+		}
+		case "model-picture": {
+			const { readModel } = await import("./model-read");
+			const read = await readModel(bytes, job.format);
+			if (!read.ok) return read;
+			const [{ drawModel }, { encodePng }] = await Promise.all([import("./model-picture"), import("./png-write")]);
+			const { width, height, rgba } = drawModel(read.model);
+			return { ok: true, mime: "image/png", picture: encodePng(width, height, rgba) };
+		}
+		case "drawing-picture": {
+			const { readDxf } = await import("./dxf-read");
+			const read = readDxf(bytes);
+			if (!read.ok) return read;
+			const { drawingSvg } = await import("./drawing-svg");
+			return { ok: true, mime: "image/svg+xml", picture: new TextEncoder().encode(drawingSvg(read.drawing)) };
+		}
 		default:
 			throw new Error("The file worker was asked for a job it does not know.");
 	}
+}
+
+/**
+ * The memory of an answer the worker may move rather than copy: a model's
+ * triangles and a drawing's lines, which can be a hundred megabytes. An answer
+ * with none is copied, as the others always were.
+ */
+export function movableBuffers(value: FileJobOutput[FileJobKind]): ArrayBuffer[] {
+	if (value === null || typeof value !== "object" || !("ok" in value) || !value.ok) return [];
+	// A picture is small, or a few megabytes at most, and is copied.
+	if ("picture" in value) return [];
+	const buffers = "model" in value ? modelBuffers(value.model) : drawingBuffers(value.drawing);
+	// Two meshes may share one buffer, and a buffer is moved once.
+	return [...new Set(buffers)].filter((buffer) => buffer instanceof ArrayBuffer);
 }

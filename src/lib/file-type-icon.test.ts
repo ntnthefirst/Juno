@@ -17,7 +17,17 @@ describe("fileTypeIconKey", () => {
 		expect(fileTypeIconKey("sheet.numbers", "")).toBe("ods");
 		expect(fileTypeIconKey("backup.tar", "")).toBe("zip");
 		expect(fileTypeIconKey("scan.tiff", "")).toBe("image");
-		expect(fileTypeIconKey("mail.eml", "message/rfc822")).toBe("blank");
+	});
+
+	it("has an icon for fonts, messages, contacts, e-books and models", () => {
+		const names = ["a.ttf", "a.otf", "a.woff", "a.woff2", "a.eml", "a.msg", "a.vcf", "a.epub", "a.mobi", "a.azw"];
+		const models = ["a.stl", "a.obj", "a.ply", "a.3mf", "a.gltf", "a.glb", "a.dxf"];
+		for (const name of [...names, ...models]) expect(fileTypeIconKey(name, "")).toBe(name.slice(2));
+	});
+
+	it("takes the picture icon for HEIC and HEIF", () => {
+		expect(fileTypeIconKey("photo.heic", "")).toBe("heic");
+		expect(fileTypeIconKey("photo.heif", "")).toBe("heic");
 	});
 
 	it("falls back to the media type when the name says nothing", () => {
@@ -26,6 +36,8 @@ describe("fileTypeIconKey", () => {
 		expect(fileTypeIconKey("logo", "image/svg+xml")).toBe("svg");
 		expect(fileTypeIconKey("clip", "video/x-unknown")).toBe("mp4");
 		expect(fileTypeIconKey("notes", "text/plain")).toBe("txt");
+		expect(fileTypeIconKey("message", "message/rfc822")).toBe("eml");
+		expect(fileTypeIconKey("card", "text/vcard")).toBe("vcf");
 	});
 
 	it("takes the blank page for anything else", () => {

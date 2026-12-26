@@ -45,6 +45,15 @@ describe("the preview zoom", () => {
 		expect(scaleOf(FIT, 0.01)).toBe(MIN_ZOOM);
 	});
 
+	it("goes further in for a viewer that says so, and not for the others", () => {
+		const most: Zoom = { fit: false, scale: MAX_ZOOM };
+		expect(zoomIn(most, 1, 20)).toEqual({ fit: false, scale: 7.5 });
+		expect(zoomIn({ fit: false, scale: 18 }, 1, 20)).toEqual({ fit: false, scale: 20 });
+		expect(canZoomIn(most, 1, 20)).toBe(true);
+		expect(zoomLabel(20, 20)).toBe("2000%");
+		expect(scaleOf(zoomByWheel({ fit: false, scale: 19.9 }, 1, -100, 20), 1, 20)).toBe(20);
+	});
+
 	it("turns the wheel a notch at a time, up for in", () => {
 		const up = zoomByWheel({ fit: false, scale: 1 }, 1, -100);
 		const down = zoomByWheel({ fit: false, scale: 1 }, 1, 100);

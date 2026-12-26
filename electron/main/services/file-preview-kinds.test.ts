@@ -126,14 +126,16 @@ describe("what a file is, for the kinds added later", () => {
 		expect(familyOf("memo.m4a")).toBe("audio");
 		expect(familyOf("film.MOV")).toBe("video");
 		expect(familyOf("Inter.woff2")).toBe("font");
-		expect(familyOf("onderdeel.stl")).toBe("other");
+		expect(familyOf("onderdeel.STL")).toBe("model");
+		expect(familyOf("onderdeel.step")).toBe("other");
+		expect(familyOf("plan.dxf")).toBe("drawing");
 		expect(familyOf("film.mkv")).toBe("other");
 		expect(mediaTypeFor("app.py")).toBe("text/plain");
 	});
 
 	it("says what a file it cannot show is, and what to do", () => {
-		expect(unshownReason("onderdeel.stl")).toBe("This is a 3D model, which Juno cannot draw yet. Open it in its app to see it.");
-		expect(unshownReason("foto.HEIC")).toContain("Juno cannot draw this kind of picture itself.");
+		expect(unshownReason("onderdeel.step")).toBe("This is a 3D model of a kind Juno cannot draw. Open it in its app to see it.");
+		expect(unshownReason("tekening.AI")).toContain("Juno cannot draw this kind of picture itself.");
 		expect(unshownReason("setup.exe")).toBe("This is a program, which Juno does not preview.");
 		expect(unshownReason("iets.xyz")).toBe("Juno has no preview for this kind of file. Open it to see it.");
 	});
@@ -227,8 +229,8 @@ describe("previews of the kinds added later", () => {
 	});
 
 	it("says what a 3D model is when it has no preview", async () => {
-		const shown = await preview(bytes("onderdeel.stl", "solid x\nendsolid x\n"));
-		expect(shown).toMatchObject({ kind: "none", reason: unshownReason("onderdeel.stl") });
+		const shown = await preview(bytes("onderdeel.step", "ISO-10303-21;\n"));
+		expect(shown).toMatchObject({ kind: "none", reason: unshownReason("onderdeel.step") });
 	});
 });
 

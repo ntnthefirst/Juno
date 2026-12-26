@@ -40,6 +40,11 @@ const MARKS = {
 	braces:
 		'<path d="M8.6 11.1c-1 0-1.4.5-1.4 1.4v.9c0 .7-.4 1.2-1.1 1.2.7 0 1.1.5 1.1 1.2v.9c0 .9.4 1.4 1.4 1.4M11.4 11.1c1 0 1.4.5 1.4 1.4v.9c0 .7.4 1.2 1.1 1.2-.7 0-1.1.5-1.1 1.2v.9c0 .9-.4 1.4-1.4 1.4"/>',
 	calendar: '<rect x="6" y="10.9" width="8" height="7.4" rx="1.25"/><path d="M6 13.6h8M8.25 9.9v1.9M11.75 9.9v1.9"/>',
+	font: '<path d="M6.75 18.25l3.25-7.5 3.25 7.5M7.9 15.75h4.2"/>',
+	message: '<rect x="6" y="11" width="8" height="6.75" rx="1.25"/><path d="M6.4 12.1l3.6 2.8 3.6-2.8"/>',
+	contact: '<circle cx="10" cy="12.4" r="1.75"/><path d="M6.75 18.25c.3-1.75 1.55-2.6 3.25-2.6s2.95.85 3.25 2.6"/>',
+	ebook: '<path d="M10 12.1c-1-.7-2.25-1-3.75-1v6.15c1.5 0 2.75.3 3.75 1 1-.7 2.25-1 3.75-1V11.1c-1.5 0-2.75.3-3.75 1zM10 12.1v6.15"/>',
+	model: '<path d="M10 10.25l3.6 2.05v4.1L10 18.45 6.4 16.4v-4.1zM6.4 12.3l3.6 2.05 3.6-2.05M10 14.35v4.1"/>',
 };
 
 const RED = "#e5484d";
@@ -97,6 +102,23 @@ const ICONS = [
 	["xml", INDIGO, "code"],
 	["json", OCHRE, "braces"],
 	["ics", RED, "calendar"],
+	["ttf", INDIGO, "font"],
+	["otf", INDIGO, "font"],
+	["woff", INDIGO, "font"],
+	["woff2", INDIGO, "font"],
+	["eml", BLUE, "message"],
+	["msg", BLUE, "message"],
+	["vcf", TEAL, "contact"],
+	["epub", AMBER, "ebook"],
+	["mobi", AMBER, "ebook"],
+	["azw", AMBER, "ebook"],
+	["stl", ORANGE, "model"],
+	["obj", ORANGE, "model"],
+	["ply", ORANGE, "model"],
+	["3mf", ORANGE, "model"],
+	["gltf", ORANGE, "model"],
+	["glb", ORANGE, "model"],
+	["dxf", ORANGE, "model"],
 ];
 
 function draw(colour, mark) {

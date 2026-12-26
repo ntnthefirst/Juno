@@ -12,6 +12,9 @@
  * - Nothing here ever carries a credential.
  */
 
+import type { DataTree } from "./data-tree";
+import type { DrawingPreview, ModelPreview } from "./model-preview";
+
 export type Iso = string;
 export type IsoDate = string;
 export type Cents = number;
@@ -2354,6 +2357,12 @@ export type FilePreview =
 	/** Audio or video on an `app://preview/` address, for the player Chromium has. */
 	| { kind: "media"; meta: FilePreviewMeta; url: string; media: "audio" | "video" }
 	| { kind: "table"; meta: FilePreviewMeta; sheets: PreviewSheet[]; truncatedSheets: boolean }
+	/** The whole text of a JSON or XML file, which the window lays out as lines that fold, or shows as it is when it is not valid. */
+	| { kind: "data"; meta: FilePreviewMeta; format: DataTree["format"]; text: string }
+	/** A 3D model as triangles, for the window to draw and turn. */
+	| { kind: "model"; meta: FilePreviewMeta; model: ModelPreview }
+	/** A DXF drawing as lines and words by layer. */
+	| { kind: "drawing"; meta: FilePreviewMeta; drawing: DrawingPreview }
 	| { kind: "thumbnail"; meta: FilePreviewMeta; url: string; from: "iwork" | "system" }
 	| { kind: "none"; meta: FilePreviewMeta; reason: string }
 	| {

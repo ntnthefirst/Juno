@@ -2,6 +2,22 @@
 
 Newest first. The rules for writing an entry are in `.claude/rules/release-notes.md`.
 
+## 1.5.0
+Released: 2026-12-26
+
+3D models, CAD drawings and iPhone photos open in the preview, and JSON and XML files fold.
+
+### New
+- 3D models (STL, OBJ, PLY, 3MF, glTF, GLB) open in the preview, to turn and zoom, solid or as edges.
+- The preview says how large a 3D model is and how many triangles it has.
+- DXF drawings show their lines and words, sharp at every zoom, with their size and number of layers.
+- HEIC and HEIF photos, the kind an iPhone takes, show in the preview.
+- JSON and XML files show in colour as lines that fold, with Collapse all, Expand all and find.
+- An agent can look at a 3D model, a DXF drawing or a HEIC photo, and read a model's measures.
+
+### Improvements
+- Fonts, messages, contact cards, e-books and 3D models have icons of their own in your file lists.
+
 ## 1.4.17
 Released: 2026-12-19
 

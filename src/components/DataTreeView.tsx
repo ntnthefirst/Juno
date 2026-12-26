@@ -9,6 +9,7 @@ import {
 	foldedTail,
 	lineText,
 	visibleLines,
+	wholeText,
 	type DataMatch,
 } from "../lib/data-lines";
 import { COMBOS, matchesCombo } from "../lib/shortcuts";
@@ -33,7 +34,7 @@ const OVERSCAN = 30;
 const NOTHING: ReadonlySet<number> = new Set();
 
 /**
- * The lines of a JSON or XML file, folding (decision 95). Only the lines in
+ * The lines of a JSON or XML file, folding (decision 101). Only the lines in
  * view are drawn, so Find searches the lines themselves and not the page.
  */
 export function DataTreeView({ tree, note }: DataTreeViewProps) {
@@ -142,6 +143,21 @@ export function DataTreeView({ tree, note }: DataTreeViewProps) {
 		document.addEventListener("keydown", onKey);
 		return () => document.removeEventListener("keydown", onKey);
 	}, []);
+
+	// Select all reaches only the lines that are drawn, so copying them would leave
+	// the rest out without a word. The whole file is copied instead.
+	useEffect(() => {
+		function onCopy(event: ClipboardEvent) {
+			const drawn = area.current?.querySelectorAll("[data-line]");
+			const selection = window.getSelection();
+			if (!drawn || drawn.length === 0 || drawn.length === lines.length || !selection || selection.isCollapsed) return;
+			if (!selection.containsNode(drawn[0]!, true) || !selection.containsNode(drawn[drawn.length - 1]!, true)) return;
+			event.preventDefault();
+			event.clipboardData?.setData("text/plain", wholeText(lines));
+		}
+		document.addEventListener("copy", onCopy);
+		return () => document.removeEventListener("copy", onCopy);
+	}, [lines]);
 
 	function toggle(index: number) {
 		const next = new Set(folded);

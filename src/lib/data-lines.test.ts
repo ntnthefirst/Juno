@@ -10,6 +10,7 @@ import {
 	lineText,
 	markedPieces,
 	visibleLines,
+	wholeText,
 } from "./data-lines";
 
 const json = jsonTree('{"a":1,"b":{"c":[true,null]},"d":{}}')!.lines;
@@ -92,5 +93,11 @@ describe("finding", () => {
 			[":", "current"],
 			[" ", null],
 		]);
+	});
+});
+
+describe("copying the whole file", () => {
+	it("gives text that reads back as the same data", () => {
+		expect(JSON.parse(wholeText(json))).toEqual({ a: 1, b: { c: [true, null] }, d: {} });
 	});
 });

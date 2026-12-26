@@ -136,3 +136,8 @@ export function markedPieces(tokens: DataToken[], starts: number[], length: numb
 	}
 	return pieces;
 }
+
+/** Every line with its indent, folded or not: what copying all of the file gives. */
+export function wholeText(lines: DataLine[]): string {
+	return lines.map((line) => "  ".repeat(line.depth) + lineText(line)).join("\n");
+}

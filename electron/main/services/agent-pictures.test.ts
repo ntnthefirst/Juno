@@ -13,6 +13,7 @@ import { configureAgentPictures, PICTURE_LIMITS, view, type RasterJob, type Rast
 import { importFile } from "./document-import";
 import { configureDocumentStorage, remove as removeDocument } from "./documents";
 import { freshDb, JPEG_BYTES, PNG_BYTES, textPdf } from "./file-fixtures";
+import { buildHeic } from "./picture-fixtures";
 
 const JPEG = Buffer.from(JPEG_BYTES);
 const PNG = Buffer.from(PNG_BYTES);
@@ -53,6 +54,15 @@ beforeEach(() => {
 afterEach(() => configureAgentPictures(null));
 
 describe("looking at a file", () => {
+	it("draws a HEIC photo from the PNG decoded from it", { timeout: 60_000 }, async () => {
+		const id = await kept("foto.heic", buildHeic());
+		await view({ source: { kind: "document", documentId: id } }, db);
+
+		const job = jobs[0]!;
+		expect(job).toMatchObject({ kind: "image", mediaType: "image/png" });
+		expect(job.kind === "image" && Buffer.from(job.data.subarray(1, 4)).toString("latin1")).toBe("PNG");
+	});
+
 	it("hands back a picture as marked content: words about it, then the picture", async () => {
 		const id = await kept("foto.png", PNG_BYTES);
 		const result = await view({ source: { kind: "document", documentId: id } }, db);

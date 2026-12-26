@@ -19,7 +19,7 @@ export type FileFamily =
 	| "text"
 	| "image"
 	| "svg"
-	/** A TIFF, a Photoshop file or a camera file, decoded in the file worker to a picture the window draws. */
+	/** A TIFF, a Photoshop file, a HEIC photo or a camera file, decoded in the file worker to a picture the window draws. */
 	| "picture"
 	| "iwork"
 	/** Markdown, drawn as the text it formats. */
@@ -48,8 +48,8 @@ export type FileFamily =
 /** Pictures every window can draw from bytes as they are. */
 const IMAGE_EXTENSIONS = new Set(["png", "jpg", "jpeg", "gif", "webp", "bmp", "ico", "avif"]);
 
-/** Pictures that need decoding first (`picture-decode.ts`): TIFF, Photoshop and the camera raw formats that carry a JPEG. */
-const PICTURE_EXTENSIONS = new Set(["tif", "tiff", "psd", "dng", "cr2", "cr3", "nef", "arw", "orf", "rw2"]);
+/** Pictures that need decoding first (`picture-decode.ts`): TIFF, Photoshop, HEIC and the camera raw formats that carry a JPEG. */
+const PICTURE_EXTENSIONS = new Set(["tif", "tiff", "psd", "heic", "heif", "dng", "cr2", "cr3", "nef", "arw", "orf", "rw2"]);
 
 /** Read as text: prose, notes, data and code. HTML is here too: it is shown as its source, never drawn. */
 const TEXT_EXTENSIONS = new Set([
@@ -166,8 +166,8 @@ export function mediaTypeFor(fileName: string): string {
 
 /** Kinds of file Juno knows but does not draw, each with what it is called in a sentence. */
 const KNOWN_UNSHOWN: [string[], string][] = [
-	[["heic", "heif", "ai", "eps", "indd", "raw"], "Juno cannot draw this kind of picture itself"],
-	[["tif", "tiff", "psd", "cr2", "cr3", "nef", "arw", "dng", "orf", "rw2"], "Juno could not draw this picture"],
+	[["ai", "eps", "indd", "raw"], "Juno cannot draw this kind of picture itself"],
+	[["tif", "tiff", "psd", "heic", "heif", "cr2", "cr3", "nef", "arw", "dng", "orf", "rw2"], "Juno could not draw this picture"],
 	[["mkv", "avi", "wmv", "flv", "mpg", "mpeg", "3gp"], "Juno cannot play this kind of video"],
 	[["wma", "aiff", "aif", "amr", "mid", "midi"], "Juno cannot play this kind of audio"],
 	[["stl", "obj", "ply", "3mf", "gltf", "glb", "fbx", "step", "stp", "iges", "igs", "blend", "skp", "3ds", "dae"], "This is a 3D model, which Juno cannot draw yet"],

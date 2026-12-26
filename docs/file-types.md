@@ -78,6 +78,7 @@ commit.
 | 64 | TAR and GZip | tar, gz, tgz | What is inside, read from the headers as the stream passes | archive |
 | 65 | bzip2 and xz | bz2, tbz2, xz, txz | What is inside a tar, read from its headers as the stream passes; a single file as one row sized from the index or by counting, with a ceiling | archive |
 | 66 | Kindle e-book | mobi, azw | Its chapters in order as one page, with only the pictures inside the book; a locked book, the Huffman compression and the KF8 layout say so | ebook |
+| 67 | HEIC and HEIF photos | heic, heif | The primary picture, turned as the file says, decoded to a picture | picture |
 
 ## Not shown yet, and why
 
@@ -86,7 +87,6 @@ and otherwise a sentence that names the kind of file and offers Open.
 
 | # | Type | Extensions | What it would take |
 | --- | --- | --- | --- |
-| 67 | HEIC and HEIF photos | heic, heif | A decoder; the one that works is LGPL and carries HEVC, which is a decision |
 | 68 | Plain raw | raw | No header to say which camera wrote it |
 | 69 | Illustrator, EPS | ai, eps | A PostScript reader; Windows often has a thumbnail |
 | 70 | InDesign | indd | Its own app |

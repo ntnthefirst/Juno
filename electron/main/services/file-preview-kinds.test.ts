@@ -133,7 +133,7 @@ describe("what a file is, for the kinds added later", () => {
 
 	it("says what a file it cannot show is, and what to do", () => {
 		expect(unshownReason("onderdeel.stl")).toBe("This is a 3D model, which Juno cannot draw yet. Open it in its app to see it.");
-		expect(unshownReason("foto.HEIC")).toContain("Juno cannot draw this kind of picture itself.");
+		expect(unshownReason("tekening.AI")).toContain("Juno cannot draw this kind of picture itself.");
 		expect(unshownReason("setup.exe")).toBe("This is a program, which Juno does not preview.");
 		expect(unshownReason("iets.xyz")).toBe("Juno has no preview for this kind of file. Open it to see it.");
 	});

@@ -1,5 +1,5 @@
 /**
- * TIFF, Photoshop and camera files as pictures the window draws: decoded in
+ * TIFF, Photoshop, HEIC and camera files as pictures the window draws: decoded in
  * the file worker, served as an image with the same policy as any picture,
  * and handed to an agent and to copy as the decoded picture.
  */
@@ -8,7 +8,7 @@ import type { FilePreview } from "../../shared/types";
 import { freshDb } from "./file-fixtures";
 import { familyOf, mediaTypeFor, unshownReason } from "./file-kind";
 import { configurePreview, fileForView, pictureOf, preview as previewIn, servePreview } from "./file-preview";
-import { buildTiff, jpegHead } from "./picture-fixtures";
+import { buildHeic, buildTiff, jpegHead } from "./picture-fixtures";
 
 const db = freshDb();
 const preview = (source: Parameters<typeof previewIn>[0]) => previewIn(source, db);
@@ -31,11 +31,10 @@ const tiff = () => buildTiff({ width: 4, height: 2, photometric: 2, samples: 3, 
 
 describe("pictures that need decoding", () => {
 	it("knows which files they are", () => {
-		for (const name of ["a.tif", "a.TIFF", "a.psd", "a.dng", "a.cr2", "a.cr3", "a.nef", "a.arw", "a.orf", "a.rw2"]) {
+		for (const name of ["a.tif", "a.TIFF", "a.psd", "a.dng", "a.cr2", "a.cr3", "a.heic", "a.heif", "a.nef", "a.arw", "a.orf", "a.rw2"]) {
 			expect(familyOf(name)).toBe("picture");
 		}
-		expect(familyOf("a.heic")).toBe("other");
-		expect(unshownReason("a.heic")).toContain("Juno cannot draw this kind of picture itself.");
+		expect(unshownReason("a.heic")).toBe("Juno could not draw this picture. Open it in its app to see it.");
 		expect(unshownReason("a.tif")).toBe("Juno could not draw this picture. Open it in its app to see it.");
 		expect(mediaTypeFor("a.tif")).toBe("image/tiff");
 	});
@@ -48,6 +47,15 @@ describe("pictures that need decoding", () => {
 		expect(answer.csp).toBe("default-src 'none'; sandbox");
 		expect([...answer.body.subarray(1, 4)]).toEqual([0x50, 0x4e, 0x47]);
 		expect(answer.body.readUInt32BE(16)).toBe(4);
+	});
+
+	it("shows a HEIC photo as a PNG, and copies it as one", async () => {
+		const answer = served(await preview(bytes("IMG_2041.HEIC", buildHeic())));
+		expect(answer.contentType).toBe("image/png");
+		expect(answer.body.readUInt32BE(16)).toBe(64);
+		const copy = await pictureOf(bytes("IMG_2041.HEIC", buildHeic()), db);
+		expect(copy.bytes.subarray(1, 4).toString("latin1")).toBe("PNG");
+		expect(await preview(bytes("broken.heic", buildHeic().subarray(0, 40)))).toMatchObject({ kind: "none" });
 	});
 
 	it("shows a camera file as the JPEG it carries, as it is", async () => {

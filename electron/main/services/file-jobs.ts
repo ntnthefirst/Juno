@@ -68,7 +68,7 @@ export type FileJob =
 	| { kind: "contacts" }
 	/** An `.ods` workbook as rows of the text its cells show. */
 	| { kind: "open-sheet"; limits: SheetLimits }
-	/** A TIFF, a Photoshop file or a camera file as a PNG or JPEG the window draws, or null when it cannot be read. */
+	/** A TIFF, a Photoshop file, a HEIC photo or a camera file as a PNG or JPEG the window draws, or null when it cannot be read. */
 	| { kind: "picture"; format: PictureFormat }
 	/** An `.xls` workbook (Excel 97 to 2003) as rows of the text its cells show. */
 	| { kind: "legacy-sheet"; limits: SheetLimits }

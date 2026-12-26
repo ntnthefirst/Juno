@@ -462,7 +462,7 @@ function pageFor(meta: FilePreviewMeta, title: string, body: string, css?: strin
 }
 
 /**
- * A TIFF, Photoshop or camera file as a PNG or JPEG, made in the file worker,
+ * A TIFF, Photoshop, HEIC or camera file as a PNG or JPEG, made in the file worker,
  * or null when it is not a kind that reads, is past a limit, or ran out of
  * time. Never throws: the caller falls back to the thumbnail.
  */

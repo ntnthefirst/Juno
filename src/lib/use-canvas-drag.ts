@@ -1,4 +1,4 @@
-import { useState, type MouseEvent, type PointerEvent } from "react";
+import { useRef, useState, type MouseEvent, type PointerEvent } from "react";
 
 type Held = { id: number; x: number; y: number; button: number };
 
@@ -20,22 +20,28 @@ type CanvasDrag = {
  * pixels. The right button drags too, so the area has no menu of its own.
  */
 export function useCanvasDrag(onDrag: (step: { x: number; y: number; button: number; shift: boolean }) => void): CanvasDrag {
-	const [held, setHeld] = useState<Held | null>(null);
+	// A ref and not state: two moves can arrive before React draws again, and each has to start where the last one ended.
+	const held = useRef<Held | null>(null);
+	const [dragging, setDragging] = useState(false);
 	const letGo = (event: PointerEvent<HTMLElement>) => {
-		if (held?.id === event.pointerId) setHeld(null);
+		if (held.current?.id !== event.pointerId) return;
+		held.current = null;
+		setDragging(false);
 	};
 	return {
-		dragging: held !== null,
+		dragging,
 		dragProps: {
 			onPointerDown: (event) => {
-				if (held || event.button > 2) return;
+				if (held.current || event.button > 2) return;
 				event.currentTarget.setPointerCapture(event.pointerId);
-				setHeld({ id: event.pointerId, x: event.clientX, y: event.clientY, button: event.button });
+				held.current = { id: event.pointerId, x: event.clientX, y: event.clientY, button: event.button };
+				setDragging(true);
 			},
 			onPointerMove: (event) => {
-				if (held?.id !== event.pointerId) return;
-				onDrag({ x: event.clientX - held.x, y: event.clientY - held.y, button: held.button, shift: event.shiftKey });
-				setHeld({ ...held, x: event.clientX, y: event.clientY });
+				const from = held.current;
+				if (from?.id !== event.pointerId) return;
+				held.current = { ...from, x: event.clientX, y: event.clientY };
+				onDrag({ x: event.clientX - from.x, y: event.clientY - from.y, button: from.button, shift: event.shiftKey });
 			},
 			onPointerUp: letGo,
 			onPointerCancel: letGo,

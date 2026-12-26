@@ -13,6 +13,7 @@
  *
  * No Electron import.
  */
+import { TEXT_LINE_SPACING } from "../../shared/model-preview";
 import type { DrawingLayer, DrawingPreview, DrawingReadResult, DrawingText, DrawingUnit } from "../../shared/model-preview";
 
 export const MAX_DXF_BYTES = 64 * 1024 * 1024;
@@ -272,21 +273,31 @@ class Canvas {
 		}
 	}
 
-	text(layerName: string, matrix: Matrix, x: number, y: number, height: number, degrees: number, text: string): void {
+	/** `drop` is how far the first baseline lies below the point, along the text's own upright. */
+	text(
+		layerName: string,
+		matrix: Matrix,
+		at: { x: number; y: number; height: number; degrees: number; align?: DrawingText["align"]; drop?: number },
+		text: string,
+	): void {
 		if (text.trim() === "") return;
 		if (this.texts >= MAX_DRAWING_TEXTS) {
 			this.truncated = true;
 			return;
 		}
-		const turn = (degrees * Math.PI) / 180;
+		const { height, align, drop = 0 } = at;
+		const turn = (at.degrees * Math.PI) / 180;
+		const x = at.x + Math.sin(turn) * drop;
+		const y = at.y - Math.cos(turn) * drop;
 		const dx = matrix[0] * Math.cos(turn) + matrix[2] * Math.sin(turn);
 		const dy = matrix[1] * Math.cos(turn) + matrix[3] * Math.sin(turn);
-		const placed = {
+		const placed: DrawingText = {
 			x: matrix[0] * x + matrix[2] * y + matrix[4],
 			y: matrix[1] * x + matrix[3] * y + matrix[5],
 			height: height * Math.sqrt(Math.abs(matrix[0] * matrix[3] - matrix[1] * matrix[2])),
 			rotation: (Math.atan2(dy, dx) * 180) / Math.PI,
 			text: text.slice(0, MAX_TEXT_CHARACTERS),
+			...(align ? { align } : {}),
 		};
 		if (![placed.x, placed.y, placed.height, placed.rotation].every(Number.isFinite)) {
 			this.skipped += 1;
@@ -556,15 +567,22 @@ function drawEntity(entity: Entity, placing: Placing, file: Parsed, canvas: Canv
 		case "TEXT":
 		case "ATTRIB": {
 			if (entity.type === "ATTRIB" && number(entity, 70) & 1) return;
-			// A justified text is placed by its second point.
-			const second = (number(entity, 72) || number(entity, entity.type === "TEXT" ? 73 : 74)) && raw(entity, 11) !== undefined;
+			const across = number(entity, 72);
+			const upright = number(entity, entity.type === "TEXT" ? 73 : 74);
+			// A justified text is placed by its second point. One fitted between two points (3 and 5) starts at the first.
+			const second = across !== 3 && across !== 5 && (across || upright) && raw(entity, 11) !== undefined;
+			const height = number(entity, 40);
 			canvas.text(
 				layer,
 				flat(),
-				number(entity, second ? 11 : 10),
-				number(entity, second ? 21 : 20),
-				number(entity, 40),
-				number(entity, 50),
+				{
+					x: number(entity, second ? 11 : 10),
+					y: number(entity, second ? 21 : 20),
+					height,
+					degrees: number(entity, 50),
+					...(across === 1 || across === 4 ? { align: "center" } : across === 2 ? { align: "right" } : {}),
+					drop: !second ? 0 : upright === 3 ? height : upright === 2 || across === 4 ? height / 2 : 0,
+				},
 				symbols(raw(entity, 1) ?? ""),
 			);
 			return;
@@ -576,14 +594,23 @@ function drawEntity(entity: Entity, placing: Placing, file: Parsed, canvas: Canv
 			}
 			const dx = raw(entity, 11);
 			const angle = dx === undefined ? number(entity, 50) : (Math.atan2(number(entity, 21), Number(dx)) * 180) / Math.PI;
+			const plain = plainMtext(symbols(words));
+			const height = number(entity, 40);
+			// The point is one of nine on the block of lines, counted from its top left.
+			const spot = Math.min(Math.max(Math.trunc(number(entity, 71, 1) || 1), 1), 9) - 1;
+			const block = height * (1 + (plain.split("\n").length - 1) * TEXT_LINE_SPACING);
 			canvas.text(
 				layer,
 				matrix,
-				number(entity, 10),
-				number(entity, 20),
-				number(entity, 40),
-				angle,
-				plainMtext(symbols(words)),
+				{
+					x: number(entity, 10),
+					y: number(entity, 20),
+					height,
+					degrees: angle,
+					...(spot % 3 === 1 ? { align: "center" } : spot % 3 === 2 ? { align: "right" } : {}),
+					drop: height - (block * Math.floor(spot / 3)) / 2,
+				},
+				plain,
 			);
 			return;
 		}

@@ -112,6 +112,23 @@ describe("readDxf", () => {
 		expect(drawing.segments).toBe(1);
 	});
 
+	it("puts a text where its justification says", () => {
+		const drawing = read(
+			dxf(
+				entity("TEXT", [10, 0], [20, 0], [11, 5], [21, 5], [40, 2], [72, 1], [73, 2], [1, "midden"]) +
+					entity("TEXT", [10, 0], [20, 0], [11, 5], [21, 0], [40, 2], [72, 5], [1, "passend"]) +
+					entity("MTEXT", [10, 0], [20, 10], [40, 3], [71, 3], [1, "a\\Pb"]) +
+					entity("MTEXT", [10, 0], [20, 10], [40, 3], [71, 8], [1, "a\\Pb"]),
+			),
+		);
+		const texts = drawing.layers[0]!.texts;
+		expect(texts[0]).toMatchObject({ x: 5, y: 4, align: "center" });
+		expect(texts[1]).toEqual({ x: 0, y: 0, height: 2, rotation: 0, text: "passend" });
+		expect(texts[2]).toMatchObject({ x: 0, y: 7, align: "right" });
+		// Two lines standing on the point: the first is a line spacing above the second.
+		expect(texts[3]).toMatchObject({ y: 15, align: "center" });
+	});
+
 	it("counts what it does not draw and leaves paper space out", () => {
 		const drawing = read(
 			dxf(

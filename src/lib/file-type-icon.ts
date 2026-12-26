@@ -4,14 +4,21 @@
  * `assets/file-types/`, and `components/FileTypeIcon.tsx` holds the imports.
  */
 export const FILE_TYPE_ICON_KEYS = [
+	"3mf",
 	"7z",
 	"avi",
+	"azw",
 	"blank",
 	"bmp",
 	"csv",
 	"doc",
 	"docx",
+	"dxf",
+	"eml",
+	"epub",
 	"gif",
+	"glb",
+	"gltf",
 	"heic",
 	"html",
 	"ics",
@@ -23,24 +30,34 @@ export const FILE_TYPE_ICON_KEYS = [
 	"m4a",
 	"md",
 	"mkv",
+	"mobi",
 	"mov",
 	"mp3",
 	"mp4",
+	"msg",
+	"obj",
 	"ods",
 	"odt",
 	"ogg",
+	"otf",
 	"pages",
 	"pdf",
+	"ply",
 	"png",
 	"ppt",
 	"pptx",
 	"rar",
 	"rtf",
+	"stl",
 	"svg",
+	"ttf",
 	"txt",
+	"vcf",
 	"wav",
 	"webm",
 	"webp",
+	"woff",
+	"woff2",
 	"xls",
 	"xlsx",
 	"xml",
@@ -53,8 +70,8 @@ const OWN = new Set<string>(FILE_TYPE_ICON_KEYS.filter((key) => key !== "blank" 
 
 /**
  * Extensions the set has no icon of its own for, sent to the nearest family.
- * The set draws no Numbers, OpenDocument presentation or message icon, so
- * those take a neighbour or the blank page.
+ * The set draws no Numbers or OpenDocument presentation icon, so those
+ * take a neighbour.
  */
 const ALIASES: Record<string, FileTypeIconKey> = {
 	dot: "doc",
@@ -83,8 +100,6 @@ const ALIASES: Record<string, FileTypeIconKey> = {
 	tbz2: "zip",
 	tbz: "zip",
 	txz: "zip",
-	eml: "blank",
-	msg: "blank",
 	flac: "m4a",
 	aac: "m4a",
 	m4v: "mp4",
@@ -127,6 +142,11 @@ export function fileTypeIconKey(fileName: string | null, mediaType = ""): FileTy
 	if (type.startsWith("audio/")) return "mp3";
 	if (type.startsWith("video/")) return "mp4";
 	if (type === "text/calendar") return "ics";
+	if (type === "text/vcard") return "vcf";
+	if (type === "message/rfc822") return "eml";
+	if (type.startsWith("font/")) return "ttf";
+	if (type === "application/epub+zip") return "epub";
+	if (type.startsWith("model/")) return "stl";
 	if (type === "text/csv") return "csv";
 	if (type === "text/markdown") return "md";
 	if (type === "text/html") return "html";

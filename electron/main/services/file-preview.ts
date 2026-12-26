@@ -70,7 +70,9 @@ import {
 import { archiveSheet, listingSheet } from "./archive-list";
 import { archiveFormatOf, lockedSentence } from "./archive-read";
 import { vcardsAsText } from "./vcard";
-import { decodeText, sanitiseDocumentHtml } from "./file-jobs";
+import { MAX_DXF_BYTES } from "./dxf-read";
+import { decodeText, sanitiseDocumentHtml, type PictureResult } from "./file-jobs";
+import { MAX_MODEL_BYTES } from "./model-mesh";
 import { DRAWING_REFUSALS, drawingAsText, MODEL_REFUSALS, modelAsText } from "./model-text";
 import { pictureFormatOf, type DecodedPicture } from "./picture-decode";
 import { FileReadError, readInWorker, type ReadOptions } from "./file-reader";
@@ -388,6 +390,23 @@ async function readDrawingFile(file: SourceFile): Promise<DrawingPreview | strin
 		return read.ok ? read.drawing : DRAWING_REFUSALS[read.reason];
 	} catch (error) {
 		return reasonFor(error, DRAWING_REFUSALS.unreadable);
+	}
+}
+
+/** What an agent looks at of a model or a drawing: a picture of it made in the worker, or the sentence for why there is none. */
+async function shapeForView(file: SourceFile, family: "model" | "drawing"): Promise<PictureResult<string>> {
+	const options = { fileName: file.name, transfer: ownBytes(file) };
+	try {
+		if (family === "drawing") {
+			const drawn = await readInWorker({ kind: "drawing-picture" }, bytesOf(file), options);
+			return drawn.ok ? drawn : { ok: false, reason: DRAWING_REFUSALS[drawn.reason] };
+		}
+		const format = modelFormatOf(file.name);
+		if (!format) return { ok: false, reason: unshownReason(file.name) };
+		const drawn = await readInWorker({ kind: "model-picture", format }, bytesOf(file), options);
+		return drawn.ok ? drawn : { ok: false, reason: MODEL_REFUSALS[drawn.reason] };
+	} catch (error) {
+		return { ok: false, reason: reasonFor(error, (family === "model" ? MODEL_REFUSALS : DRAWING_REFUSALS).unreadable) };
 	}
 }
 
@@ -998,6 +1017,15 @@ export async function fileForView(source: FilePreviewSource, db: Db = getDb()): 
 	const file = await resolve(source, db);
 	const meta = metaOf(file);
 	const family = familyOf(file.name);
+	if (family === "model" || family === "drawing") {
+		// Only a small drawing of it is sent, so its own reader's limit is the one that counts.
+		if (file.size > (family === "model" ? MAX_MODEL_BYTES : MAX_DXF_BYTES)) {
+			throw new Error((family === "model" ? MODEL_REFUSALS : DRAWING_REFUSALS)["too-large"]);
+		}
+		const drawn = await shapeForView(file, family);
+		if (!drawn.ok) throw new Error(drawn.reason);
+		return { meta, kind: "image", bytes: Buffer.from(drawn.picture), mediaType: drawn.mime };
+	}
 	if (file.size > MAX_VIEW_BYTES) {
 		throw new Error(`"${file.name}" is larger than 25 MB, which is too large to show as a picture.`);
 	}

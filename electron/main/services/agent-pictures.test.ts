@@ -136,6 +136,33 @@ describe("looking at a file", () => {
 		expect(JSON.stringify(result)).not.toContain("script");
 	});
 
+	it("draws a 3D model and a DXF drawing, and says why when there is nothing to draw", { timeout: 60_000 }, async () => {
+		const look = async (fileName: string, text: string) => {
+			const id = await kept(fileName, new Uint8Array(Buffer.from(text)));
+			const result = await view({ source: { kind: "document", documentId: id } }, db);
+			expect(result.pictures).toHaveLength(1);
+			const job = jobs[jobs.length - 1]!;
+			if (job.kind !== "image") throw new Error("expected an image job");
+			return { mediaType: job.mediaType, data: Buffer.from(job.data) };
+		};
+		const model = await look(
+			"beugel.stl",
+			"solid a\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 10 0 0\nvertex 0 20 0\nendloop\nendfacet\nendsolid a\n",
+		);
+		expect(model.mediaType).toBe("image/png");
+		expect(model.data.subarray(1, 4).toString("latin1")).toBe("PNG");
+		expect(Math.max(model.data.readUInt32BE(16), model.data.readUInt32BE(20))).toBe(1024);
+
+		const lines = [0, "SECTION", 2, "ENTITIES", 0, "LINE", 8, "0", 10, 0, 20, 0, 11, 40, 21, 30];
+		const words = [0, "TEXT", 8, "0", 10, 5, 20, 5, 40, 4, 1, "<b>Keuken</b>", 0, "ENDSEC", 0, "EOF"];
+		const plan = await look("plan.dxf", [...lines, ...words].join("\n"));
+		expect(plan.mediaType).toBe("image/svg+xml");
+		expect(plan.data.toString("utf8")).toContain("&lt;b&gt;Keuken&lt;/b&gt;</text>");
+
+		const empty = await kept("leeg.stl", new Uint8Array(Buffer.from("solid x\nendsolid x\n")));
+		await expect(view({ source: { kind: "document", documentId: empty } }, db)).rejects.toThrow(/no surfaces to draw/);
+	});
+
 	describe("files drawn from their preview page", () => {
 		const bytesOf = (text: string) => new Uint8Array(Buffer.from(text));
 		const looked = async (fileName: string, data: Uint8Array) => {

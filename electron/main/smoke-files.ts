@@ -86,9 +86,16 @@ function expectKind<K extends FilePreview["kind"]>(shown: FilePreview, kind: K):
 const HEIC =
 	"AAAAGGZ0eXBoZWljAAAAAG1pZjFoZWljAAABKm1ldGEAAAAAAAAAIWhkbHIAAAAAAAAAAHBpY3QAAAAAAAAAAAAAAAAAAAAADnBpdG0AAAAAAAEAAAAeaWxvYwAAAABEAAABAAEAAAABAAABSgAAACIAAAAjaWluZgAAAAAAAQAAABVpbmZlAgAAAAABAABodmMxAAAAAK5pcHJwAAAAkWlwY28AAAB1aHZjQwEBYAAAAJAAAAAAAB7wAPz9+PgAAA8DoAABABhAAQwB//8BYAAAAwCQAAADAAADAB6VmAmhAAEAKUIBAQFgAAADAJAAAAMAAAMAHqAggxZZWa5MrwFoCAAAAwAIAAADAMhAogABAAZEAcFz0IkAAAAUaXNwZQAAAAAAAABAAAAAMAAAABVpcG1hAAAAAAAAAAEAAQKBggAAACptZGF0AAAAHigBrx2A8A4I/+OYP5S8LmphV/6mfjzMo/qeTA7bdw==";
 
-/** One triangle, 80 by 60, and one line of 4 metres: enough to be drawn. */
-export const SMOKE_STL =
-	"solid beugel\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 80 0 0\nvertex 0 60 0\nendloop\nendfacet\nendsolid beugel\n";
+/** A wedge with a sloping side: a flat sheet is lit so evenly that it is nearly white. */
+export const SMOKE_STL = `solid beugel\n${[
+	"0 0 0,0 60 0,80 0 0",
+	"0 0 0,80 0 0,0 0 40",
+	"0 0 0,0 0 40,0 60 0",
+	"80 0 0,0 60 0,0 0 40",
+]
+	.map((facet) => `facet normal 0 0 0\nouter loop\n${facet.split(",").map((corner) => `vertex ${corner}`).join("\n")}\nendloop\nendfacet`)
+	.join("\n")}\nendsolid beugel\n`;
+/** One line of 5 metres and a word. */
 export const SMOKE_DXF =
 	"0\nSECTION\n2\nENTITIES\n0\nLINE\n8\nMuren\n10\n0\n20\n0\n11\n4000\n21\n3000\n0\nTEXT\n8\nTekst\n10\n200\n20\n1800\n40\n400\n1\nKeuken\n0\nENDSEC\n0\nEOF\n";
 
@@ -146,7 +153,7 @@ export async function checkFileWorker(): Promise<void> {
 	// Decision 101: a HEIC proves its WebAssembly and licence were packed, the others that their readers were.
 	expectKind(await preview({ kind: "bytes", fileName: "Foto.heic", data: new Uint8Array(Buffer.from(HEIC, "base64")) }), "image");
 	const model = expectKind(await preview({ kind: "bytes", fileName: "Beugel.stl", data: new Uint8Array(Buffer.from(SMOKE_STL)) }), "model");
-	if (model.model.triangles !== 1) throw new Error(`Smoke: the STL read as ${model.model.triangles} triangles`);
+	if (model.model.triangles !== 4) throw new Error(`Smoke: the STL read as ${model.model.triangles} triangles`);
 	const drawing = expectKind(await preview({ kind: "bytes", fileName: "Plan.dxf", data: new Uint8Array(Buffer.from(SMOKE_DXF)) }), "drawing");
 	if (drawing.drawing.segments !== 1) throw new Error(`Smoke: the DXF read as ${drawing.drawing.segments} lines`);
 	console.log("SMOKE_FILES worker word=html sheet=table pdf=text eml=html ics=html ods=table heic=image stl=model dxf=drawing");

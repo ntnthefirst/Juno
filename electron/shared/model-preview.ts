@@ -1,9 +1,9 @@
 /**
- * What a reader of a 3D model hands back for its preview.
+ * What a reader of a 3D model or a 2D drawing hands back for its preview.
  *
  * Everything large is a flat typed array that owns its buffer, so the result
  * survives structured clone and can be moved between threads rather than
- * copied (`modelBuffers` lists what to transfer).
+ * copied (`modelBuffers` and `drawingBuffers` list what to transfer).
  */
 
 export type ModelFormat = "stl" | "obj" | "ply" | "3mf" | "gltf" | "glb";
@@ -57,6 +57,58 @@ export type ModelRefusal =
 
 export type ModelReadResult = { ok: true; model: ModelPreview } | { ok: false; reason: ModelRefusal };
 
+export type DrawingUnit =
+	| "inch"
+	| "foot"
+	| "mile"
+	| "millimeter"
+	| "centimeter"
+	| "meter"
+	| "kilometer"
+	| "microinch"
+	| "mil"
+	| "yard"
+	| "micron"
+	| "decimeter";
+
+export interface DrawingText {
+	x: number;
+	y: number;
+	/** Height of the letters in drawing units. */
+	height: number;
+	/** Degrees, counter-clockwise. */
+	rotation: number;
+	/** May hold newlines. */
+	text: string;
+}
+
+export interface DrawingLayer {
+	name: string;
+	/** x, y per point, every polyline of the layer one after the other. */
+	points: Float32Array;
+	/** Where each polyline starts, counted in points, with one more entry for the end. */
+	starts: Uint32Array;
+	/** One per polyline: 1 when its last point joins its first. */
+	closed: Uint8Array;
+	texts: DrawingText[];
+}
+
+export interface DrawingPreview {
+	/** Y points up. */
+	layers: DrawingLayer[];
+	segments: number;
+	bounds: { min: [number, number]; max: [number, number] };
+	unit: DrawingUnit | null;
+	/** Entities that are not drawn. */
+	skipped: number;
+	/** True when the file was cut short or a limit stopped the drawing. */
+	truncated: boolean;
+}
+
+export type DrawingRefusal = "unreadable" | "empty" | "too-large" | "binary";
+
+export type DrawingReadResult = { ok: true; drawing: DrawingPreview } | { ok: false; reason: DrawingRefusal };
+
 export function modelBuffers(model: ModelPreview): ArrayBufferLike[] {
 	const buffers: ArrayBufferLike[] = [];
 	for (const mesh of model.meshes) {
@@ -65,4 +117,8 @@ export function modelBuffers(model: ModelPreview): ArrayBufferLike[] {
 		}
 	}
 	return buffers;
+}
+
+export function drawingBuffers(drawing: DrawingPreview): ArrayBufferLike[] {
+	return drawing.layers.flatMap((layer) => [layer.points.buffer, layer.starts.buffer, layer.closed.buffer]);
 }

@@ -912,6 +912,24 @@ if (!app.requestSingleInstanceLock()) {
 								for (let at = 0; at < rate; at += 1) wav[44 + at] = 128 + Math.round(40 * Math.sin((at / rate) * 2 * Math.PI * 440));
 								await keep("Werkplaats geluid.wav", new Uint8Array(wav));
 							}
+							// JSON, XML, a 3D model and a CAD drawing (decision 101), small enough to write out here.
+							await keep("Bestelling 1042.json", text('{"order":1042,"client":"Peeters Interieur","paid":false,"note":null,"lines":[{"item":"Eiken tafel","quantity":1,"price":1250.50},{"item":"Stoel","quantity":4,"price":185}]}'));
+							await keep("Factuur 1042.xml", text('<?xml version="1.0"?><Invoice id="1042"><!-- eindfactuur --><Buyer>Peeters Interieur</Buyer><Total currency="EUR">1990.50</Total></Invoice>'));
+							{
+								// A box of 80 by 60 by 20, two triangles a side.
+								const at = (index: number) => `${index & 1 ? 80 : 0} ${index & 2 ? 60 : 0} ${index & 4 ? 20 : 0}`;
+								const sides = [[0, 2, 3, 1], [4, 5, 7, 6], [0, 1, 5, 4], [2, 6, 7, 3], [0, 4, 6, 2], [1, 3, 7, 5]];
+								const facets = sides.flatMap(([a, b, c, d]) => [[a, b, c], [a, c, d]]).map((facet) => `facet normal 0 0 0\nouter loop\n${facet.map((index) => `vertex ${at(index!)}`).join("\n")}\nendloop\nendfacet`);
+								await keep("Beugel tafelpoot.stl", text(`solid beugel\n${facets.join("\n")}\nendsolid beugel\n`));
+							}
+							{
+								const pairs: [number, string | number][] = [[0, "SECTION"], [2, "HEADER"], [9, "$INSUNITS"], [70, 4], [0, "ENDSEC"], [0, "SECTION"], [2, "ENTITIES"]];
+								const walls: [number, number, number, number][] = [[0, 0, 7000, 0], [7000, 0, 7000, 4600], [7000, 4600, 0, 4600], [0, 4600, 0, 0], [4200, 0, 4200, 3200]];
+								for (const [x1, y1, x2, y2] of walls) pairs.push([0, "LINE"], [8, "Muren"], [10, x1], [20, y1], [11, x2], [21, y2]);
+								pairs.push([0, "CIRCLE"], [8, "Meubels"], [10, 2000], [20, 2000], [40, 600]);
+								pairs.push([0, "TEXT"], [8, "Tekst"], [10, 4600], [20, 2200], [40, 260], [1, "Keuken"], [0, "ENDSEC"], [0, "EOF"]);
+								await keep("Plan keuken.dxf", text(pairs.map(([code, value]) => `${code}\n${value}`).join("\n")));
+							}
 							{
 								// A font the app already bundles, from the copy beside the main process:
 								// a packaged app has no @fontsource in its node_modules.
@@ -2415,6 +2433,22 @@ if (!app.requestSingleInstanceLock()) {
 										}
 										await shoot(`${prefix}preview-${name}`);
 									};
+									/** A canvas is there before anything is drawn on it, so its pixels are the proof, as a frame's are. */
+									const drawnCanvas = async (name: string) => {
+										const box = (await window.webContents.executeJavaScript(
+											`(() => { const r = document.querySelector("[data-full-preview] canvas").getBoundingClientRect(); return { x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) }; })()`,
+										)) as { x: number; y: number; width: number; height: number };
+										for (let attempt = 0; attempt < 30; attempt++) {
+											const pixels = (await window.webContents.capturePage(box)).toBitmap();
+											let different = 0;
+											for (let at = 0; at + 3 < pixels.length; at += 4) {
+												if (Math.abs(pixels[at]! - pixels[0]!) + Math.abs(pixels[at + 1]! - pixels[1]!) + Math.abs(pixels[at + 2]! - pixels[2]!) > 60) different += 1;
+											}
+											if (different > 200) return;
+											await new Promise((r) => setTimeout(r, 150));
+										}
+										throw new Error(`Smoke: documents tab preview of ${name}: nothing was drawn`);
+									};
 									if (client) {
 										// A preview of each kind: a workbook as cells, a picture, Word as its page, a PDF in the viewer.
 										await preview("sheet", "Prijzen hout 2026", "table");
@@ -2500,7 +2534,25 @@ if (!app.requestSingleInstanceLock()) {
 											if (!player) return "the player never reported a duration";
 											return Math.abs(player.duration - 1) < 0.2 ? "ok" : "the recording lasts " + player.duration + " seconds, not 1";`,
 										);
-										process.stdout.write("SMOKE_DEMO preview kinds=eml,ics,vcf,font,tsv,ods,zip,markdown,audio ok\n");
+										await preview("json", "Bestelling 1042", "[data-line]");
+										await step(
+											"folding of the JSON preview",
+											`const lines = () => [...document.querySelectorAll("[data-full-preview] [data-line]")];
+											const before = lines().length;
+											if (!lines().some((line) => line.textContent.includes("1250.50"))) return "a number was not kept as it is written";
+											[...document.querySelectorAll("[data-full-preview] button")].find((el) => el.textContent.trim() === "Collapse all").click();
+											await wait(300);
+											if (lines().length >= before) return "Collapse all folded nothing";
+											[...document.querySelectorAll("[data-full-preview] button")].find((el) => el.textContent.trim() === "Expand all").click();
+											await wait(300);
+											return lines().length === before ? "ok" : "Expand all shows " + lines().length + " lines, not " + before;`,
+										);
+										await preview("xml", "Factuur 1042", "[data-line]");
+										await preview("model", "Beugel tafelpoot", "canvas");
+										await drawnCanvas("model");
+										await preview("drawing", "Plan keuken", "canvas");
+										await drawnCanvas("drawing");
+										process.stdout.write("SMOKE_DEMO preview kinds=eml,ics,vcf,font,tsv,ods,zip,markdown,audio,json,xml,model,drawing ok\n");
 
 										// Next and Previous go through the list, and Escape closes the preview.
 										await step(

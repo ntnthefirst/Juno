@@ -5,7 +5,7 @@ Newest first. The rules for writing an entry are in `.claude/rules/release-notes
 ## 1.5.2
 Released: 2026-12-27
 
-A mail can be kept as a PDF document, from its own menu.
+A mail can be kept as a PDF document, from its own menu, and a copied page is always complete.
 
 ### New
 - Keep as document, in an open mail's "..." menu and the list's right-click menu, keeps that message as a PDF.
@@ -13,6 +13,13 @@ A mail can be kept as a PDF document, from its own menu.
 - For any other mail Juno asks where it goes, and can file the conversation there in the same step.
 - The message afterwards says when the mail had attachments that are not in the PDF.
 - An agent that keeps a mail as a document can file its conversation in the same step.
+
+### Improvements
+- A copied page keeps the status of the original, as a copied file does.
+
+### Fixes
+- Copying a page that could not be finished used to leave an incomplete page in the list.
+- A picture whose file is missing used to vanish from a copied page. The copy keeps its place and says it is missing.
 
 ## 1.5.1
 Released: 2026-12-26

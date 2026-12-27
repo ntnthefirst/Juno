@@ -182,8 +182,9 @@ export const documentFileTools: ToolDescriptor[] = [
 		name: "documents.copy",
 		title: "Copy a document to another place",
 		description:
-			"Makes a new document from the newest version under another client or project. It keeps its " +
-			"title when that is free there, and is named '<title> (copy)' otherwise.",
+			"Makes a new document from the newest version under another client or project, or in Files with " +
+			"neither. It keeps its title when that is free there, and is named '<title> (copy)' otherwise. " +
+			"A page is copied with its own copies of its pictures.",
 		readOnly: false,
 		requiresConfirmation: true,
 		inputSchema: {

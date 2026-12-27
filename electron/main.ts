@@ -1630,6 +1630,71 @@ if (!app.requestSingleInstanceLock()) {
 									writeFileSync(joinPath(shotDir, `mail-styled-pane.png`), (await capture(window.webContents)).toPNG());
 								}
 								if (screen === "Page") {
+									// Ctrl D on the page copies it with a picture of its own (decision
+									// 104). The copy is looked at, then deleted, and the walk below opens
+									// the original, whose picture still has to load.
+									const themed = async (name: string) => {
+										for (const theme of ["light", "dark"] as const) {
+											nativeTheme.themeSource = theme;
+											await window.webContents.executeJavaScript(
+												`document.documentElement.setAttribute("data-theme", ${JSON.stringify(theme)})`,
+											);
+											await new Promise((r) => setTimeout(r, 450));
+											writeFileSync(joinPath(shotDir, `${name}-${theme}.png`), (await capture(window.webContents)).toPNG());
+										}
+									};
+									const onCopy = (script: string) =>
+										window.webContents.executeJavaScript(
+											`(async () => {
+												const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+												const until = async (find, tries = 40) => {
+													for (let at = 0; at < tries; at++) {
+														const found = find();
+														if (found) return found;
+														await wait(150);
+													}
+													return null;
+												};
+												const row = (text) => [...document.querySelectorAll("main[data-shown] [data-explorer-item]")].find((el) => el.textContent.includes(text));
+												${script}
+											})()`,
+										) as Promise<string>;
+									const duplicated = await onCopy(
+										`const original = await until(() => row("Oak dining table, quote"));
+										if (!original) return "the page is not on its client's Documents tab";
+										window.__pageKey = original.getAttribute("data-explorer-item");
+										original.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, ctrlKey: true }));
+										await wait(200);
+										original.focus();
+										original.dispatchEvent(new KeyboardEvent("keydown", { key: "d", code: "KeyD", ctrlKey: true, bubbles: true, cancelable: true }));
+										if (!(await until(() => row("Oak dining table, quote (copy)")))) return "Ctrl D made no copy of the page";
+										await wait(400);
+										return "ok";`,
+									);
+									if (duplicated !== "ok") throw new Error(`Smoke: page copy: ${duplicated}`);
+									await themed("page-copy-list");
+									const opened = await onCopy(
+										`row("Oak dining table, quote (copy)").click();
+										const picture = await until(() => document.querySelector("main[data-shown] figure img"));
+										if (!picture) return "the copy shows no picture";
+										const folder = /^app:[/][/]asset[/]page[/]([^/]+)[/]/.exec(picture.src)?.[1];
+										if (!folder) return "the picture is not drawn from a page's folder";
+										if (window.__pageKey.includes(folder)) return "the copy draws the original's picture";
+										if (!(await until(() => picture.complete && picture.naturalWidth === 360))) return "the copy's picture did not load";
+										if (!document.querySelector("main[data-shown] table")) return "the copy has no table";
+										await wait(600);
+										return "ok:" + folder;`,
+									);
+									if (!opened.startsWith("ok:")) throw new Error(`Smoke: page copy: ${opened}`);
+									await themed("page-copy");
+									await window.webContents.executeJavaScript(`window.juno.documents.remove(${JSON.stringify(opened.slice(3))})`);
+									console.log("SMOKE_DEMO page copied with its picture");
+									await click();
+									await new Promise((r) => setTimeout(r, 800));
+									const back = await openRecordDocuments("client");
+									if (back !== "ok") throw new Error(`Smoke: after the page copy, ${back}`);
+								}
+								if (screen === "Page") {
 									// A page opens from its client's Documents tab, with its table, and a
 									// slash on the empty last line draws the block menu.
 									const opened = (await window.webContents.executeJavaScript(

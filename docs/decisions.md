@@ -2901,7 +2901,7 @@ that is not an exception on the Overview.
   Copy to, Move to and what a file can have done to it, then Delete; with
   several selected only Copy, Duplicate, Copy to, Move to and Delete; and on
   the empty space Paste, New page and Add files. Duplicate and Copy to copy
-  a page too, with its own copies of its pictures.
+  a page too, with its own copies of its pictures (decision 104).
 - **Copy and paste go through the system clipboard, read in the main
   process.** Copying documents puts a copy of each newest file, named by its
   title, on the Windows clipboard, so they paste into Explorer. A paste
@@ -4000,3 +4000,44 @@ HubSpot ([repeated bodies](https://community.hubspot.com/t/rampant-duplication-o
 one after another, which is the sign that a whole conversation should be one
 file, or the same mail being kept twice by mistake, which is the sign that a
 document should remember its message.
+
+## 104. A page is copied whole, or not at all
+
+Fills in decision 82, which gave a page Duplicate and Copy to. What a copy is
+was not written down, and two things about it were wrong: a copy that failed
+halfway left a page with one empty line and some of the pictures, and a picture
+whose file had gone dropped out of the copy without a word.
+
+- **The pictures are copied first and the row is written once, last**
+  (`copyPage` in `services/pages.ts`, `copyInto` in `services/page-images.ts`).
+  The new page's id is made before anything else, because its folder is named
+  after it (decision 68). When a file cannot be copied or the row cannot be
+  written, the new folder is removed and the reason is thrown. If the machine
+  stops in between, what is left is a folder no page names, never a page that
+  is missing half of itself.
+- **The two share no file.** Each picture is a file of its own under a fresh
+  name, so editing or deleting either page, its folder included, does nothing
+  to the other. Sharing one file would save a little room and need a count of
+  who still uses it, and the day that count is wrong a page loses its picture.
+- **A picture whose file has gone keeps its place and its caption.** The copy
+  shows the same line the original does. Refusing, as a document whose only
+  file is gone does, would keep the owner from the words, which are all there.
+- **The status and the date come along**, as they do with a copied file. A page
+  with a title near the 300 characters it may have is shortened to leave room
+  for "(copy)".
+- **Names and places stay as decision 82 has them.** Duplicate stays beside the
+  original as "(copy)", so the two sort together, where "Copy of" in front of
+  the name would sort them apart. Copy to asks where, and keeps the title when
+  it is free there. Google Docs used to put every copy in My Drive, whatever
+  folder the original was in, and later added the choice.
+
+Read before choosing, on 27 December 2026:
+OneNote ([embedded files that do not come along, with only a name left](https://learn.microsoft.com/en-us/answers/questions/5283198/onenote-doesnt-copy-embeded-files)),
+Joplin ([a pasted picture that broke once the note it came from was deleted](https://discourse.joplinapp.org/t/fragility-of-attachments-and-attachment-editing/18871)),
+Google Docs ([choosing where a copy goes](https://workspaceupdates.googleblog.com/2016/07/choose-files-folder-location-when-you.html)) and
+Notion ([what may break in a duplicate, and keeping the original until it is checked](https://www.notion.com/help/transfer-content-to-another-account)).
+Nothing usable was found on how Craft copies a document.
+
+**What would reverse this:** pages with so many large pictures that copying them
+holds up the window, which is the sign the files should be copied off the main
+process, or shared after all.

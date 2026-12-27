@@ -13,10 +13,10 @@
  * page that is deleted keeps its pictures, the way a deleted document keeps its
  * file, because the delete can be undone.
  */
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { constants, copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve, sep } from "node:path";
 import { and, eq, isNull } from "drizzle-orm";
-import { IMAGE_PATH, newBlockId, type ImageBlock } from "../../shared/blocks";
+import { IMAGE_PATH, newBlockId, type Block, type ImageBlock } from "../../shared/blocks";
 import { getDb, type Db } from "../db";
 import { uuidv7 } from "../db/columns";
 import { documents } from "../db/schema";
@@ -120,5 +120,41 @@ export function read(relative: string): Uint8Array | null {
 		return new Uint8Array(readFileSync(absolutePath(relative)));
 	} catch {
 		return null;
+	}
+}
+
+/**
+ * The blocks of a page as a new page keeps them: each picture's file copied
+ * into the new page's folder under a fresh name, and its block pointed there.
+ * Called before the new page has a row, so a failure leaves nothing to undo but
+ * the folder (`discardCopies`).
+ *
+ * A picture whose file has gone keeps its block and its caption, with a name in
+ * the new folder that holds no file, so the copy shows the same gap the
+ * original does. Any other failure to copy a file is thrown.
+ */
+export function copyInto(pageId: string, blocks: readonly Block[]): Block[] {
+	const folder = pageFolder(pageId);
+	return blocks.map((block) => {
+		if (block.type !== "image") return block;
+		const from = absolutePath(block.path);
+		const name = `${uuidv7()}${block.path.slice(block.path.lastIndexOf("."))}`;
+		if (existsSync(from)) {
+			mkdirSync(folder, { recursive: true });
+			copyFileSync(from, join(folder, name), constants.COPYFILE_EXCL);
+		}
+		return { ...block, path: `pages/${pageId}/${name}` };
+	});
+}
+
+/**
+ * Takes away the pictures copied for a page that was never made. Best effort,
+ * so the reason the copy failed is what the person reads.
+ */
+export function discardCopies(pageId: string): void {
+	try {
+		rmSync(pageFolder(pageId), { recursive: true, force: true });
+	} catch {
+		// A file held open by another program. No page names the folder.
 	}
 }

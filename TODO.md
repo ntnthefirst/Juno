@@ -200,9 +200,6 @@ Nothing here needs a decision, only time.
   PDF page for an agent loads pdf.js with no fonts and no decoders beside it,
   as the viewer in the app does, so a page whose pictures are JPEG 2000 may
   come out blank where they are. No real scan has been tried.
-- **A page cannot be duplicated or copied yet.** Its pictures live in a folder
-  named after the page (decision 68), so a copy would need its own folder and
-  its blocks pointed at it. The service refuses with a sentence until then.
 - **Word that hangs is stopped, and its process can stay.** A conversion that
   passes the minute stops the script, but Word was started by COM, not by the
   script, so a Word stuck on a dialog keeps running hidden until it is ended

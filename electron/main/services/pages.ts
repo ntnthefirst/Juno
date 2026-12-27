@@ -12,7 +12,7 @@ import { and, eq, isNull } from "drizzle-orm";
 import { IMAGE_PATH, blocksToHtml, cleanBlocks, newBlockId, type Block } from "../../shared/blocks";
 import type { PageDetail, PageInput, PagePatch } from "../../shared/types";
 import { getDb, type Db } from "../db";
-import { now } from "../db/columns";
+import { now, uuidv7 } from "../db/columns";
 import { documents } from "../db/schema";
 import { resolveOwner } from "./document-owner";
 import { resolvePlace } from "./document-place";
@@ -92,12 +92,13 @@ export async function get(id: string, db: Db = getDb()): Promise<PageDetail> {
 	return { document: record, blocks: readBlocks(row.blocksJson) };
 }
 
-/** Fields left out are untouched. Saved as it is typed, so there is no draft. */
 /**
- * A copy of a page, kept in a place: its title and its blocks, with every
- * picture copied into the new page's own folder, so the two never share a
- * file and deleting one leaves the other whole. A picture whose file has gone
- * is left out of the copy rather than pointing at the page it came from.
+ * A copy of a page, kept in a place: its blocks, its status and its date, with
+ * every picture copied into the new page's own folder, so the two never share
+ * a file and changing or deleting one leaves the other whole.
+ *
+ * The pictures are copied first and the row is written once, last, so a copy
+ * that fails has no row, and what it had copied by then is taken away.
  */
 export async function copyPage(
 	id: string,
@@ -106,22 +107,35 @@ export async function copyPage(
 	db: Db = getDb(),
 ): Promise<PageDetail> {
 	const source = await get(id, db);
-	const made = await create({ title, clientId: place.clientId, projectId: place.projectId }, db);
-	const blocks: Block[] = [];
-	for (const block of source.blocks) {
-		if (block.type !== "image") {
-			blocks.push(block);
-			continue;
-		}
-		const data = pictures.read(block.path);
-		if (!data) continue;
-		const extension = block.path.slice(block.path.lastIndexOf("."));
-		const stored = pictures.store(made.document.id, { fileName: `${block.alt || "picture"}${extension}`, data }, db);
-		blocks.push({ ...block, path: stored.path });
+	const copyId = uuidv7();
+	const stamp = now();
+	try {
+		const blocks = pictures.copyInto(copyId, source.blocks);
+		checkImages(blocks, copyId);
+		db.insert(documents)
+			.values({
+				id: copyId,
+				clientId: place.clientId,
+				projectId: place.projectId,
+				title: cleanTitle(title) || "Untitled page",
+				statusId: source.document.statusId,
+				issuedOn: source.document.issuedOn,
+				bodyHtml: blocksToHtml(blocks),
+				blocksJson: JSON.stringify(blocks),
+				isSpecimen: false,
+				sourceKind: "page",
+				createdAt: stamp,
+				updatedAt: stamp,
+			})
+			.run();
+	} catch (cause) {
+		pictures.discardCopies(copyId);
+		throw cause;
 	}
-	return update(made.document.id, { blocks }, db);
+	return get(copyId, db);
 }
 
+/** Fields left out are untouched. Saved as it is typed, so there is no draft. */
 export async function update(id: string, patch: PagePatch, db: Db = getDb()): Promise<PageDetail> {
 	const current = await get(id, db);
 	const set: Partial<typeof documents.$inferInsert> = { updatedAt: now() };

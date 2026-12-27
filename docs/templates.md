@@ -83,8 +83,8 @@ Five, the same for a plain mail and a styled one (decision 66,
 | `{{date}}` | The day it is sent |
 | `{{my_name}}` | The owner's name |
 
-In the plain composer they are chips. On the canvas they are typed as braces
-in a text. Either way they take their values when the message is sent or its
+They are chips in the plain composer and on the canvas, where the text under a
+chip stays the token (decision 106). Either way they take their values when the message is sent or its
 preview is drawn for an approval, and **a variable with no value stops the
 send**: a client must never receive an empty hole where a name should be.
 

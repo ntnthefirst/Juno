@@ -4099,3 +4099,51 @@ people who [end one Word by its window](https://tek-tips.com/threads/terminating
 **What would reverse this:** a converter that ships inside the app, as for
 decision 77, or a report of a Word that was ended with somebody's work in it,
 after which Juno would end nothing and say which process to close instead.
+
+## 106. A variable on the canvas is a chip over its token
+
+Amends decision 85, which left variables on the canvas as braces, and carries
+decision 66 there. Drawn in the Figma file first, beside the frame of the
+styled mail editor.
+
+- **The chip is on screen only.** The layout keeps `{{first_name}}`, as every
+  draft and saved design already did, so nothing is converted and the send does
+  what it did. A token becomes a chip when a text is drawn or opened, and every
+  chip becomes its token when the text is written back. The plain composer
+  stores the chip itself; a canvas also has a code view and is read back from
+  HTML, where a token is the form that survives.
+- **It is set in the type of its text.** Family, size, weight and line are the
+  words' own and it wraps as they do, so a line is as high as in the mail. The
+  width is the label's, not the value's: the value depends on who it goes to.
+  Its ground is opaque with an edge, so it reads on any fill, and its colours
+  are the same in both themes because the sheet is.
+- **A chip with no value for this message is amber with a dashed edge.** The
+  send refuses such a message, and the canvas says so before that. In HubSpot a
+  token without a default comes out blank instead.
+- **One character to the keyboard.** An arrow steps over it, Backspace or Delete
+  takes it whole, a click selects it. Bold, a link and a copy take it along. A
+  copy holds the chip as markup and the token as words.
+- **The Variable button is over the canvas, not on the format bar.** That bar
+  scales with the zoom and a heading has none. Its menu lists each variable
+  with what it comes to for this message, hangs clear of the text, and never
+  takes the focus. With a text only selected, it goes at its end.
+- **Typing the token by hand still works** and becomes the chip on the last
+  brace. Undo gives the braces back. Braces that name nothing stay words, and
+  stop the send as before.
+- **A variable in a heading can be sent.** The plain text beside a message has
+  its headings in capitals, tokens included, so `{{FIRST_NAME}}` stopped the
+  send as an unknown name. A known token goes through that conversion as it is.
+
+Read before choosing, in December 2026, as summaries in search
+results: TinyMCE ([merge tags](https://www.tiny.cloud/docs/tinymce/latest/mergetags/)),
+Knak ([pills instead of code](https://help.knak.io/en/articles/6545418-no-code-and-multi-map-merge-tags)),
+Hightouch ([an Insert variable control](https://hightouch.com/docs/native-delivery/personalization)),
+Axios HQ ([a click selects the pill](https://help.axioshq.com/hc/en-us/articles/52613732714899-Personalizing-your-editions-with-Mail-Merge)),
+Litmus ([the icon beside a field](https://help.litmus.com/article/464-use-esp-merge-tags-in-builder)),
+Mailchimp ([formatting inside a tag breaks it](https://quickbooks.intuit.com/learn-support/en-us/help-article/audience-management/troubleshooting-merge-tags/L0hq28rbB_US_en_US)),
+HubSpot ([tokens without a default](https://knowledge.hubspot.com/website-pages/personalize-your-content)) and
+Customer.io ([a panel instead of syntax](https://docs.customer.io/journeys/liquid-visual-editor)).
+
+**What would reverse this:** lines breaking so differently in the mail that the
+canvas misleads, which would ask for the value to be drawn instead of the
+label.

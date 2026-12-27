@@ -69,7 +69,8 @@ screen and the keyboard, so use it only when the owner asks to see one. The run 
 else, `JUNO_SMOKE_MINUTES=25` gives the demo walk more room without changing
 what counts as stuck.
 `JUNO_SMOKE_ONLY=mail` with the demo run walks only the mailbox and the composer
-before the windows, and `JUNO_SMOKE_ONLY=settings` only the settings window. They
+before the windows, `JUNO_SMOKE_ONLY=styled` only the styled mail editor, and
+`JUNO_SMOKE_ONLY=settings` only the settings window. They
 are for looking at one change, not a replacement for the whole walk.
 
 These names are the canonical set. A skill or a script that invents a different

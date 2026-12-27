@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type DragEvent, type HTMLAttributes } from "react";
-import type { MailBlock, MailColumns, MailColumnsCell, MailContainer, MailFont, MailLayout, MailNode, TemplateInput } from "@shared/types";
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type DragEvent, type HTMLAttributes, type RefObject } from "react";
+import type { ComposeBlockVariable, MailBlock, MailColumns, MailColumnsCell, MailContainer, MailFont, MailLayout, MailNode, TemplateInput } from "@shared/types";
 import { Icon } from "../../../../components/Icon";
 import { asListItems, canMoveInto, firstChildOf } from "./canvas-actions";
 import {
@@ -20,9 +20,10 @@ import {
 } from "./box-style";
 import { codeMarkup } from "./code-markup";
 import { editTag } from "./inline-html";
-import { InlineText, type Caret } from "./InlineText";
+import { InlineText, type Caret, type InsertVariable } from "./InlineText";
 import { isDrawable } from "../../../../lib/remote-image";
 import { RemoteImage } from "./RemoteImage";
+import { chipCss, describeChips, textToChips, tokensToChips } from "./variable-chips";
 
 function isContainer(node: MailNode): node is MailContainer {
 	return node.kind === "container";
@@ -38,8 +39,8 @@ export type Selection = { id: string } | null;
 /** Where a dragged node was let go: into `parentId`'s children (the frame's own top level for null), in front of `beforeId`, or at the end when that is null. */
 export type DropTarget = { parentId: string | null; beforeId: string | null };
 
-/** A text block or a heading being edited in place, and where its caret starts. */
-export type Editing = { blockId: string; caret: Caret };
+/** A text block or a heading being edited in place, where its caret starts, and a variable to put there as it opens. */
+export type Editing = { blockId: string; caret: Caret; insert?: ComposeBlockVariable };
 
 /** How big what is selected is drawn, in the frame's own pixels. */
 export type Measured = { width: number; height: number };
@@ -57,6 +58,10 @@ type CanvasViewProps = {
 	/** Held by the editor, so adding a block or pressing Enter can open it too. */
 	editing: Editing | null;
 	onEditing: (editing: Editing | null) => void;
+	/** The variables this message has nothing to put in for yet. Their chips say so. */
+	missing: ComposeBlockVariable[];
+	/** The open text's way to take a variable, for the button over the canvas. */
+	insertRef: RefObject<InsertVariable>;
 	/** How tall the content came to, so the height control can refuse to go under it. */
 	onContentHeight: (height: number) => void;
 	/** The size of what is selected, for the W and H fields. */
@@ -78,6 +83,7 @@ type BlockViewProps = {
 	block: MailBlock;
 	inputs: TemplateInput[];
 	fonts: MailFont[];
+	missing: ComposeBlockVariable[];
 	host: Host;
 };
 
@@ -90,29 +96,26 @@ type BlockViewProps = {
  * selection would outline the room the block was given rather than the block:
  * a text block fixed at 100 pixels would be drawn as a line across the frame.
  */
-function BlockView({ block, inputs, fonts, host }: BlockViewProps) {
+function BlockView({ block, inputs, fonts, missing, host }: BlockViewProps) {
+	const chips = (markup: string) => ({ __html: describeChips(markup, missing) });
 	const own = { ...host.attrs, "data-canvas-id": host.id };
 	switch (block.kind) {
 		case "heading": {
 			const Tag = block.tag;
-			return (
-				<Tag
-					{...own}
-					className={host.className}
-					style={{
-						margin: 0,
-						...textCss(block.text, fonts, { alwaysWeight: true }),
-						...verticalCss(block.text),
-						...boxCss(block.box),
-						...host.place,
-					}}
-				>
-					{block.text.verticalAlign === "top" ? (
-						block.content || "Titel"
-					) : (
-						// Matches wrapVertical: pushed down its block, the text is one span.
-						<span style={{ display: "block" }}>{block.content || "Titel"}</span>
-					)}
+			const style = {
+				margin: 0,
+				...textCss(block.text, fonts, { alwaysWeight: true }),
+				...verticalCss(block.text),
+				...boxCss(block.box),
+				...host.place,
+			};
+			const words = chips(textToChips(block.content || "Titel"));
+			return block.text.verticalAlign === "top" ? (
+				<Tag {...own} className={host.className} style={style} dangerouslySetInnerHTML={words} />
+			) : (
+				// Matches wrapVertical: pushed down its block, the text is one span.
+				<Tag {...own} className={host.className} style={style}>
+					<span style={{ display: "block" }} dangerouslySetInnerHTML={words} />
 				</Tag>
 			);
 		}
@@ -135,7 +138,7 @@ function BlockView({ block, inputs, fonts, host }: BlockViewProps) {
 			// The author's own markup, shown the way it will be sent. It is
 			// sanitised by the compiler on save and again on render, and this
 			// surface is not where a message from anybody else is displayed.
-			const markup = { __html: block.html || (list ? "<li>Punt</li>" : "Tekst") };
+			const markup = chips(tokensToChips(block.html || (list ? "<li>Punt</li>" : "Tekst")));
 			// Written as its own tag, and a plain paragraph as the compiler
 			// writes one, unless the markup has paragraphs of its own (textTag
 			// in services/mail-layout.ts).
@@ -166,9 +169,8 @@ function BlockView({ block, inputs, fonts, host }: BlockViewProps) {
 							: "10px 18px",
 						...host.place,
 					}}
-				>
-					{block.label || "Knop"}
-				</span>
+					dangerouslySetInnerHTML={chips(textToChips(block.label || "Knop"))}
+				/>
 			);
 		}
 		case "image": {
@@ -283,7 +285,7 @@ function BlockView({ block, inputs, fonts, host }: BlockViewProps) {
 					{...own}
 					className={host.className}
 					style={{ display: "flex", flexDirection: "column", ...host.place }}
-					dangerouslySetInnerHTML={{ __html: codeMarkup(block.html, block.css) }}
+					dangerouslySetInnerHTML={chips(tokensToChips(codeMarkup(block.html, block.css)))}
 				/>
 			) : (
 				<span
@@ -365,6 +367,8 @@ export function CanvasView({
 	onEdit,
 	editing,
 	onEditing,
+	missing,
+	insertRef,
 	onContentHeight,
 	onMeasure,
 }: CanvasViewProps) {
@@ -492,6 +496,8 @@ export function CanvasView({
 					value={block.html}
 					style={editStyle(block, layout.fonts)}
 					caret={editing.caret}
+					insert={editing.insert}
+					insertRef={insertRef}
 					host={frame}
 					onCommit={(html) =>
 							onEdit(block.id, { html: block.tag === "ul" || block.tag === "ol" ? asListItems(html) : html } as Partial<MailBlock>)
@@ -506,6 +512,8 @@ export function CanvasView({
 					value={block.content}
 					style={editStyle(block, layout.fonts)}
 					caret={editing.caret}
+					insert={editing.insert}
+					insertRef={insertRef}
 					host={frame}
 					onCommit={(content) => onEdit(block.id, { content } as Partial<MailBlock>)}
 					onClose={() => onEditing(null)}
@@ -538,6 +546,7 @@ export function CanvasView({
 				block={block}
 				inputs={inputs}
 				fonts={layout.fonts}
+				missing={missing}
 				host={{ id: block.id, attrs, place, className: marks(selected, overThis) }}
 			/>
 		);
@@ -675,7 +684,7 @@ export function CanvasView({
 			onDrop={(event) => finishDrag(event, { parentId: null, beforeId: null })}
 			role="presentation"
 		>
-			<style>{CLIENT_DEFAULTS}</style>
+			<style>{CLIENT_DEFAULTS + chipCss(missing)}</style>
 			<div
 				ref={content}
 				data-canvas-content

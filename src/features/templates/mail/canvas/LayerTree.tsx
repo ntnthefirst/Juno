@@ -1,4 +1,5 @@
 import { useState, type DragEvent, type ReactNode } from "react";
+import { tokensToLabels } from "@shared/mail-variables";
 import type { MailBlock, MailColumns, MailColumnsCell, MailContainer, MailLayout, MailNode } from "@shared/types";
 import { Icon, type IconName } from "../../../../components/Icon";
 import { BLOCK_KIND_LABELS, hasClick } from "./canvas-actions";
@@ -49,13 +50,13 @@ function blockIcon(block: MailBlock): IconName {
 function blockLabel(block: MailBlock): string {
 	switch (block.kind) {
 		case "heading":
-			return block.content || BLOCK_KIND_LABELS.heading;
+			return tokensToLabels(block.content) || BLOCK_KIND_LABELS.heading;
 		case "text":
-			return block.html.replace(/<[^>]+>/g, "").trim() || BLOCK_KIND_LABELS.text;
+			return tokensToLabels(block.html.replace(/<[^>]+>/g, "")).trim() || BLOCK_KIND_LABELS.text;
 		case "html":
-			return block.html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim() || BLOCK_KIND_LABELS.html;
+			return tokensToLabels(block.html.replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim() || BLOCK_KIND_LABELS.html;
 		case "button":
-			return block.label || BLOCK_KIND_LABELS.button;
+			return tokensToLabels(block.label) || BLOCK_KIND_LABELS.button;
 		case "image":
 			return block.alt || BLOCK_KIND_LABELS.image;
 		case "field":

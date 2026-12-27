@@ -214,14 +214,11 @@ Nothing here needs a decision, only time.
   with an empty sandbox, which no script reaches by design (decision 20).
   With Word installed the file is a PDF and Find works; without it, Find
   would need the text sent beside the page.
-- **A variable on the canvas is typed as braces, not placed as a chip.** In a
-  styled mail `{{first_name}}` and the other four are filled in when the
-  message is sent, as in a plain mail (decision 85), but the canvas shows the
-  braces where the composer shows a chip, and has no menu to insert one. The
-  frame of the styled mail editor draws chips. Drawing them means the text
-  being edited in place (`canvas/InlineText.tsx`) and the text at rest both
-  rendering a token as a chip, and a button over the canvas that inserts one
-  at the caret.
+- **The preview of a styled mail shows a variable as braces.** The canvas draws
+  chips (decision 106), but the preview view and the miniatures in "Start
+  from" draw the message as it is stored, before its values go in. Filling
+  them in there with the values the send would use would show what the reader
+  gets.
 - **One element is copied at a time on the canvas.** The selection is one
   element with everything in it, so a whole design cannot be selected and
   pasted into another styled mail; starting that mail as a copy is the way.

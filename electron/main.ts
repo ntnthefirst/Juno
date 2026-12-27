@@ -1442,11 +1442,14 @@ if (!app.requestSingleInstanceLock()) {
 							// JUNO_SMOKE_ONLY=settings skips the walk over the screens and goes
 							// straight to the settings window, which is what a change to settings
 							// needs to look at and what the full walk makes eight minutes of waiting.
-							// JUNO_SMOKE_ONLY=mail does the same for the mailbox and the composer.
+							// JUNO_SMOKE_ONLY=mail does the same for the mailbox and the composer, and
+							// JUNO_SMOKE_ONLY=styled for the styled mail editor.
 							const screens = process.env.JUNO_SMOKE_ONLY === "settings"
 								? []
 								: process.env.JUNO_SMOKE_ONLY === "mail"
 								? ["Mail", "Drafts"]
+								: process.env.JUNO_SMOKE_ONLY === "styled"
+								? ["Styled mail"]
 								: process.env.JUNO_SMOKE_DEMO
 								? [
 										"Reminders",
@@ -2983,6 +2986,20 @@ if (!app.requestSingleInstanceLock()) {
 											image.toPNG(),
 										);
 									}
+
+									await (await import("./main/smoke-variable-chips")).checkVariableChips({
+										contents: window.webContents,
+										shoot: async (name) => {
+											for (const theme of ["light", "dark"] as const) {
+												nativeTheme.themeSource = theme;
+												await window.webContents.executeJavaScript(
+													`document.documentElement.setAttribute("data-theme", ${JSON.stringify(theme)})`,
+												);
+												await new Promise((r) => setTimeout(r, 400));
+												writeFileSync(joinPath(shotDir, `${name}-${theme}.png`), (await capture(window.webContents)).toPNG());
+											}
+										},
+									});
 
 									// Resizing is Figma's and it is what the canvas draws: the block is
 									// the element the section lays out, so a width of 100 is a box 100

@@ -289,7 +289,13 @@ The styled mail editor (`features/templates/StyledMailEditor.tsx`, frame
 `229:18285`) takes the whole sheet while a styled draft is open, with the way
 back in the title bar: layers at the left, the design panel at the right, and
 over the canvas a `--surface` strip with To, the status, a red Delete and
-Send on one row and the Subject with the paperclip under it. A styled draft
+Send on one row and the Subject with the paperclip under it. The strip over
+the sheet has the Variable button left of the zoom, whose menu never takes the
+focus from the text being written. A variable on the sheet is a chip in the
+type of its text, in the `--canvas-chip` colours, amber (`--canvas-chip-empty`)
+with a dashed edge when it has no value yet; like the rest of `--canvas-*`
+they are the same in both themes, because the sheet is always light
+(decision 106). A styled draft
 carries a quiet "Styled" badge (`text-micro`, a `--line` border) on its row
 in Drafts and Outbox.
 

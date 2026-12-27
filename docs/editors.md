@@ -437,7 +437,7 @@ Ctrl+B, Ctrl+I and Ctrl+U work on the words as everywhere else; on a block that
 is selected and not open, they set the whole block. What the
 browser writes (a `<div>` per new line, `<strike>`) is cleaned into the set a
 text block keeps by `inline-html.ts` before the compiler's sanitiser sees it.
-A heading is edited in place as plain text.
+A heading is edited in place as plain words and variables.
 
 A family is one of three kinds:
 
@@ -676,9 +676,18 @@ list from its right-click menu, which hides it and deletes nothing.
 
 What a styled mail does still fill in is the five variables every mail has
 (decision 66): `{{client_name}}`, `{{first_name}}`, `{{project}}`, `{{date}}`
-and `{{my_name}}`, typed into a text on the canvas and given their values when
-the message is sent. They are typed as braces here, not placed as chips. Any
-other braces left on a canvas stop the send, because nothing would fill them.
+and `{{my_name}}`, given their values when the message is sent. On the canvas
+each is a chip, at rest and while its text is open (decision 106). Variable,
+beside the zoom, puts one at the caret, or at the end of a text or heading that
+is only selected, and the token typed by hand becomes its chip on the last
+brace. A chip with nothing to put in for this message is amber with a dashed
+edge. Any other braces stay braces and stop the send, because nothing would
+fill them.
+
+**The chip is on screen only.** The layout, the code view and the message hold
+the token. `canvas/variable-chips.ts` turns one into the other and back, and is
+tested; `canvas/chip-editing.ts` is what an open text does with a chip: the
+caret beside it, formats over it, copy and paste.
 
 ## 4. A document is any file
 

@@ -5,7 +5,7 @@ Newest first. The rules for writing an entry are in `.claude/rules/release-notes
 ## 1.5.2
 Released: 2026-12-27
 
-A mail can be kept as a PDF document, from its own menu, and a copied page is always complete.
+A mail can be kept as a PDF document, from its own menu, and a copied page is always complete. Word no longer stays behind after a conversion.
 
 ### New
 - Keep as document, in an open mail's "..." menu and the list's right-click menu, keeps that message as a PDF.
@@ -20,6 +20,8 @@ A mail can be kept as a PDF document, from its own menu, and a copied page is al
 ### Fixes
 - Copying a page that could not be finished used to leave an incomplete page in the list.
 - A picture whose file is missing used to vanish from a copied page. The copy keeps its place and says it is missing.
+- A Word or PowerPoint that got stuck making a PDF no longer keeps running unseen.
+- A document you open in Word while Juno makes a PDF stays open when Juno is done.
 
 ## 1.5.1
 Released: 2026-12-26

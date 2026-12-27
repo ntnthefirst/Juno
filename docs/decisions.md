@@ -4041,3 +4041,61 @@ Nothing usable was found on how Craft copies a document.
 **What would reverse this:** pages with so many large pictures that copying them
 holds up the window, which is the sign the files should be copied off the main
 process, or shared after all.
+
+## 105. Juno ends the Word it started, and only when it can prove it is its own
+
+Amends decisions 77 and 83. A conversion asks for Word through COM, so Word is
+not a child of the script. Stopping the script leaves Word running, hidden, in
+front of a question nobody sees. Microsoft says as much of Office driven by a
+program: it asks in a dialog and waits for as long as it takes. Quitting Juno
+did the same, because Windows ends the script with Juno and not the Word.
+
+What was there ended any Word started for a program since the run began, only
+after the time limit. That could be another program's Word.
+
+- **The program says which process it is, before it opens a file.** Word has no
+  property for it, so it is given a caption nobody else has, the frame with that
+  title is found, and the caption is put back. PowerPoint gives its window's
+  handle. The script writes the id, the start time and the title of an empty
+  frame to its output. One that was running before the script asked is never
+  reported, never quit and never ended.
+- **It is ended after the time limit, after a failure it did not clean up, and
+  when Juno quits.** A quit waits for it, two to six seconds when tried here, and
+  up to eight more for a Word that is still starting and has no id yet.
+- **Two proofs, and a no to either leaves it alone** (`mayEnd` in
+  `services/office-process.ts`). It is the process Juno started: the id, the
+  image, the start time and `/Automation` on its command line. And nothing in it
+  is somebody else's: every frame is empty or shows the copy Juno made, and
+  every other window on screen is a dialog. A window it does not know, a part it
+  cannot read or an id that was never reported is a no. The look holds the
+  process open until the answer, so Windows cannot give the id away in between.
+- **The second proof is the one that matters.** Tried here with Word 16 and
+  PowerPoint 16: a document double clicked while the hidden program runs opens
+  inside it. The script used to quit that program at the end with its questions
+  off, which could have thrown those changes away. It now quits only one that is
+  still hidden and empty, and otherwise turns the questions back on.
+- **The program reads a copy with a random name**, for Convert to PDF as for a
+  preview, so a window named after it is known to be Juno's.
+- **PowerPoint had the same fault and has the same rule.** It is one process per
+  session, but a deck a person opens always has a frame or a slide show, and
+  both are looked for. What cannot be seen is a deck another program opened
+  without a window in the PowerPoint Juno started. Ending it would cost that
+  program its conversion and nobody their typing, so it was accepted.
+
+What stays: a Word that hangs before it can say which process it is, and one
+that is stuck with a person's document in it. The second keeps its questions and
+macros off until it is closed, and the copy it was reading stays in the
+temporary folder. When Juno itself is ended from Task Manager nothing is
+cleaned up.
+
+Read before choosing, on 27 December 2026, as summaries in search results:
+Microsoft on [driving Office unattended](https://support.microsoft.com/help/257757)
+and [the same for Microsoft 365](https://learn.microsoft.com/en-us/office/client-developer/integration/considerations-unattended-automation-office-microsoft-365-for-unattended-rpa),
+[PowerPoint's Quit](https://learn.microsoft.com/en-us/previous-versions/office/developer/office-2003/aa212311(v=office.11)),
+people who [end one Word by its window](https://tek-tips.com/threads/terminating-a-word-process-from-excel-vba.1539001),
+[when a process id is reused](https://devblogs.microsoft.com/oldnewthing/20110107-00/?p=11803), and
+[how a child process ends with its parent](https://docs.libuv.org/en/latest/process.html).
+
+**What would reverse this:** a converter that ships inside the app, as for
+decision 77, or a report of a Word that was ended with somebody's work in it,
+after which Juno would end nothing and say which process to close instead.

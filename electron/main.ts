@@ -48,7 +48,7 @@ import { configureWorkingCopies } from "./main/services/document-working";
 import { configurePreview, forgetPreviews, tidyPreviewCache } from "./main/services/file-preview";
 import { configureOfficePreview } from "./main/services/office-preview";
 import { configurePreviewCache } from "./main/services/preview-cache";
-import { convertWithPowerPoint, convertWithWord, powerpointInstalled, wordInstalled } from "./main/services/word-convert";
+import { convertWithPowerPoint, convertWithWord, officeIsConverting, powerpointInstalled, stopConverting, wordInstalled } from "./main/services/word-convert";
 import { configureDocumentStorage } from "./main/services/documents";
 import { apply as applyDocumentsFolder, configureDocumentsFolder } from "./main/services/documents-folder";
 import { configurePageImages } from "./main/services/page-images";
@@ -6832,6 +6832,13 @@ if (!app.requestSingleInstanceLock()) {
 		// The tray icon and the shortcut go first, so a quit that is held up for an
 		// update does not leave an icon in the notification area that does nothing.
 		releaseDesktop();
+		// The script that drives Word ends with Juno and the Word it started does
+		// not, so a conversion is stopped first and the quit comes back here.
+		if (officeIsConverting()) {
+			event.preventDefault();
+			void stopConverting().finally(() => app.quit());
+			return;
+		}
 		// A downloaded update is installed here, with a window saying so. That
 		// pass quits again and lands below on its second visit.
 		if (installOnQuit(event)) return;

@@ -54,7 +54,11 @@ May not expose, ever:
   wrote under the documents folder (`.working/`), never a version's own file and never
   a path from the window, and a signed or older version's copy is read only (decision 75).
   Neither has an MCP tool. Convert to PDF hands Word two paths the service built, as
-  environment variables of a script whose text never changes (decision 77).
+  environment variables of a script whose text never changes (decision 77). The Word or
+  PowerPoint that script started is ended by its process id, only after
+  `mayEnd` in `services/office-process.ts` proves it is still Juno's and holds
+  nobody's document (decision 105). Never end one by its image name, and when
+  a part of the proof cannot be read, leave it running.
   An agent's `documents.view` takes the same four ids and is handed a drawing of the
   file, at most 1568 pixels on its longer edge and encoded again, never its bytes and
   never an address (decision 87).

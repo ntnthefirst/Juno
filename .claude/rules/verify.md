@@ -33,8 +33,8 @@ with its button and with Ctrl and plus, checks Ctrl and 0 brings it back to
 100%, and checks a PDF's text is laid over its page. A smoke run starts
 neither Word nor PowerPoint, so a Word file shows as HTML there on every
 machine; `JUNO_SMOKE_OFFICE=1` lets it use them where they are installed
-(decision 83). Close any Office it leaves behind yourself, and only the ones
-you started.
+(decision 83). Juno ends the Office it started itself (decision 105); if one
+is still there after a run, close it yourself, and only one you started.
 Every smoke run also calls the agent server as a client would, with a token
 (`electron/main/smoke-agent.ts`): a batch read has to come back as one block of
 text, sent once, and a PDF, a large picture and an SVG as picture blocks that

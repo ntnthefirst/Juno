@@ -122,8 +122,10 @@ Everything decided and buildable here is built. What is left needs your hands.
   The one Pages file in your documents reads well: its running text in order,
   then the answers typed into its tables. Add a Keynote deck and a Numbers workbook of
   yours and write down what their words miss or put in the wrong order.
-- **The release itself.** `npm run smoke:packaged` and an installer on a clean
-  machine, then the first published release, are yours to run.
+- **An installer on a clean machine.** Releases are published and CI starts
+  the packaged app, but nobody has yet installed one on a computer that
+  never had Juno or its tools. Try the newest from the GitHub releases page
+  once, and check that it installs, opens and finds the next update.
 
 ### A3. Decisions that are yours
 
@@ -200,10 +202,6 @@ Nothing here needs a decision, only time.
   PDF page for an agent loads pdf.js with no fonts and no decoders beside it,
   as the viewer in the app does, so a page whose pictures are JPEG 2000 may
   come out blank where they are. No real scan has been tried.
-- **Word that hangs is stopped, and its process can stay.** A conversion that
-  passes the minute stops the script, but Word was started by COM, not by the
-  script, so a Word stuck on a dialog keeps running hidden until it is ended
-  in Task Manager. Recording its process id at start would let Juno end it.
 - **An iWork file's words come in the order the file keeps them** (decision
   83). Pages keeps its running text in order; a deck's slide order, where a
   Pages table sits in the text, and a workbook's cells as a grid live in

@@ -2,6 +2,18 @@
 
 Newest first. The rules for writing an entry are in `.claude/rules/release-notes.md`.
 
+## 1.5.2
+Released: 2026-12-27
+
+A mail can be kept as a PDF document, from its own menu.
+
+### New
+- Keep as document, in an open mail's "..." menu and the list's right-click menu, keeps that message as a PDF.
+- A mail from a conversation filed under a client or a project goes straight to its Documents tab.
+- For any other mail Juno asks where it goes, and can file the conversation there in the same step.
+- The message afterwards says when the mail had attachments that are not in the PDF.
+- An agent that keeps a mail as a document can file its conversation in the same step.
+
 ## 1.5.1
 Released: 2026-12-26
 

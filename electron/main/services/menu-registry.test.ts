@@ -34,8 +34,8 @@ beforeEach(() => {
 	db = createDrizzle(connection);
 });
 
-function ask(kind: MenuKind, id: string, context?: MenuRequest["context"]) {
-	return entriesFor({ kind, id, context: context ?? null, x: 0, y: 0 }, db);
+function ask(kind: MenuKind, id: string, context?: MenuRequest["context"], messageId?: string) {
+	return entriesFor({ kind, id, context: context ?? null, messageId: messageId ?? null, x: 0, y: 0 }, db);
 }
 
 const ids = (entries: Awaited<ReturnType<typeof ask>>) => entries.map((entry) => entry.id);
@@ -269,7 +269,7 @@ describe("attachment menu", () => {
 				.run();
 			return id;
 		};
-		return { add, threadId };
+		return { add, threadId, messageId };
 	}
 
 	it("offers several conversations what applies to all of them, and Delete forever only in the trash", async () => {
@@ -287,6 +287,27 @@ describe("attachment menu", () => {
 		expect(ids(inTrash).at(-1)).toBe("delete-forever");
 		expect(ids(inTrash)).not.toContain("delete");
 		expect(inTrash.at(-1)).toMatchObject({ danger: true, separatorBefore: true });
+	});
+
+	it("offers to keep the message named, and says with three periods that it will ask where", async () => {
+		const { threadId, messageId } = await conversation({});
+		for (const context of [null, "reader", "trash"] as const) {
+			const entries = await ask("mail", threadId, context, messageId);
+			expect(entries.find((entry) => entry.id === "keep-document")).toMatchObject({ label: "Keep as document...", icon: "documents" });
+		}
+		// No message, one from somewhere else, and several conversations: there is not one mail to keep.
+		expect(ids(await ask("mail", threadId, "reader"))).not.toContain("keep-document");
+		expect(ids(await ask("mail", threadId, "reader", "another"))).not.toContain("keep-document");
+		expect(ids(await ask("mail", threadId, "several", messageId))).not.toContain("keep-document");
+	});
+
+	it("keeps the mail without a question once its conversation is filed", async () => {
+		const project = await projects.create({ name: "Keuken" }, db);
+		const { threadId, messageId } = await conversation({ projectId: project.id });
+		const reader = await ask("mail", threadId, "reader", messageId);
+		expect(reader.find((entry) => entry.id === "keep-document")?.label).toBe("Keep as document");
+		expect(ids(reader).slice(-2)).toEqual(["keep-document", "copy-address"]);
+		expect(ids(await ask("mail", threadId, null, messageId)).slice(-3)).toEqual(["link", "keep-document", "delete"]);
 	});
 
 	it("saves to the conversation's project in one click, with the picker and the rest one step away", async () => {
@@ -354,10 +375,13 @@ describe("parseMenuRequest", () => {
 		expect(() => parseMenuRequest({ ...good, id: "" })).toThrow();
 		expect(() => parseMenuRequest({ ...good, context: "anything" })).toThrow();
 		expect(() => parseMenuRequest({ ...good, x: Number.NaN })).toThrow();
+		expect(() => parseMenuRequest({ ...good, messageId: 7 })).toThrow();
+		expect(() => parseMenuRequest({ ...good, messageId: "" })).toThrow();
+		expect(parseMenuRequest({ ...good, messageId: "msg" }).messageId).toBe("msg");
 	});
 
 	it("has no field that could carry a list of items", () => {
 		const parsed = parseMenuRequest({ ...good, items: [{ label: "Format disk" }] });
-		expect(Object.keys(parsed).sort()).toEqual(["context", "id", "kind", "x", "y"]);
+		expect(Object.keys(parsed).sort()).toEqual(["context", "id", "kind", "messageId", "x", "y"]);
 	});
 });

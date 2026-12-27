@@ -57,6 +57,8 @@ export type MenuRequest = {
 	/** The record id. For `blank` the area, for `block` intro or outro. */
 	id: string;
 	context?: MenuContext | null;
+	/** For `mail`: the message in view, or the one the row stands for. The registry checks it is in the conversation. */
+	messageId?: string | null;
 	/** Where the menu opens, in the window's own coordinates. */
 	x: number;
 	y: number;
@@ -100,6 +102,7 @@ export const MENU_ACTIONS = [
 	"file-project",
 	"unfile-project",
 	"copy-address",
+	"keep-document",
 	"send-file",
 	"reply",
 	"forward",
@@ -230,7 +233,7 @@ const ID_LIMIT = 200;
  */
 export function parseMenuRequest(raw: unknown): MenuRequest {
 	if (typeof raw !== "object" || raw === null) throw new Error("That menu request was not understood.");
-	const { kind, id, context, x, y } = raw as Record<string, unknown>;
+	const { kind, id, context, messageId, x, y } = raw as Record<string, unknown>;
 	if (typeof kind !== "string" || !(MENU_KINDS as readonly string[]).includes(kind)) {
 		throw new Error("That kind of menu does not exist.");
 	}
@@ -240,6 +243,9 @@ export function parseMenuRequest(raw: unknown): MenuRequest {
 	if (context != null && (typeof context !== "string" || !(MENU_CONTEXTS as readonly string[]).includes(context))) {
 		throw new Error("That menu context does not exist.");
 	}
+	if (messageId != null && (typeof messageId !== "string" || messageId.length === 0 || messageId.length > ID_LIMIT)) {
+		throw new Error("That menu request names no message.");
+	}
 	if (typeof x !== "number" || typeof y !== "number" || !Number.isFinite(x) || !Number.isFinite(y)) {
 		throw new Error("That menu request has no position.");
 	}
@@ -247,6 +253,7 @@ export function parseMenuRequest(raw: unknown): MenuRequest {
 		kind: kind as MenuKind,
 		id,
 		context: (context as MenuContext | null | undefined) ?? null,
+		messageId: (messageId as string | null | undefined) ?? null,
 		x: Math.round(x),
 		y: Math.round(y),
 	};

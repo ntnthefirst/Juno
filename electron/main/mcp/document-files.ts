@@ -326,7 +326,7 @@ export const documentFileTools: ToolDescriptor[] = [
 			"the result says how many. Without a place it goes where the conversation is filed: its project, " +
 			"or else its client, or else Files. The title is the subject and the date unless you give one. With " +
 			"include_attachments its attachments are kept as documents of their own in the same place, each " +
-			"checked as documents.import_from_thread checks them.",
+			"checked as documents.import_from_thread checks them. link_conversation works as it does there.",
 		readOnly: false,
 		requiresConfirmation: true,
 		inputSchema: {
@@ -335,6 +335,7 @@ export const documentFileTools: ToolDescriptor[] = [
 				message_id: { type: "string", description: "The message's id, from mail.threads.get." },
 				title: { type: "string", description: "Defaults to the subject and the day it was sent." },
 				include_attachments: { type: "boolean", description: "Default false." },
+				link_conversation: { type: "boolean", description: "Default false." },
 				...PLACE_PROPERTIES,
 			},
 			required: ["message_id"],
@@ -345,6 +346,7 @@ export const documentFileTools: ToolDescriptor[] = [
 				messageId: String(args.message_id),
 				...(args.title !== undefined ? { title: String(args.title) } : {}),
 				...(args.include_attachments !== undefined ? { includeAttachments: args.include_attachments === true } : {}),
+				...(args.link_conversation !== undefined ? { linkThread: args.link_conversation === true } : {}),
 				...placeArgs(args),
 			}),
 	},

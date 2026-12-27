@@ -36,6 +36,7 @@ import { FolderNav, type FolderAction, type FolderNaming, type NavSelection } fr
 import { describeMailFileResult } from "./format";
 import { onDraftOffered, takeOfferedDraft } from "../../lib/open-draft";
 import { clearPending, onOpenRequest, peekPending, type OpenTarget } from "../../lib/open-entity";
+import { KeepMailPage } from "./KeepMailPage";
 import { LinkClientDialog } from "./LinkClientDialog";
 import { NO_FILTERS, type MailFilters } from "./mail-filters";
 import { PAGE, homeSelection, isHomeList, mailAccounts, mailHome, readMailAccounts, sameSelection, threadQuery } from "./mail-start";
@@ -48,6 +49,7 @@ import { MailStatusBar } from "./MailStatusBar";
 import { StyledMailPane } from "./StyledMailPane";
 import { StyledMailEditor } from "../templates/StyledMailEditor";
 import { ThreadView } from "./ThreadView";
+import { useKeepMail } from "./use-keep-mail";
 import { RowsSkeleton } from "../../components/RowsSkeleton";
 import { keepSame } from "../../lib/keep-same";
 
@@ -200,6 +202,14 @@ export function MailScreen() {
 		},
 		[say],
 	);
+	const [filedVersion, setFiledVersion] = useState(0);
+	const keepMail = useKeepMail({
+		onNotice: say,
+		onFiled: () => {
+			setAccountsVersion((v) => v + 1);
+			setFiledVersion((v) => v + 1);
+		},
+	});
 	const [online, setOnline] = useState(() => navigator.onLine);
 	const [outboxCounts, setOutboxCounts] = useState<MailOutboxCounts | null>(null);
 	// An address pressed anywhere else arrives as a request for a new message to it.
@@ -1054,6 +1064,11 @@ export function MailScreen() {
 				if (thread) void reply(thread.messageId, action);
 				break;
 			}
+			case "keep": {
+				const thread = threadById(ids[0] ?? "");
+				if (thread) keepMail.keep(thread.id, thread.messageId);
+				break;
+			}
 			case "deleteForever":
 				setDeleteConfirm(ids);
 				break;
@@ -1509,6 +1524,8 @@ export function MailScreen() {
 									onChanged={() => setAccountsVersion((v) => v + 1)}
 									onNotice={say}
 									onReply={(messageId, mode) => void reply(messageId, mode)}
+									onKeep={(messageId) => keepMail.keep(selectedThreadId, messageId)}
+									filedVersion={filedVersion}
 									onEditDraft={(id) => void editOutgoing(id)}
 									onReplyOutgoing={(id, mode) => void replyOutgoing(id, mode)}
 								/>
@@ -1711,6 +1728,16 @@ export function MailScreen() {
 						setLinkTarget(null);
 						setAccountsVersion((v) => v + 1);
 					}}
+				/>
+			) : null}
+
+			{keepMail.question ? (
+				<KeepMailPage
+					key={keepMail.question.messageId}
+					question={keepMail.question}
+					busy={keepMail.busy}
+					onKeep={keepMail.answer}
+					onCancel={keepMail.cancel}
 				/>
 			) : null}
 

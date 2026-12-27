@@ -191,14 +191,6 @@ The file is read only from the code side. These are yours to draw or tidy.
 
 Nothing here needs a decision, only time.
 
-- **Keeping a mail as a document has no place in the window.** An agent can
-  (`documents.import_message`, decision 88) and a person cannot: the reader's
-  "..." and the list's right-click menu have no "Keep as document". The
-  service is `mail-document.keepMessage` and takes a message id, where the
-  mail menu is asked about a thread, so the item also needs the message in
-  view passed along (`services/menu-registry.ts`, the `mail` kind), an IPC
-  channel, and the place question for a conversation filed under nothing
-  (`AttachmentPlacePage`). Draw the menu item first.
 - **`documents.list` has no page.** It returns every document of the client,
   the project or the whole business, without bodies since 1.4.4. A limit in
   the service would also cut the window's list, which reads all of them, so

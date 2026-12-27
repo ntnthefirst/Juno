@@ -91,6 +91,8 @@ import type {
 	AnalyseImportInput,
 	ImportFromMailInput,
 	ImportFromMailResult,
+	KeepMessageInput,
+	KeepMessageResult,
 	SaveThreadAttachmentsInput,
 	SaveThreadAttachmentsResult,
 	ThreadAttachments,
@@ -855,6 +857,8 @@ export interface JunoApi {
 		threadAttachments(threadId: string): Promise<ThreadAttachments>;
 		/** Saves a conversation's attachments to its project or client, or the place given, each checked like a drop. */
 		saveThreadAttachments(input: SaveThreadAttachmentsInput): Promise<SaveThreadAttachmentsResult>;
+		/** Keeps one received message as a PDF, where its conversation is filed or in the place given. */
+		keepMessage(input: KeepMessageInput): Promise<KeepMessageResult>;
 		/** The documents kept under no client and no project, newest first, for the Overview to give a place. */
 		listUnfiled(): Promise<DocumentRecord[]>;
 		/** Under another client or project. A project with a client brings its client. */

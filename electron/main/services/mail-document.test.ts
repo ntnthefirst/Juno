@@ -166,6 +166,38 @@ describe("keeping a mail as a document", () => {
 		]);
 	});
 
+	it("files the conversation in the same step when asked, and says what is not in the PDF", async () => {
+		const acme = await clients.create({ name: "Acme" }, db);
+		const kitchen = await projects.create({ name: "Keuken", clientId: acme.id }, db);
+		received();
+		attach("logo", "logo.png", "png-bytes", true);
+		attach("plan", "plan.txt", "het plan");
+
+		// Kept in Files there is nothing to file the conversation under.
+		const loose = await keepMessage({ messageId: "msg", clientId: null, projectId: null, linkThread: true }, db);
+		expect(loose.thread).toMatchObject({ clientId: null, projectId: null });
+		expect(loose.attachmentsLeftOut).toBe(1);
+
+		const unlinked = await keepMessage({ messageId: "msg", clientId: acme.id }, db);
+		expect(unlinked.document.clientId).toBe(acme.id);
+		expect(unlinked.thread.clientId).toBeNull();
+
+		const linked = await keepMessage({ messageId: "msg", clientId: acme.id, linkThread: true }, db);
+		expect(linked.thread).toMatchObject({ clientId: acme.id, projectId: null });
+
+		const filed = await keepMessage({ messageId: "msg", projectId: kitchen.id, linkThread: true, includeAttachments: true }, db);
+		expect(filed.thread.projectId).toBe(kitchen.id);
+		expect(filed.attachmentsLeftOut).toBe(0);
+	});
+
+	it("leaves the conversation where it was when the mail cannot be printed", async () => {
+		const acme = await clients.create({ name: "Acme" }, db);
+		received();
+		configureMailDocuments({ printPage: async () => Buffer.from("not a pdf") });
+		await expect(keepMessage({ messageId: "msg", clientId: acme.id, linkThread: true }, db)).rejects.toThrow(/could not be printed/);
+		expect((await threads.getThread("thread", db))?.summary.clientId).toBeNull();
+	});
+
 	it("refuses a message nobody has, one not downloaded yet, a place that does not exist and a printer that fails", async () => {
 		await expect(keepMessage({ messageId: "missing" }, db)).rejects.toThrow(/does not exist/);
 		received({ fetched: false, html: null, text: null });

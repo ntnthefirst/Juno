@@ -473,6 +473,7 @@ const api: JunoApi = {
 		importFromMail: (input) => call("documents.importFromMail", input),
 		threadAttachments: (threadId) => call("documents.threadAttachments", threadId),
 		saveThreadAttachments: (input) => call("documents.saveThreadAttachments", input),
+		keepMessage: (input) => call("documents.keepMessage", input),
 		listUnfiled: () => call("documents.listUnfiled"),
 		move: (id, input) => call("documents.move", id, input),
 		moveMany: (ids, input) => call("documents.moveMany", ids, input),

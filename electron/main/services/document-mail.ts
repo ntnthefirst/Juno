@@ -21,6 +21,7 @@ import { readFileSync } from "node:fs";
 import type {
 	AttachmentDocument,
 	DocumentPlace,
+	MailThreadSummary,
 	SaveThreadAttachmentsInput,
 	SaveThreadAttachmentsResult,
 	SavedAttachment,
@@ -222,6 +223,22 @@ export function threadOfAttachment(attachmentId: string, db: Db = getDb()): stri
 }
 
 /**
+ * Files a conversation where something out of it is being kept: under the
+ * project, or linked to the client when it has none. A client it already has
+ * is never replaced, and a place that is neither changes nothing.
+ */
+export async function fileConversation(
+	summary: MailThreadSummary,
+	place: DocumentPlace,
+	db: Db = getDb(),
+): Promise<MailThreadSummary> {
+	if (place.projectId) {
+		return summary.projectId === place.projectId ? summary : threads.linkProject(summary.id, place.projectId, db);
+	}
+	return place.clientId && !summary.clientId ? threads.linkClient(summary.id, place.clientId, db) : summary;
+}
+
+/**
  * Saves a conversation's attachments as documents, each through the same
  * check a drop gets. With no place given they go to the conversation's
  * project, or its client; with `linkThread` the conversation is filed under
@@ -270,14 +287,7 @@ export async function saveFromThread(
 	const resolved = resolvePlace(placeInput, db);
 	const place: DocumentPlace = { clientId: resolved.clientId, projectId: resolved.projectId };
 
-	let threadSummary = summary;
-	if (input.linkThread) {
-		if (place.projectId && summary.projectId !== place.projectId) {
-			threadSummary = await threads.linkProject(input.threadId, place.projectId, db);
-		} else if (!place.projectId && place.clientId && !summary.clientId) {
-			threadSummary = await threads.linkClient(input.threadId, place.clientId, db);
-		}
-	}
+	const threadSummary = input.linkThread ? await fileConversation(summary, place, db) : summary;
 
 	const outcomes: SavedAttachment[] = [];
 	for (const row of chosen) {

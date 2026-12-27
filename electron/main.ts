@@ -5615,6 +5615,12 @@ if (!app.requestSingleInstanceLock()) {
 									if (putBack !== "ok") throw new Error(`Smoke: forward ${putBack}`);
 									if ((await smokeOutbox.list({})).length !== draftsBefore) throw new Error("Smoke: a forward closed unchanged left a draft behind");
 									console.log("SMOKE_DEMO forward took the original's file along, left it out and put it back");
+									await (await import("./main/smoke-keep-mail")).checkKeepMail({
+										contents: window.webContents,
+										filed: { projectId: offerProject.id, projectName: offerProject.name },
+										looseSubject: "Nieuw dit najaar",
+										shoot,
+									});
 								}
 								for (const theme of ["light", "dark"] as const) {
 									nativeTheme.themeSource = theme;

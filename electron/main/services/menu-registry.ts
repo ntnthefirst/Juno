@@ -134,7 +134,7 @@ async function attachmentEntries(id: string, context: MenuRequest["context"], db
 
 /** The items for one menu, in order. Empty when the record is gone or the kind has nothing to say. */
 export async function entriesFor(request: MenuRequest, db: Db = getDb()): Promise<MenuEntry[]> {
-	const { kind, id, context } = request;
+	const { kind, id, context, messageId } = request;
 
 	switch (kind) {
 		case "reminder": {
@@ -273,6 +273,18 @@ export async function entriesFor(request: MenuRequest, db: Db = getDb()): Promis
 						: { id: "delete", label: "Move to trash", icon: "remove", accelerator: "Delete", danger: true, separatorBefore: true },
 				];
 			}
+			// One message is kept, never a whole conversation, so the item needs one
+			// that is really in it. A reply still on its way to Sent is not, yet.
+			// The three periods say a question follows: where, for one filed under nothing.
+			const keep: MenuEntry[] = thread.messages.some((message) => message.id === messageId)
+				? [
+						{
+							id: "keep-document",
+							label: summary.projectId || summary.clientId ? "Keep as document" : "Keep as document...",
+							icon: "documents",
+						},
+					]
+				: [];
 			// The reader's own "..." acts on the message in view, so it leaves out what the list row does to a whole row.
 			if (context === "reader") {
 				return [
@@ -284,6 +296,7 @@ export async function entriesFor(request: MenuRequest, db: Db = getDb()): Promis
 					...(summary.clientId ? [{ id: "unlink-client", label: "Unlink client", icon: "link" } as const] : []),
 					{ id: "file-project", label: summary.projectId ? "Change project" : "File under a project", icon: "projects" },
 					...(summary.projectId ? [{ id: "unfile-project", label: "Take off the project", icon: "projects" } as const] : []),
+					...keep,
 					{ id: "copy-address", label: "Copy sender address", icon: "copy", separatorBefore: true },
 				];
 			}
@@ -301,6 +314,7 @@ export async function entriesFor(request: MenuRequest, db: Db = getDb()): Promis
 				{ id: "move", label: "Move to a folder", icon: "archive", accelerator: "M" },
 				{ id: "junk", label: "Junk", icon: "junk" },
 				{ id: "link", label: summary.clientId ? "Change client link" : "Link to a client", icon: "link", separatorBefore: true },
+				...keep,
 				context === "trash"
 					? { id: "delete-forever", label: "Delete forever", icon: "remove", danger: true, separatorBefore: true }
 					: { id: "delete", label: "Move to trash", icon: "remove", accelerator: "Delete", danger: true, separatorBefore: true },

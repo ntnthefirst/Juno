@@ -42,6 +42,10 @@ are the right size and not blank. That is the only run of the hidden window
 that draws pictures for an agent. A demo run also keeps a mail as a PDF through
 the real printer and reads its header back. The line to look for is
 `SMOKE_AGENT`.
+The demo walk keeps a mail through the window too
+(`electron/main/smoke-keep-mail.ts`). A page cannot click a native menu, so the
+walk answers `menu.show` itself after the registry has built the menu and the
+item is on it: a step that needs a choice from a native menu does the same.
 `JUNO_SMOKE_MANY=1` seeds 500 clients and prints how long the Clients list takes
 to show them and how a scroll holds up. `JUNO_SMOKE_PERF=1` is the timing run
 (`electron/main/smoke-perf.ts`): it seeds 500 clients, 150 projects, 300

@@ -28,6 +28,7 @@ export type ThreadAction =
 	| "link"
 	| "reply"
 	| "forward"
+	| "keep"
 	| "trash"
 	| "deleteForever";
 
@@ -186,7 +187,7 @@ export function ThreadList({
 			);
 		}
 		return contextMenuFor(
-			{ kind: "mail", id: thread.id, ...(inTrash ? { context: "trash" as const } : {}) },
+			{ kind: "mail", id: thread.id, messageId: thread.messageId, ...(inTrash ? { context: "trash" as const } : {}) },
 			{
 				open: () => onAction("open", ids),
 				"mark-read": () => onAction("markRead", ids),
@@ -199,6 +200,7 @@ export function ThreadList({
 				link: () => onAction("link", ids),
 				reply: () => onAction("reply", ids),
 				forward: () => onAction("forward", ids),
+				"keep-document": () => onAction("keep", ids),
 				delete: () => onAction("trash", ids),
 				"delete-forever": () => onAction("deleteForever", ids),
 			},

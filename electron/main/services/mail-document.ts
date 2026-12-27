@@ -22,7 +22,7 @@ import type { KeepMessageInput, KeepMessageResult } from "../../shared/types";
 import { getDb, type Db } from "../db";
 import { todayIsoDate } from "./document-context";
 import { createDocument, validDate } from "./document-import";
-import { saveFromThread } from "./document-mail";
+import { fileConversation, saveFromThread } from "./document-mail";
 import { availableTitle, resolvePlace } from "./document-place";
 import { toListRow } from "./documents";
 import { isPdfBytes, readableFileName } from "./file-kind";
@@ -52,7 +52,9 @@ function titleFor(subject: string, sentAt: string): string {
 /**
  * Keeps one received message as a PDF document. With no place given it goes
  * where its conversation is filed: the project, or else the client, or else
- * Files. A title that is taken in the place gets a number after it.
+ * Files. A title that is taken in the place gets a number after it. With
+ * `linkThread` the conversation is filed under the place too, once the page is
+ * printed, so a mail that cannot be printed changes nothing.
  */
 export async function keepMessage(input: KeepMessageInput, db: Db = getDb()): Promise<KeepMessageResult> {
 	const printer = hooks;
@@ -78,6 +80,7 @@ export async function keepMessage(input: KeepMessageInput, db: Db = getDb()): Pr
 
 	const pdf = await printer.printPage(page.html);
 	if (!isPdfBytes(pdf)) throw new Error("The mail could not be printed to a PDF. Nothing was kept.");
+	const thread = input.linkThread === true ? await fileConversation(summary, place, db) : summary;
 
 	const { record } = await createDocument(
 		{
@@ -102,5 +105,11 @@ export async function keepMessage(input: KeepMessageInput, db: Db = getDb()): Pr
 				)
 			: null;
 
-	return { document: toListRow(record), attachments, remoteImagesLeftOut: page.remoteImages };
+	return {
+		document: toListRow(record),
+		thread,
+		attachments,
+		attachmentsLeftOut: input.includeAttachments === true ? 0 : own.length,
+		remoteImagesLeftOut: page.remoteImages,
+	};
 }

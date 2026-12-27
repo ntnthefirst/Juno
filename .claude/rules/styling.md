@@ -612,7 +612,7 @@ Not for amounts, which are tabular sans.
   is not read by every screen reader. Anything else that has to be heard without
   moving the focus calls `announce()` too.
 - **Something that covers the content takes the focus and gives it back**, as
-  `FullPreview`, `AddFilesFlow` and `AttachmentPlacePage` do, so the list keys
+  `FullPreview`, `AddFilesFlow` and `MailPlacePage` do, so the list keys
   underneath never act on what it hides. Its Escape leaves an open menu or an
   open list under a field (`aria-expanded="true"`) to close itself first.
 

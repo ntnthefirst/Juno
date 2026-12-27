@@ -3261,9 +3261,9 @@ mailbox and nowhere else.
   onto a draft, and `mail.forward` writes a forward as a draft with the
   original's attachments on it, whole or not at all. Both write a draft only.
   A forward is plain: a styled mail is still never a forward (decision 85).
-- **The window does not offer any of this yet.** Keeping a mail and
-  forwarding with attachments are the agent's alone until a menu item and a
-  composer change are drawn and agreed. They are listed in TODO.md.
+- **The window did not offer any of this at first.** Keeping a mail and
+  forwarding with attachments were the agent's alone until they were drawn.
+  Forwarding followed in decision 98 and keeping a mail in decision 103.
 
 **What would reverse this:** the owner wanting the original message itself,
 headers and all, for which an `.eml` kept beside the PDF is the answer.
@@ -3950,3 +3950,53 @@ Drawn in the Figma file first (frames N30, N31, N34 and N35).
 
 **What would reverse this:** long conversations being read from the first
 message on more often than from the last, for the order.
+
+## 103. A person keeps a mail as a document from its menu
+
+Amends decision 88, which left keeping a mail to an agent. Drawn in the Figma
+file first (frames N36 to N43).
+
+- **"Keep as document" is in the reader's "..." and in a row's right-click
+  menu**, after the client and the project, because it is about where a mail
+  belongs. Front keeps Print in the message's own menu in the same way.
+- **One message is kept, never the whole conversation.** In the reader it is the
+  message in view, and on a row the one the row stands for, which is what Reply
+  answers. A reply carries what it answers under it, so a file of the whole
+  conversation says everything several times, which is what people complain
+  about in HubSpot's logged mail. The other side is real too: people miss a
+  whole-conversation export in Outlook. The last message kept holds the quotes.
+- **The window names the message and the main process checks it.** The menu
+  request carries a message id beside the conversation's, and the item is there
+  only when that message is in that conversation. A reply still on its way to
+  Sent has no item. Neither has a selection of several.
+- **A filed conversation is not asked anything.** The mail goes to its project,
+  or else its client. One filed under nothing is asked where, on the page that
+  asks it of an attachment, and the label ends in three periods then. Choosing
+  neither is an answer there and keeps it in Files, which an attachment's
+  question does not allow. The conversation can be filed in the same step, and
+  only once the page is printed, so a mail that cannot be printed changes
+  nothing. An agent has the same as `link_conversation`.
+- **The message afterwards says what is not in the PDF.** "Its attachment is not
+  in the PDF" follows the name and the place. Outlook and Apple Mail leave
+  attachments out of a PDF without a word, and people find out later. They are
+  not kept along on their own: Save all is beside them and asks about a likely
+  version, which a menu item cannot.
+- **Keeping the same mail twice makes a second document**, with a number after
+  its title, as decision 88 has it. Nothing records which message a document
+  came from, and a column for that was not worth a migration.
+
+Read before choosing, on 26 December 2026, as summaries in search results:
+Outlook ([replies missing from a saved message](https://learn.microsoft.com/en-us/answers/questions/5821331/replies-missing-from-message-saved-to-file),
+[printing a whole thread](https://techcommunity.microsoft.com/discussions/outlookgeneral/i-need-to-print-an-entire-email-thread-not-one-email-at-a-time-/4082770),
+[saving as PDF](https://www.ablebits.com/office-addins-blog/save-outlook-email-pdf/)),
+Apple Mail ([attachments missing from the PDF](https://discussions.apple.com/thread/250683051),
+[a thread one by one](https://discussions.apple.com/thread/252728090)),
+Gmail ([printing](https://support.google.com/mail/answer/8255)),
+Front ([printing a message or a conversation](https://help.front.com/en/articles/2409)) and
+HubSpot ([repeated bodies](https://community.hubspot.com/t/rampant-duplication-of-email-bodies-in-back-and-forth-emails/138961),
+[repeated attachments](https://community.hubspot.com/t5/Outlook-Sales-Extension/Duplication-of-Attachments-Outlook-amp-Hubspot-Sales-Tracker/td-p/1232161)).
+
+**What would reverse this:** the owner keeping every message of a conversation
+one after another, which is the sign that a whole conversation should be one
+file, or the same mail being kept twice by mistake, which is the sign that a
+document should remember its message.

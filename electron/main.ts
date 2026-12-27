@@ -48,7 +48,7 @@ import { configureWorkingCopies } from "./main/services/document-working";
 import { configurePreview, forgetPreviews, tidyPreviewCache } from "./main/services/file-preview";
 import { configureOfficePreview } from "./main/services/office-preview";
 import { configurePreviewCache } from "./main/services/preview-cache";
-import { convertWithPowerPoint, convertWithWord, powerpointInstalled, wordInstalled } from "./main/services/word-convert";
+import { convertWithPowerPoint, convertWithWord, officeIsConverting, powerpointInstalled, stopConverting, wordInstalled } from "./main/services/word-convert";
 import { configureDocumentStorage } from "./main/services/documents";
 import { apply as applyDocumentsFolder, configureDocumentsFolder } from "./main/services/documents-folder";
 import { configurePageImages } from "./main/services/page-images";
@@ -1442,11 +1442,14 @@ if (!app.requestSingleInstanceLock()) {
 							// JUNO_SMOKE_ONLY=settings skips the walk over the screens and goes
 							// straight to the settings window, which is what a change to settings
 							// needs to look at and what the full walk makes eight minutes of waiting.
-							// JUNO_SMOKE_ONLY=mail does the same for the mailbox and the composer.
+							// JUNO_SMOKE_ONLY=mail does the same for the mailbox and the composer, and
+							// JUNO_SMOKE_ONLY=styled for the styled mail editor.
 							const screens = process.env.JUNO_SMOKE_ONLY === "settings"
 								? []
 								: process.env.JUNO_SMOKE_ONLY === "mail"
 								? ["Mail", "Drafts"]
+								: process.env.JUNO_SMOKE_ONLY === "styled"
+								? ["Styled mail"]
 								: process.env.JUNO_SMOKE_DEMO
 								? [
 										"Reminders",
@@ -1628,6 +1631,71 @@ if (!app.requestSingleInstanceLock()) {
 									)) as string;
 									if (pane !== "ok") throw new Error(`Smoke: styled mail column ${pane}`);
 									writeFileSync(joinPath(shotDir, `mail-styled-pane.png`), (await capture(window.webContents)).toPNG());
+								}
+								if (screen === "Page") {
+									// Ctrl D on the page copies it with a picture of its own (decision
+									// 104). The copy is looked at, then deleted, and the walk below opens
+									// the original, whose picture still has to load.
+									const themed = async (name: string) => {
+										for (const theme of ["light", "dark"] as const) {
+											nativeTheme.themeSource = theme;
+											await window.webContents.executeJavaScript(
+												`document.documentElement.setAttribute("data-theme", ${JSON.stringify(theme)})`,
+											);
+											await new Promise((r) => setTimeout(r, 450));
+											writeFileSync(joinPath(shotDir, `${name}-${theme}.png`), (await capture(window.webContents)).toPNG());
+										}
+									};
+									const onCopy = (script: string) =>
+										window.webContents.executeJavaScript(
+											`(async () => {
+												const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+												const until = async (find, tries = 40) => {
+													for (let at = 0; at < tries; at++) {
+														const found = find();
+														if (found) return found;
+														await wait(150);
+													}
+													return null;
+												};
+												const row = (text) => [...document.querySelectorAll("main[data-shown] [data-explorer-item]")].find((el) => el.textContent.includes(text));
+												${script}
+											})()`,
+										) as Promise<string>;
+									const duplicated = await onCopy(
+										`const original = await until(() => row("Oak dining table, quote"));
+										if (!original) return "the page is not on its client's Documents tab";
+										window.__pageKey = original.getAttribute("data-explorer-item");
+										original.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, ctrlKey: true }));
+										await wait(200);
+										original.focus();
+										original.dispatchEvent(new KeyboardEvent("keydown", { key: "d", code: "KeyD", ctrlKey: true, bubbles: true, cancelable: true }));
+										if (!(await until(() => row("Oak dining table, quote (copy)")))) return "Ctrl D made no copy of the page";
+										await wait(400);
+										return "ok";`,
+									);
+									if (duplicated !== "ok") throw new Error(`Smoke: page copy: ${duplicated}`);
+									await themed("page-copy-list");
+									const opened = await onCopy(
+										`row("Oak dining table, quote (copy)").click();
+										const picture = await until(() => document.querySelector("main[data-shown] figure img"));
+										if (!picture) return "the copy shows no picture";
+										const folder = /^app:[/][/]asset[/]page[/]([^/]+)[/]/.exec(picture.src)?.[1];
+										if (!folder) return "the picture is not drawn from a page's folder";
+										if (window.__pageKey.includes(folder)) return "the copy draws the original's picture";
+										if (!(await until(() => picture.complete && picture.naturalWidth === 360))) return "the copy's picture did not load";
+										if (!document.querySelector("main[data-shown] table")) return "the copy has no table";
+										await wait(600);
+										return "ok:" + folder;`,
+									);
+									if (!opened.startsWith("ok:")) throw new Error(`Smoke: page copy: ${opened}`);
+									await themed("page-copy");
+									await window.webContents.executeJavaScript(`window.juno.documents.remove(${JSON.stringify(opened.slice(3))})`);
+									console.log("SMOKE_DEMO page copied with its picture");
+									await click();
+									await new Promise((r) => setTimeout(r, 800));
+									const back = await openRecordDocuments("client");
+									if (back !== "ok") throw new Error(`Smoke: after the page copy, ${back}`);
 								}
 								if (screen === "Page") {
 									// A page opens from its client's Documents tab, with its table, and a
@@ -2918,6 +2986,20 @@ if (!app.requestSingleInstanceLock()) {
 											image.toPNG(),
 										);
 									}
+
+									await (await import("./main/smoke-variable-chips")).checkVariableChips({
+										contents: window.webContents,
+										shoot: async (name) => {
+											for (const theme of ["light", "dark"] as const) {
+												nativeTheme.themeSource = theme;
+												await window.webContents.executeJavaScript(
+													`document.documentElement.setAttribute("data-theme", ${JSON.stringify(theme)})`,
+												);
+												await new Promise((r) => setTimeout(r, 400));
+												writeFileSync(joinPath(shotDir, `${name}-${theme}.png`), (await capture(window.webContents)).toPNG());
+											}
+										},
+									});
 
 									// Resizing is Figma's and it is what the canvas draws: the block is
 									// the element the section lays out, so a width of 100 is a box 100
@@ -5615,6 +5697,12 @@ if (!app.requestSingleInstanceLock()) {
 									if (putBack !== "ok") throw new Error(`Smoke: forward ${putBack}`);
 									if ((await smokeOutbox.list({})).length !== draftsBefore) throw new Error("Smoke: a forward closed unchanged left a draft behind");
 									console.log("SMOKE_DEMO forward took the original's file along, left it out and put it back");
+									await (await import("./main/smoke-keep-mail")).checkKeepMail({
+										contents: window.webContents,
+										filed: { projectId: offerProject.id, projectName: offerProject.name },
+										looseSubject: "Nieuw dit najaar",
+										shoot,
+									});
 								}
 								for (const theme of ["light", "dark"] as const) {
 									nativeTheme.themeSource = theme;
@@ -6761,6 +6849,13 @@ if (!app.requestSingleInstanceLock()) {
 		// The tray icon and the shortcut go first, so a quit that is held up for an
 		// update does not leave an icon in the notification area that does nothing.
 		releaseDesktop();
+		// The script that drives Word ends with Juno and the Word it started does
+		// not, so a conversion is stopped first and the quit comes back here.
+		if (officeIsConverting()) {
+			event.preventDefault();
+			void stopConverting().finally(() => app.quit());
+			return;
+		}
 		// A downloaded update is installed here, with a window saying so. That
 		// pass quits again and lands below on its second visit.
 		if (installOnQuit(event)) return;

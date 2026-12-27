@@ -1,13 +1,33 @@
-import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
+import type { ComposeBlockVariable } from "@shared/types";
 import { Icon } from "../../../../components/Icon";
+import {
+	caretAt,
+	caretToEnd,
+	chipFromTyping,
+	copyWithChips,
+	formatWithChips,
+	insertChip,
+	lockChips,
+	markupOf,
+	pasteMarkup,
+	pasteWithChips,
+	selectionIn,
+	wordsOf,
+} from "./chip-editing";
 import { normaliseEditedHtml, type InlineTag } from "./inline-html";
+import { hasToken, textToChips, tokenAtEnd, tokensToChips } from "./variable-chips";
 
 /**
  * Where the caret starts: where a double click landed, or with everything
  * selected, so that typing straight after adding a block or pressing Enter on
- * one replaces what is there.
+ * one replaces what is there, or at the end, for a variable added to a text
+ * that was only selected.
  */
-export type Caret = { x: number; y: number } | "all";
+export type Caret = { x: number; y: number } | "all" | "end";
+
+/** Puts a variable in the text that is open, at its caret. Null while none is. */
+export type InsertVariable = ((name: ComposeBlockVariable) => void) | null;
 
 type InlineTextProps = {
 	/** Rich text keeps bold, italic, underline, strikethrough and links. A heading is plain. */
@@ -16,6 +36,10 @@ type InlineTextProps = {
 	tag: InlineTag;
 	style: CSSProperties;
 	caret: Caret;
+	/** A variable to put in as the text opens. */
+	insert?: ComposeBlockVariable;
+	/** Where the button over the canvas finds this text's way to take a variable. */
+	insertRef: RefObject<InsertVariable>;
 	/**
 	 * The element around the text, which is what sits in the section while the
 	 * text is open: the block's own place in it, and the canvas's marks.
@@ -73,8 +97,23 @@ function FormatButton({ label, onPress, children, active = false }: FormatButton
  * uses it too. What it writes is cleaned by `normaliseEditedHtml` and then by
  * the compiler's own sanitiser, so what reaches the message is the set a text
  * block keeps and nothing else.
+ *
+ * A variable is a chip while the text is open and its token again when it is
+ * written back (variable-chips.ts, chip-editing.ts). A heading takes chips
+ * too, so it is editable markup like the rest and refuses formats itself.
  */
-export function InlineText({ rich, value, tag, style, caret, host: frame, onCommit, onClose }: InlineTextProps) {
+export function InlineText({
+	rich,
+	value,
+	tag,
+	style,
+	caret,
+	insert,
+	insertRef,
+	host: frame,
+	onCommit,
+	onClose,
+}: InlineTextProps) {
 	const host = useRef<HTMLElement | null>(null);
 	const bar = useRef<HTMLDivElement>(null);
 	const range = useRef<Range | null>(null);
@@ -83,23 +122,29 @@ export function InlineText({ rich, value, tag, style, caret, host: frame, onComm
 	const [marks, setMarks] = useState({ bold: false, italic: false, underline: false, strike: false });
 	// What it opened with. Written into the element once, when it opens:
 	// writing it again on a later render would throw away what is being typed.
-	const opening = useRef({ rich, value, caret });
+	const opening = useRef({ rich, value, caret, insert });
 
 	useLayoutEffect(() => {
 		const element = host.current;
 		if (!element) return;
-		const { rich, value, caret } = opening.current;
-		if (rich) element.innerHTML = value;
-		else element.textContent = value;
+		const { rich, value, caret, insert } = opening.current;
+		element.innerHTML = rich ? tokensToChips(value) : textToChips(value);
 		element.focus();
 		// Tags rather than inline styles, because the set a text block keeps is
 		// tags: a bold written as a styled span would survive, but as a span.
 		document.execCommand("styleWithCSS", false, "false");
 		const selection = window.getSelection();
-		const at = caret === "all" ? null : document.caretRangeFromPoint(caret.x, caret.y);
-		if (selection) {
+		const at = typeof caret === "string" ? null : caretAt(element, caret.x, caret.y);
+		if (caret === "end") {
+			caretToEnd(element);
+			if (insert) {
+				// Nobody chose this spot, so it is not glued to the last word.
+				if (/[\p{L}\p{N},.:;!?}]$/u.test(wordsOf(element))) document.execCommand("insertText", false, " ");
+				insertChip(element, insert);
+			}
+		} else if (selection) {
 			selection.removeAllRanges();
-			if (at && element.contains(at.startContainer)) {
+			if (at) {
 				selection.addRange(at);
 			} else {
 				const whole = document.createRange();
@@ -113,6 +158,42 @@ export function InlineText({ rich, value, tag, style, caret, host: frame, onComm
 			}
 		}
 	}, []);
+
+	// The button over the canvas. The caret is where it was left, also while
+	// the link field has the focus, and at the end when it is nowhere.
+	useEffect(() => {
+		const add = (name: ComposeBlockVariable) => {
+			const element = host.current;
+			if (!element) return;
+			const at = selectionIn(element) ?? range.current;
+			element.focus();
+			if (at && element.contains(at.startContainer)) {
+				const selection = window.getSelection();
+				selection?.removeAllRanges();
+				selection?.addRange(at);
+			} else {
+				caretToEnd(element);
+			}
+			setLinking(false);
+			insertChip(element, name);
+		};
+		insertRef.current = add;
+		return () => {
+			if (insertRef.current === add) insertRef.current = null;
+		};
+	}, [insertRef]);
+
+	// A heading holds words and chips and no formats, whichever way one is asked
+	// for. React has no event for this one, so it is listened to on the element.
+	useEffect(() => {
+		const element = host.current;
+		if (!element || rich) return;
+		const refuse = (event: InputEvent) => {
+			if (/^(format|insertParagraph|insertLineBreak)/.test(event.inputType)) event.preventDefault();
+		};
+		element.addEventListener("beforeinput", refuse);
+		return () => element.removeEventListener("beforeinput", refuse);
+	}, [rich]);
 
 	function readMarks(): void {
 		if (!rich) return;
@@ -128,15 +209,17 @@ export function InlineText({ rich, value, tag, style, caret, host: frame, onComm
 		const element = host.current;
 		if (!element) return;
 		const next = rich
-			? normaliseEditedHtml(element.innerHTML)
-			: (element.textContent ?? "").replace(/\s+/g, " ").trim();
+			? normaliseEditedHtml(markupOf(element))
+			: wordsOf(element).replace(/\s+/g, " ").trim();
 		if (next !== value) onCommit(next);
 		onClose();
 	}
 
 	function run(command: string): void {
-		host.current?.focus();
-		document.execCommand(command, false);
+		const element = host.current;
+		if (!element) return;
+		element.focus();
+		formatWithChips(element, command);
 		readMarks();
 	}
 
@@ -162,7 +245,7 @@ export function InlineText({ rich, value, tag, style, caret, host: frame, onComm
 		}
 		// The same rule the compiler keeps: https or mailto, or no link at all.
 		if (saved && !saved.collapsed && /^(https:\/\/.+|mailto:.+)$/i.test(target)) {
-			document.execCommand("createLink", false, target);
+			formatWithChips(element, "createLink", target);
 		}
 		setUrl("https://");
 	}
@@ -254,7 +337,7 @@ export function InlineText({ rich, value, tag, style, caret, host: frame, onComm
 				ref={(element: HTMLElement | null) => {
 					host.current = element;
 				}}
-				contentEditable={rich ? true : "plaintext-only"}
+				contentEditable
 				suppressContentEditableWarning
 				role="textbox"
 				aria-multiline={rich}
@@ -263,12 +346,49 @@ export function InlineText({ rich, value, tag, style, caret, host: frame, onComm
 				onClick={(event) => event.stopPropagation()}
 				onKeyUp={readMarks}
 				onMouseUp={readMarks}
+				onInput={(event) => {
+					const element = event.currentTarget;
+					lockChips(element);
+					// Braces typed by hand become the chip on the last one. After the
+					// event, because a command cannot run inside another's.
+					if ((event.nativeEvent as InputEvent).inputType !== "insertText") return;
+					queueMicrotask(() => chipFromTyping(element, tokenAtEnd));
+				}}
+				onCopy={(event) => {
+					if (copyWithChips(event.currentTarget, event.clipboardData)) event.preventDefault();
+				}}
+				onCut={(event) => {
+					if (!copyWithChips(event.currentTarget, event.clipboardData)) return;
+					event.preventDefault();
+					document.execCommand("delete");
+				}}
+				onPaste={(event) => {
+					if (!rich) {
+						// A heading is one line of words.
+						event.preventDefault();
+						const words = event.clipboardData.getData("text/plain").replace(/\s+/g, " ");
+						if (hasToken(words)) pasteMarkup(event.currentTarget, textToChips(words));
+						else document.execCommand("insertText", false, words);
+						return;
+					}
+					const markup = pasteWithChips(event.currentTarget, event.clipboardData);
+					if (markup === null) return;
+					event.preventDefault();
+					pasteMarkup(event.currentTarget, markup);
+				}}
 				onKeyDown={(event) => {
 					// Escape leaves the text, not the editor, and not the selection.
 					if (event.key === "Escape") {
 						event.preventDefault();
 						event.stopPropagation();
 						finish();
+						return;
+					}
+					// The browser's own bold would pass over the chips.
+					const format = { b: "bold", i: "italic", u: "underline" }[event.key.toLowerCase()];
+					if (rich && format && (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey) {
+						event.preventDefault();
+						run(format);
 						return;
 					}
 					if (!rich && event.key === "Enter") {

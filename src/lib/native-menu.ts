@@ -2,7 +2,7 @@ import type { MouseEvent as ReactMouseEvent } from "react";
 import type { MenuAction, MenuContext, MenuKind, MenuOutcome } from "@shared/menu";
 
 /** What a menu is opened on. The main process decides the items from this and nothing else. */
-export type MenuTarget = { kind: MenuKind; id: string; context?: MenuContext };
+export type MenuTarget = { kind: MenuKind; id: string; context?: MenuContext; messageId?: string };
 
 /**
  * What the screen does for each action the main process hands back. An action

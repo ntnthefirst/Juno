@@ -7,6 +7,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { MailLayout } from "../../shared/types";
 import { chipHtml, fillVariables, tokensToLabels } from "../../shared/mail-variables";
 import { createDrizzle, type Db } from "../db";
 import { runMigrations } from "../db/migrate";
@@ -15,6 +16,7 @@ import { mailFolders } from "../db/schema";
 import * as clientsService from "./clients";
 import * as accounts from "./mail-accounts";
 import { configureCredentialStore, MemoryCredentialStore } from "./mail-credentials";
+import { emptyLayout, newBlock } from "./mail-layout";
 import * as outbox from "./mail-outbox";
 import * as sender from "./mail-send";
 import { configureMailTransport, type OutgoingMessage } from "./mail-transport";
@@ -207,5 +209,54 @@ describe("sending a draft with variables", () => {
 		expect(review.preview).not.toContain("{{");
 		const gap = await draftWithChips([{ name: null, address: "info@obet.be" }]);
 		await expect(outbox.reviewForSend(gap.id, db)).rejects.toThrow(/no value/);
+	});
+});
+
+/**
+ * The canvas draws its tokens as chips and writes them back as tokens
+ * (src/features/templates/mail/canvas/variable-chips.ts), so what a styled
+ * mail holds and what it sends is what it was before there were chips.
+ */
+describe("sending a styled mail with variables", () => {
+	const to = [{ name: "Laura Janssens", address: "laura@obet.be" }];
+
+	/** A canvas with one text and one heading. The ids are fixed, so two of them compile to the same markup. */
+	function canvas(html: string, title: string): MailLayout {
+		const layout = emptyLayout();
+		const [body] = layout.children;
+		if (body?.kind !== "container") throw new Error("An empty canvas starts with a section.");
+		body.id = "section";
+		body.children.push(
+			{ ...newBlock("text"), id: "text", html } as (typeof body.children)[number],
+			{ ...newBlock("heading"), id: "heading", content: title } as (typeof body.children)[number],
+		);
+		return layout;
+	}
+
+	async function send(html: string, title: string): Promise<OutgoingMessage> {
+		const draft = await outbox.createDraft({ accountId, to, subject: "Offerte", layout: canvas(html, title) }, db);
+		expect(JSON.stringify(draft.layout)).toContain(JSON.stringify(html).slice(1, -1));
+		expect(draft.bodyHtml).not.toContain("data-juno-variable");
+		await outbox.requestSend(draft.id, db);
+		await sender.processQueue(db);
+		return sent.pop()!;
+	}
+
+	it("sends the very message the values typed out would be", async () => {
+		const variables = await send('Dag <b>{{first_name}}</b>, <a href="https://juno.test">van {{my_name}}</a>', "Voor {{first_name}}");
+		const typed = await send('Dag <b>Laura</b>, <a href="https://juno.test">van Nathan Peeters</a>', "Voor Laura");
+		expect(variables.html).toBe(typed.html);
+		// The text twin writes a heading in capitals. The value goes in after that.
+		expect(typed.text).toContain("VOOR LAURA");
+		expect(variables.text).toBe(typed.text.replace("VOOR LAURA", "VOOR Laura"));
+		expect(variables.html).toContain("Dag <b>Laura</b>");
+	});
+
+	it("still stops a send for braces that name nothing", async () => {
+		const draft = await outbox.createDraft({ accountId, to, subject: "Offerte", layout: canvas("Dag {{voornaam}}", "Titel") }, db);
+		await expect(outbox.requestSend(draft.id, db)).rejects.toThrow(/voornaam/);
+		const shouted = await outbox.createDraft({ accountId, to, subject: "Offerte", layout: canvas("Dag {{FIRST_NAME}}", "Titel") }, db);
+		await expect(outbox.requestSend(shouted.id, db)).rejects.toThrow(/FIRST_NAME/);
+		expect(sent).toHaveLength(0);
 	});
 });

@@ -12,6 +12,7 @@
  */
 import { convert } from "html-to-text";
 import { EMPTY_LINE, lineOf } from "../../shared/mail-lines";
+import { VARIABLE_NAMES } from "../../shared/mail-variables";
 import { escapeHtml } from "./template-render";
 
 // The light values from brand/tokens.css, written out rather than referenced.
@@ -165,13 +166,35 @@ export function plainTextToQuotedMarkup(text: string): string {
 
 const EMPTY_MARK = "\u0001";
 
+/**
+ * A variable's token through a conversion that writes headings in capitals,
+ * which would leave {{FIRST_NAME}}, a name nothing fills in. Its letters are
+ * moved to characters that have no capital and back again, so it keeps its
+ * length and the lines wrap where they did. Braces that name no variable are
+ * left as they are, because those have to stop the send.
+ */
+const VARIABLE_TOKEN = new RegExp(`\\{\\{(?:${VARIABLE_NAMES.join("|")})\\}\\}`, "g");
+const HELD_TOKEN = /\{\{[\ue061-\ue07a_]+\}\}/g;
+
+function holdTokens(html: string): string {
+	return html.replace(VARIABLE_TOKEN, (token) =>
+		token.replace(/[a-z]/g, (letter) => String.fromCharCode(0xe000 + letter.charCodeAt(0))),
+	);
+}
+
+function releaseTokens(text: string): string {
+	return text.replace(HELD_TOKEN, (token) =>
+		token.replace(/[\ue061-\ue07a]/g, (letter) => String.fromCharCode(letter.charCodeAt(0) - 0xe000)),
+	);
+}
+
 /** The text alternative of an HTML body, for clients that show text and for the search. */
 export function htmlToText(html: string): string {
 	// html-to-text reads the <br> in an empty composer line as a second line
 	// break on top of the block's own, so one empty line would come out as two.
 	// A marker holds the line's place and is taken out again after the layout.
 	const marked = html.replace(/<div(?:\s[^>]*)?>\s*<br\s*\/?>\s*<\/div>/gi, `<div>${EMPTY_MARK}</div>`);
-	return convert(marked, {
+	const text = convert(holdTokens(marked), {
 		wordwrap: 78,
 		selectors: [
 			{ selector: "a", options: { hideLinkHrefIfSameAsText: true } },
@@ -182,6 +205,7 @@ export function htmlToText(html: string): string {
 		.split(EMPTY_MARK)
 		.join("")
 		.trim();
+	return releaseTokens(text);
 }
 
 /** The quoted original under a reply, in the form every mail client writes. */

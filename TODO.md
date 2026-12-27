@@ -122,8 +122,10 @@ Everything decided and buildable here is built. What is left needs your hands.
   The one Pages file in your documents reads well: its running text in order,
   then the answers typed into its tables. Add a Keynote deck and a Numbers workbook of
   yours and write down what their words miss or put in the wrong order.
-- **The release itself.** `npm run smoke:packaged` and an installer on a clean
-  machine, then the first published release, are yours to run.
+- **An installer on a clean machine.** Releases are published and CI starts
+  the packaged app, but nobody has yet installed one on a computer that
+  never had Juno or its tools. Try the newest from the GitHub releases page
+  once, and check that it installs, opens and finds the next update.
 
 ### A3. Decisions that are yours
 
@@ -191,14 +193,6 @@ The file is read only from the code side. These are yours to draw or tidy.
 
 Nothing here needs a decision, only time.
 
-- **Keeping a mail as a document has no place in the window.** An agent can
-  (`documents.import_message`, decision 88) and a person cannot: the reader's
-  "..." and the list's right-click menu have no "Keep as document". The
-  service is `mail-document.keepMessage` and takes a message id, where the
-  mail menu is asked about a thread, so the item also needs the message in
-  view passed along (`services/menu-registry.ts`, the `mail` kind), an IPC
-  channel, and the place question for a conversation filed under nothing
-  (`AttachmentPlacePage`). Draw the menu item first.
 - **`documents.list` has no page.** It returns every document of the client,
   the project or the whole business, without bodies since 1.4.4. A limit in
   the service would also cut the window's list, which reads all of them, so
@@ -208,13 +202,6 @@ Nothing here needs a decision, only time.
   PDF page for an agent loads pdf.js with no fonts and no decoders beside it,
   as the viewer in the app does, so a page whose pictures are JPEG 2000 may
   come out blank where they are. No real scan has been tried.
-- **A page cannot be duplicated or copied yet.** Its pictures live in a folder
-  named after the page (decision 68), so a copy would need its own folder and
-  its blocks pointed at it. The service refuses with a sentence until then.
-- **Word that hangs is stopped, and its process can stay.** A conversion that
-  passes the minute stops the script, but Word was started by COM, not by the
-  script, so a Word stuck on a dialog keeps running hidden until it is ended
-  in Task Manager. Recording its process id at start would let Juno end it.
 - **An iWork file's words come in the order the file keeps them** (decision
   83). Pages keeps its running text in order; a deck's slide order, where a
   Pages table sits in the text, and a workbook's cells as a grid live in
@@ -227,14 +214,11 @@ Nothing here needs a decision, only time.
   with an empty sandbox, which no script reaches by design (decision 20).
   With Word installed the file is a PDF and Find works; without it, Find
   would need the text sent beside the page.
-- **A variable on the canvas is typed as braces, not placed as a chip.** In a
-  styled mail `{{first_name}}` and the other four are filled in when the
-  message is sent, as in a plain mail (decision 85), but the canvas shows the
-  braces where the composer shows a chip, and has no menu to insert one. The
-  frame of the styled mail editor draws chips. Drawing them means the text
-  being edited in place (`canvas/InlineText.tsx`) and the text at rest both
-  rendering a token as a chip, and a button over the canvas that inserts one
-  at the caret.
+- **The preview of a styled mail shows a variable as braces.** The canvas draws
+  chips (decision 106), but the preview view and the miniatures in "Start
+  from" draw the message as it is stored, before its values go in. Filling
+  them in there with the values the send would use would show what the reader
+  gets.
 - **One element is copied at a time on the canvas.** The selection is one
   element with everything in it, so a whole design cannot be selected and
   pasted into another styled mail; starting that mail as a copy is the way.

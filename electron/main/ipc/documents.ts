@@ -14,6 +14,7 @@ import type {
 	FilePreviewSource,
 	ImportFileInput,
 	ImportFromMailInput,
+	KeepMessageInput,
 	SaveThreadAttachmentsInput,
 	SignDocumentInput,
 	VersionUse,
@@ -32,6 +33,7 @@ import * as versions from "../services/document-versions";
 import * as working from "../services/document-working";
 import * as documents from "../services/documents";
 import * as preview from "../services/file-preview";
+import * as mailDocument from "../services/mail-document";
 
 export function registerDocumentsIpc(): void {
 	ipcMain.handle("documents.list", (_event, query?: { clientId?: string; projectId?: string }) =>
@@ -66,6 +68,7 @@ export function registerDocumentsIpc(): void {
 	ipcMain.handle("documents.saveThreadAttachments", (_event, input: SaveThreadAttachmentsInput) =>
 		fromMail.saveFromThread(input),
 	);
+	ipcMain.handle("documents.keepMessage", (_event, input: KeepMessageInput) => mailDocument.keepMessage(input));
 
 	// Pushed, because an edit saved in another app becomes a version while a
 	// screen is open, and that screen did not ask for it.

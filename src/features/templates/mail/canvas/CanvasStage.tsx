@@ -1,15 +1,20 @@
 import {
 	useCallback,
 	useEffect,
+	useMemo,
 	useRef,
 	useState,
 	type PointerEvent as ReactPointerEvent,
 	type WheelEvent,
 } from "react";
-import type { MailBlock, MailLayout, TemplateInput } from "@shared/types";
+import type { ComposeBlockVariable, MailBlock, MailLayout, TemplateInput } from "@shared/types";
+import { VARIABLE_NAMES } from "@shared/mail-variables";
 import { Icon } from "../../../../components/Icon";
 import { CanvasView, type DropTarget, type Editing, type Measured, type Selection } from "./CanvasView";
+import { findNode } from "./canvas-actions";
+import type { InsertVariable } from "./InlineText";
 import { isTyping, keysFor, shortcutFor } from "./shortcuts";
+import { VariableMenu, type VariableValues } from "./VariableMenu";
 import { findShown } from "../../../../lib/shown";
 
 const ZOOM_MIN = 0.25;
@@ -27,6 +32,8 @@ type CanvasStageProps = {
 	onEdit: (blockId: string, patch: Partial<MailBlock>) => void;
 	editing: Editing | null;
 	onEditing: (editing: Editing | null) => void;
+	/** What each variable comes to for this message, or null while that is not known. */
+	values: VariableValues | null;
 	onMeasure: (size: Measured | null) => void;
 	/** Commits a dragged height. */
 	onHeight: (height: number) => void;
@@ -57,6 +64,7 @@ export function CanvasStage({
 	onEdit,
 	editing,
 	onEditing,
+	values,
 	onMeasure,
 	onHeight,
 	contentHeight,
@@ -86,6 +94,16 @@ export function CanvasStage({
 		observer.observe(element);
 		return () => observer.disconnect();
 	}, []);
+
+	const insertRef = useRef<InsertVariable>(null);
+	const missing = useMemo(() => (values ? VARIABLE_NAMES.filter((name) => !values[name].trim()) : []), [values]);
+	// A variable goes into a text: the open one, or the selected one, which it opens.
+	const selected = selection ? findNode(layout, selection.id) : null;
+	const target = selected && !selected.hidden && (selected.kind === "text" || selected.kind === "heading") ? selected.id : null;
+	const addVariable = (name: ComposeBlockVariable) => {
+		if (editing && insertRef.current) insertRef.current(name);
+		else if (target) onEditing({ blockId: target, caret: "end", insert: name });
+	};
 
 	const width = layout.width;
 	const floor = Math.ceil(contentHeight);
@@ -218,6 +236,8 @@ export function CanvasStage({
 		<div className="flex min-h-0 min-w-0 flex-1 flex-col bg-[var(--sunken)]">
 			<div className="flex h-[36px] flex-none items-center gap-2 px-3">
 				<div className="flex flex-1 items-center justify-end gap-1">
+					<VariableMenu values={values} disabled={!editing && !target} onPick={addVariable} />
+					<span aria-hidden className="mx-1 h-[18px] w-px bg-[var(--line)]" />
 					<button
 						type="button"
 						aria-label="Zoom out"
@@ -303,6 +323,8 @@ export function CanvasStage({
 							onEdit={onEdit}
 							editing={editing}
 							onEditing={onEditing}
+							missing={missing}
+							insertRef={insertRef}
 							onContentHeight={onContentHeight}
 							onMeasure={onMeasure}
 						/>

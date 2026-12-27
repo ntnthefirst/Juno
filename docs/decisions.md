@@ -2901,7 +2901,7 @@ that is not an exception on the Overview.
   Copy to, Move to and what a file can have done to it, then Delete; with
   several selected only Copy, Duplicate, Copy to, Move to and Delete; and on
   the empty space Paste, New page and Add files. Duplicate and Copy to copy
-  a page too, with its own copies of its pictures.
+  a page too, with its own copies of its pictures (decision 104).
 - **Copy and paste go through the system clipboard, read in the main
   process.** Copying documents puts a copy of each newest file, named by its
   title, on the Windows clipboard, so they paste into Explorer. A paste
@@ -3261,9 +3261,9 @@ mailbox and nowhere else.
   onto a draft, and `mail.forward` writes a forward as a draft with the
   original's attachments on it, whole or not at all. Both write a draft only.
   A forward is plain: a styled mail is still never a forward (decision 85).
-- **The window does not offer any of this yet.** Keeping a mail and
-  forwarding with attachments are the agent's alone until a menu item and a
-  composer change are drawn and agreed. They are listed in TODO.md.
+- **The window did not offer any of this at first.** Keeping a mail and
+  forwarding with attachments were the agent's alone until they were drawn.
+  Forwarding followed in decision 98 and keeping a mail in decision 103.
 
 **What would reverse this:** the owner wanting the original message itself,
 headers and all, for which an `.eml` kept beside the PDF is the answer.
@@ -3950,3 +3950,200 @@ Drawn in the Figma file first (frames N30, N31, N34 and N35).
 
 **What would reverse this:** long conversations being read from the first
 message on more often than from the last, for the order.
+
+## 103. A person keeps a mail as a document from its menu
+
+Amends decision 88, which left keeping a mail to an agent. Drawn in the Figma
+file first (frames N36 to N43).
+
+- **"Keep as document" is in the reader's "..." and in a row's right-click
+  menu**, after the client and the project, because it is about where a mail
+  belongs. Front keeps Print in the message's own menu in the same way.
+- **One message is kept, never the whole conversation.** In the reader it is the
+  message in view, and on a row the one the row stands for, which is what Reply
+  answers. A reply carries what it answers under it, so a file of the whole
+  conversation says everything several times, which is what people complain
+  about in HubSpot's logged mail. The other side is real too: people miss a
+  whole-conversation export in Outlook. The last message kept holds the quotes.
+- **The window names the message and the main process checks it.** The menu
+  request carries a message id beside the conversation's, and the item is there
+  only when that message is in that conversation. A reply still on its way to
+  Sent has no item. Neither has a selection of several.
+- **A filed conversation is not asked anything.** The mail goes to its project,
+  or else its client. One filed under nothing is asked where, on the page that
+  asks it of an attachment, and the label ends in three periods then. Choosing
+  neither is an answer there and keeps it in Files, which an attachment's
+  question does not allow. The conversation can be filed in the same step, and
+  only once the page is printed, so a mail that cannot be printed changes
+  nothing. An agent has the same as `link_conversation`.
+- **The message afterwards says what is not in the PDF.** "Its attachment is not
+  in the PDF" follows the name and the place. Outlook and Apple Mail leave
+  attachments out of a PDF without a word, and people find out later. They are
+  not kept along on their own: Save all is beside them and asks about a likely
+  version, which a menu item cannot.
+- **Keeping the same mail twice makes a second document**, with a number after
+  its title, as decision 88 has it. Nothing records which message a document
+  came from, and a column for that was not worth a migration.
+
+Read before choosing, on 26 December 2026, as summaries in search results:
+Outlook ([replies missing from a saved message](https://learn.microsoft.com/en-us/answers/questions/5821331/replies-missing-from-message-saved-to-file),
+[printing a whole thread](https://techcommunity.microsoft.com/discussions/outlookgeneral/i-need-to-print-an-entire-email-thread-not-one-email-at-a-time-/4082770),
+[saving as PDF](https://www.ablebits.com/office-addins-blog/save-outlook-email-pdf/)),
+Apple Mail ([attachments missing from the PDF](https://discussions.apple.com/thread/250683051),
+[a thread one by one](https://discussions.apple.com/thread/252728090)),
+Gmail ([printing](https://support.google.com/mail/answer/8255)),
+Front ([printing a message or a conversation](https://help.front.com/en/articles/2409)) and
+HubSpot ([repeated bodies](https://community.hubspot.com/t/rampant-duplication-of-email-bodies-in-back-and-forth-emails/138961),
+[repeated attachments](https://community.hubspot.com/t5/Outlook-Sales-Extension/Duplication-of-Attachments-Outlook-amp-Hubspot-Sales-Tracker/td-p/1232161)).
+
+**What would reverse this:** the owner keeping every message of a conversation
+one after another, which is the sign that a whole conversation should be one
+file, or the same mail being kept twice by mistake, which is the sign that a
+document should remember its message.
+
+## 104. A page is copied whole, or not at all
+
+Fills in decision 82, which gave a page Duplicate and Copy to. What a copy is
+was not written down, and two things about it were wrong: a copy that failed
+halfway left a page with one empty line and some of the pictures, and a picture
+whose file had gone dropped out of the copy without a word.
+
+- **The pictures are copied first and the row is written once, last**
+  (`copyPage` in `services/pages.ts`, `copyInto` in `services/page-images.ts`).
+  The new page's id is made before anything else, because its folder is named
+  after it (decision 68). When a file cannot be copied or the row cannot be
+  written, the new folder is removed and the reason is thrown. If the machine
+  stops in between, what is left is a folder no page names, never a page that
+  is missing half of itself.
+- **The two share no file.** Each picture is a file of its own under a fresh
+  name, so editing or deleting either page, its folder included, does nothing
+  to the other. Sharing one file would save a little room and need a count of
+  who still uses it, and the day that count is wrong a page loses its picture.
+- **A picture whose file has gone keeps its place and its caption.** The copy
+  shows the same line the original does. Refusing, as a document whose only
+  file is gone does, would keep the owner from the words, which are all there.
+- **The status and the date come along**, as they do with a copied file. A page
+  with a title near the 300 characters it may have is shortened to leave room
+  for "(copy)".
+- **Names and places stay as decision 82 has them.** Duplicate stays beside the
+  original as "(copy)", so the two sort together, where "Copy of" in front of
+  the name would sort them apart. Copy to asks where, and keeps the title when
+  it is free there. Google Docs used to put every copy in My Drive, whatever
+  folder the original was in, and later added the choice.
+
+Read before choosing, on 27 December 2026:
+OneNote ([embedded files that do not come along, with only a name left](https://learn.microsoft.com/en-us/answers/questions/5283198/onenote-doesnt-copy-embeded-files)),
+Joplin ([a pasted picture that broke once the note it came from was deleted](https://discourse.joplinapp.org/t/fragility-of-attachments-and-attachment-editing/18871)),
+Google Docs ([choosing where a copy goes](https://workspaceupdates.googleblog.com/2016/07/choose-files-folder-location-when-you.html)) and
+Notion ([what may break in a duplicate, and keeping the original until it is checked](https://www.notion.com/help/transfer-content-to-another-account)).
+Nothing usable was found on how Craft copies a document.
+
+**What would reverse this:** pages with so many large pictures that copying them
+holds up the window, which is the sign the files should be copied off the main
+process, or shared after all.
+
+## 105. Juno ends the Word it started, and only when it can prove it is its own
+
+Amends decisions 77 and 83. A conversion asks for Word through COM, so Word is
+not a child of the script. Stopping the script leaves Word running, hidden, in
+front of a question nobody sees. Microsoft says as much of Office driven by a
+program: it asks in a dialog and waits for as long as it takes. Quitting Juno
+did the same, because Windows ends the script with Juno and not the Word.
+
+What was there ended any Word started for a program since the run began, only
+after the time limit. That could be another program's Word.
+
+- **The program says which process it is, before it opens a file.** Word has no
+  property for it, so it is given a caption nobody else has, the frame with that
+  title is found, and the caption is put back. PowerPoint gives its window's
+  handle. The script writes the id, the start time and the title of an empty
+  frame to its output. One that was running before the script asked is never
+  reported, never quit and never ended.
+- **It is ended after the time limit, after a failure it did not clean up, and
+  when Juno quits.** A quit waits for it, two to six seconds when tried here, and
+  up to eight more for a Word that is still starting and has no id yet.
+- **Two proofs, and a no to either leaves it alone** (`mayEnd` in
+  `services/office-process.ts`). It is the process Juno started: the id, the
+  image, the start time and `/Automation` on its command line. And nothing in it
+  is somebody else's: every frame is empty or shows the copy Juno made, and
+  every other window on screen is a dialog. A window it does not know, a part it
+  cannot read or an id that was never reported is a no. The look holds the
+  process open until the answer, so Windows cannot give the id away in between.
+- **The second proof is the one that matters.** Tried here with Word 16 and
+  PowerPoint 16: a document double clicked while the hidden program runs opens
+  inside it. The script used to quit that program at the end with its questions
+  off, which could have thrown those changes away. It now quits only one that is
+  still hidden and empty, and otherwise turns the questions back on.
+- **The program reads a copy with a random name**, for Convert to PDF as for a
+  preview, so a window named after it is known to be Juno's.
+- **PowerPoint had the same fault and has the same rule.** It is one process per
+  session, but a deck a person opens always has a frame or a slide show, and
+  both are looked for. What cannot be seen is a deck another program opened
+  without a window in the PowerPoint Juno started. Ending it would cost that
+  program its conversion and nobody their typing, so it was accepted.
+
+What stays: a Word that hangs before it can say which process it is, and one
+that is stuck with a person's document in it. The second keeps its questions and
+macros off until it is closed, and the copy it was reading stays in the
+temporary folder. When Juno itself is ended from Task Manager nothing is
+cleaned up.
+
+Read before choosing, on 27 December 2026, as summaries in search results:
+Microsoft on [driving Office unattended](https://support.microsoft.com/help/257757)
+and [the same for Microsoft 365](https://learn.microsoft.com/en-us/office/client-developer/integration/considerations-unattended-automation-office-microsoft-365-for-unattended-rpa),
+[PowerPoint's Quit](https://learn.microsoft.com/en-us/previous-versions/office/developer/office-2003/aa212311(v=office.11)),
+people who [end one Word by its window](https://tek-tips.com/threads/terminating-a-word-process-from-excel-vba.1539001),
+[when a process id is reused](https://devblogs.microsoft.com/oldnewthing/20110107-00/?p=11803), and
+[how a child process ends with its parent](https://docs.libuv.org/en/latest/process.html).
+
+**What would reverse this:** a converter that ships inside the app, as for
+decision 77, or a report of a Word that was ended with somebody's work in it,
+after which Juno would end nothing and say which process to close instead.
+
+## 106. A variable on the canvas is a chip over its token
+
+Amends decision 85, which left variables on the canvas as braces, and carries
+decision 66 there. Drawn in the Figma file first, beside the frame of the
+styled mail editor.
+
+- **The chip is on screen only.** The layout keeps `{{first_name}}`, as every
+  draft and saved design already did, so nothing is converted and the send does
+  what it did. A token becomes a chip when a text is drawn or opened, and every
+  chip becomes its token when the text is written back. The plain composer
+  stores the chip itself; a canvas also has a code view and is read back from
+  HTML, where a token is the form that survives.
+- **It is set in the type of its text.** Family, size, weight and line are the
+  words' own and it wraps as they do, so a line is as high as in the mail. The
+  width is the label's, not the value's: the value depends on who it goes to.
+  Its ground is opaque with an edge, so it reads on any fill, and its colours
+  are the same in both themes because the sheet is.
+- **A chip with no value for this message is amber with a dashed edge.** The
+  send refuses such a message, and the canvas says so before that. In HubSpot a
+  token without a default comes out blank instead.
+- **One character to the keyboard.** An arrow steps over it, Backspace or Delete
+  takes it whole, a click selects it. Bold, a link and a copy take it along. A
+  copy holds the chip as markup and the token as words.
+- **The Variable button is over the canvas, not on the format bar.** That bar
+  scales with the zoom and a heading has none. Its menu lists each variable
+  with what it comes to for this message, hangs clear of the text, and never
+  takes the focus. With a text only selected, it goes at its end.
+- **Typing the token by hand still works** and becomes the chip on the last
+  brace. Undo gives the braces back. Braces that name nothing stay words, and
+  stop the send as before.
+- **A variable in a heading can be sent.** The plain text beside a message has
+  its headings in capitals, tokens included, so `{{FIRST_NAME}}` stopped the
+  send as an unknown name. A known token goes through that conversion as it is.
+
+Read before choosing, in December 2026, as summaries in search
+results: TinyMCE ([merge tags](https://www.tiny.cloud/docs/tinymce/latest/mergetags/)),
+Knak ([pills instead of code](https://help.knak.io/en/articles/6545418-no-code-and-multi-map-merge-tags)),
+Hightouch ([an Insert variable control](https://hightouch.com/docs/native-delivery/personalization)),
+Axios HQ ([a click selects the pill](https://help.axioshq.com/hc/en-us/articles/52613732714899-Personalizing-your-editions-with-Mail-Merge)),
+Litmus ([the icon beside a field](https://help.litmus.com/article/464-use-esp-merge-tags-in-builder)),
+Mailchimp ([formatting inside a tag breaks it](https://quickbooks.intuit.com/learn-support/en-us/help-article/audience-management/troubleshooting-merge-tags/L0hq28rbB_US_en_US)),
+HubSpot ([tokens without a default](https://knowledge.hubspot.com/website-pages/personalize-your-content)) and
+Customer.io ([a panel instead of syntax](https://docs.customer.io/journeys/liquid-visual-editor)).
+
+**What would reverse this:** lines breaking so differently in the mail that the
+canvas misleads, which would ask for the value to be drawn instead of the
+label.

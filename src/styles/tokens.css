@@ -236,6 +236,12 @@
 	--canvas-ink-muted: #5d5e70;
 	--canvas-line: #e3e2ec;
 	--canvas-line-strong: #cbcad8;
+	/* A variable drawn as a chip in a styled mail: the light accent pair, and
+	 * the light warn pair for one with no value yet, on paper that stays light. */
+	--canvas-chip: #ecebf8;
+	--canvas-chip-ink: #4a3fa0;
+	--canvas-chip-empty: #f8efda;
+	--canvas-chip-empty-ink: #7b5510;
 }
 
 :root:not([data-theme="light"]) {
@@ -512,6 +518,10 @@
 	--color-canvas-ink-muted: var(--canvas-ink-muted);
 	--color-canvas-line: var(--canvas-line);
 	--color-canvas-line-strong: var(--canvas-line-strong);
+	--color-canvas-chip: var(--canvas-chip);
+	--color-canvas-chip-ink: var(--canvas-chip-ink);
+	--color-canvas-chip-empty: var(--canvas-chip-empty);
+	--color-canvas-chip-empty-ink: var(--canvas-chip-empty-ink);
 	--color-accent: var(--accent);
 	--color-accent-hover: var(--accent-hover);
 	--color-accent-ink: var(--accent-ink);

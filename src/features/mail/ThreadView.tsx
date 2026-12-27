@@ -34,6 +34,10 @@ type ThreadViewProps = {
 	onChanged: () => void;
 	onNotice: (message: string, action?: { label: string; run: () => void }) => void;
 	onReply: (messageId: string, mode: MailReplyMode) => void;
+	/** Keeps one message as a document. The screen asks where when the conversation is filed under nothing. */
+	onKeep: (messageId: string) => void;
+	/** Goes up when the conversation was filed from outside this view, so it reads itself again. */
+	filedVersion: number;
 	/** Opens a draft, a message waiting for approval or a failed send in the composer. */
 	onEditDraft: (outboxId: string) => void;
 	/** Answering or forwarding something sent from Juno that has not synced back yet. */
@@ -88,6 +92,8 @@ export function ThreadView({
 	onChanged,
 	onNotice,
 	onReply,
+	onKeep,
+	filedVersion,
 	onEditDraft,
 	onReplyOutgoing,
 }: ThreadViewProps) {
@@ -134,7 +140,7 @@ export function ThreadView({
 		return () => {
 			cancelled = true;
 		};
-	}, [threadId, version]);
+	}, [threadId, version, filedVersion]);
 
 	// Opening a conversation reads all of it. A thread is one thing to the person
 	// reading it, so one unread message left behind in it keeps the whole row bold
@@ -361,6 +367,7 @@ export function ThreadView({
 		"file-project": () => setFiling(true),
 		"unfile-project": () => void unfile(),
 		"copy-address": () => void copyOpenAddress(openMessage?.from?.address ?? ""),
+		"keep-document": () => (openMessage ? onKeep(openMessage.id) : undefined),
 	};
 
 	return (
@@ -421,7 +428,7 @@ export function ThreadView({
 							</>
 						) : null}
 						<ActionMenu
-							target={{ kind: "mail", id: summary.id, context: "reader" }}
+							target={{ kind: "mail", id: summary.id, context: "reader", ...(openMessage ? { messageId: openMessage.id } : {}) }}
 							handlers={moreHandlers}
 							ariaLabel="More options"
 							size="dense"

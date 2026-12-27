@@ -62,6 +62,7 @@ import { alignAcross, flowOf, type Across } from "./mail/canvas/sizing";
 import { useCanvasFonts } from "./mail/canvas/use-canvas-fonts";
 import { LoadPicturesNotice } from "../../components/LoadPicturesNotice";
 import { useRemotePictures } from "../../lib/remote-pictures";
+import { useVariableValues } from "./mail/canvas/use-variable-values";
 import { EditorSidebar, type EditorMode } from "./mail/EditorSidebar";
 import { HtmlCodeEditor } from "./mail/HtmlCodeEditor";
 import { findShown } from "../../lib/shown";
@@ -98,6 +99,8 @@ type Fields = {
 
 /** The layouts an undo and a redo go back and forward to. */
 type History = { past: MailLayout[]; future: MailLayout[] };
+
+const NO_ADDRESSES: MailAddress[] = [];
 
 const NO_HISTORY: History = { past: [], future: [] };
 
@@ -414,6 +417,7 @@ export function StyledMailEditor({ draftId, onClose, onDeleted, onDone, closeReq
 	// and the design panel show this; how something looks is changed on it and
 	// folded back by `restyleLayout`, and what is in it is changed on `layout`.
 	const shown = layout ? layoutAt(layout, active) : null;
+	const values = useVariableValues(draft?.to ?? NO_ADDRESSES, savedMessage?.clientId ?? null, savedMessage?.projectId ?? null);
 	const canvasFonts = useCanvasFonts(layout?.fonts ?? []);
 	const remote = useRemotePictures(preview ? preview.html : "");
 	// An undo can take away what was selected. What is gone is not selected.
@@ -953,6 +957,7 @@ export function StyledMailEditor({ draftId, onClose, onDeleted, onDone, closeReq
 							onEdit={(blockId, blockPatch) => onLayout(updateBlock(layout, blockId, blockPatch))}
 							editing={editing}
 							onEditing={setEditing}
+							values={values}
 							onMeasure={onMeasure}
 							onHeight={(minHeight) => onLayout({ ...layout, minHeight })}
 							contentHeight={contentHeight}

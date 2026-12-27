@@ -2,6 +2,30 @@
 
 Newest first. The rules for writing an entry are in `.claude/rules/release-notes.md`.
 
+## 1.5.2
+Released: 2026-12-27
+
+A mail can be kept as a PDF document from its own menu, and a styled mail shows its variables as chips. A copied page is always complete, and Word no longer stays behind after a conversion.
+
+### New
+- Keep as document, in an open mail's "..." menu and the list's right-click menu, keeps that message as a PDF.
+- A mail from a conversation filed under a client or a project goes straight to its Documents tab.
+- For any other mail Juno asks where it goes, and can file the conversation there in the same step.
+- The message afterwards says when the mail had attachments that are not in the PDF.
+- An agent that keeps a mail as a document can file its conversation in the same step.
+- Variable, beside the zoom in a styled mail, puts a first name, date or project in the text you are writing.
+
+### Improvements
+- A variable in a styled mail is a chip instead of braces, and turns amber while it has no value.
+- A copied page keeps the status of the original, as a copied file does.
+
+### Fixes
+- A styled mail with a variable in a heading was refused when you sent it.
+- Copying a page that could not be finished used to leave an incomplete page in the list.
+- A picture whose file is missing used to vanish from a copied page. The copy keeps its place and says it is missing.
+- A Word or PowerPoint that got stuck making a PDF no longer keeps running unseen.
+- A document you open in Word while Juno makes a PDF stays open when Juno is done.
+
 ## 1.5.1
 Released: 2026-12-26
 

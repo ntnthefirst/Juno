@@ -8,7 +8,8 @@
  *   place. **Copy to** does the same into another place. The file is copied on
  *   disk under a name the service builds, keeping its extension; the copy has
  *   one version and none of the original's history, signatures included. A
- *   page is copied with its blocks and its own copies of its pictures.
+ *   page is copied with its blocks and its own copies of its pictures
+ *   (decision 104).
  * - **Rename** changes the title and nothing on disk.
  *
  * A duplicate of a document made from an unreviewed template, while there
@@ -31,6 +32,8 @@ import * as pages from "./pages";
 import { documentStorageDir, fileNameFor, get, toListRow, type DocumentListRow, type DocumentRecord } from "./documents";
 
 const MAX_TITLE = 200;
+/** Room for " (copy 999)" under the 300 characters a page title can have. */
+const MAX_COPIED_TITLE = 285;
 
 function requireDocument(id: string, db: Db) {
 	const row = db
@@ -74,7 +77,7 @@ export async function rename(id: string, title: string, db: Db = getDb()): Promi
 
 /** "Offerte (copy)", or the first of "Offerte (copy 2)" and on that is free in the place. */
 function copyTitle(place: { clientId: string | null; projectId: string | null }, title: string, db: Db): string {
-	const base = `${title} (copy)`;
+	const base = `${title.slice(0, MAX_COPIED_TITLE).trimEnd()} (copy)`;
 	const candidate = availableTitle(place, base, db);
 	return candidate === base ? base : candidate.replace(/\(copy\) \((\d+)\)$/, "(copy $1)");
 }

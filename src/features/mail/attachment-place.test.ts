@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { choiceOf, linkOfferFor } from "./attachment-place";
+import { choiceOf, linkOfferFor, suggestedPlace } from "./attachment-place";
 
 describe("what saving to a place can also file the conversation under", () => {
 	it("offers the project when the conversation is not filed there yet", () => {
@@ -19,5 +19,12 @@ describe("what saving to a place can also file the conversation under", () => {
 		expect(
 			choiceOf({ clientId: "c", clientName: "Claes", projectId: "p", projectName: "Veranda", name: "Veranda", linked: false }),
 		).toEqual({ clientId: "c", projectId: "p" });
+	});
+
+	it("says a place is a guess only when it is one", () => {
+		const place = { clientId: null, clientName: null, projectId: "p", projectName: "Veranda", name: "Veranda", linked: false };
+		expect(suggestedPlace(place)).toBe("This mail looks like part of Veranda. Change it if it is not.");
+		expect(suggestedPlace({ ...place, linked: true })).toBeNull();
+		expect(suggestedPlace(null)).toBeNull();
 	});
 });

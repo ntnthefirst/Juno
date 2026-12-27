@@ -4,8 +4,12 @@
  * of it, and that PowerShell can read it at all, without starting Word.
  */
 import { execFile } from "node:child_process";
-import { describe, expect, it } from "vitest";
-import { POWERPOINT_SCRIPT, WORD_SCRIPT, wordsToStop } from "./word-convert";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, dirname, join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { OfficeWindow, SeenProcess } from "./office-process";
+import { createOfficeConverter, POWERPOINT_SCRIPT, WORD_SCRIPT, WORD_TIMEOUT_MS, type OfficeHost } from "./word-convert";
 
 describe("the PowerPoint script", () => {
 	it("forces macros off before the deck opens, and puts the setting back", () => {
@@ -23,13 +27,7 @@ describe("the PowerPoint script", () => {
 
 	it("quits only a PowerPoint it started, never the person's own", () => {
 		expect(POWERPOINT_SCRIPT).toMatch(/\$ours = \(\$app\.Visible -eq 0\) -and \(\$app\.Presentations\.Count -eq 0\)/);
-		expect(POWERPOINT_SCRIPT).toMatch(/if \(\$ours\) \{ try \{ \$app\.Quit\(\) \}/);
-		const powerpoint = '"C:\\Program Files\\Microsoft Office\\Root\\Office16\\POWERPNT.EXE"';
-		const running = [
-			{ pid: 11, commandLine: `${powerpoint} /AUTOMATION -Embedding` },
-			{ pid: 12, commandLine: `${powerpoint} "C:\\Users\\An\\Voorstel.pptx"` },
-		];
-		expect(wordsToStop(new Set(), running)).toEqual([11]);
+		expect(POWERPOINT_SCRIPT).toMatch(/if \(\(\$app\.Visible -eq 0\) -and \(\$app\.Presentations\.Count -eq 0\)\) \{ \$app\.Quit\(\) \}/);
 	});
 
 	it.runIf(process.platform === "win32")(
@@ -66,16 +64,17 @@ describe("the Word script", () => {
 		);
 	});
 
-	it("stops only a Word started for a program after the run began, never the person's own", () => {
-		const word = '"C:\\Program Files\\Microsoft Office\\Root\\Office16\\WINWORD.EXE"';
-		const running = [
-			{ pid: 10, commandLine: `${word} /Automation -Embedding` },
-			{ pid: 20, commandLine: `${word} /Automation -Embedding` },
-			{ pid: 30, commandLine: word },
-			{ pid: 40, commandLine: `${word} "C:\\Users\\An\\Offerte.docx"` },
-		];
-		expect(wordsToStop(new Set([10]), running)).toEqual([20]);
-		expect(wordsToStop(new Set(), [{ pid: 50, commandLine: `${word} /n` }])).toEqual([]);
+	it("says which process it started before it opens the file, and never one that was running", () => {
+		const report = WORD_SCRIPT.indexOf("JUNO-STARTED");
+		expect(report).toBeGreaterThan(-1);
+		expect(report).toBeLessThan(WORD_SCRIPT.indexOf("$word.Documents.Open("));
+		expect(WORD_SCRIPT.indexOf("$before = ")).toBeLessThan(WORD_SCRIPT.indexOf("New-Object -ComObject"));
+		expect(WORD_SCRIPT).toMatch(/elseif \(\$before -contains \[int\]\$id\) \{ \$ours = \$false \}/);
+	});
+
+	it("does not quit a Word a person has opened a document in meanwhile", () => {
+		expect(WORD_SCRIPT).toMatch(/if \(\(-not \$word\.Visible\) -and \(\$word\.Documents\.Count -eq 0\)\) \{ \$word\.Quit\(\) \}/);
+		expect(WORD_SCRIPT.match(/\.Quit\(\)/g)).toHaveLength(1);
 	});
 
 	it.runIf(process.platform === "win32")(
@@ -95,4 +94,142 @@ describe("the Word script", () => {
 		},
 		60_000,
 	);
+});
+
+/** A stand-in for Windows: one script that behaves as told, and the processes it can see. */
+function fakeHost(script: "works" | "fails" | "hangs", options: { report?: string; seen?: (own: string) => SeenProcess | null } = {}) {
+	const calls = { ended: [] as number[], left: [] as number[], inspected: [] as number[], stopped: 0, started: 0, input: "" };
+	const alive = new Set([4321]);
+	let expire = () => undefined as void;
+	const host: OfficeHost = {
+		start: (_script, env) => {
+			calls.started += 1;
+			calls.input = env.JUNO_WORD_INPUT ?? env.JUNO_POWERPOINT_INPUT ?? "";
+			expect(existsSync(calls.input)).toBe(true);
+			let stop = () => undefined as void;
+			const done = new Promise<void>((resolve, reject) => {
+				stop = () => {
+					calls.stopped += 1;
+					reject(new Error("stopped"));
+				};
+				if (script === "works") resolve();
+				if (script === "fails") reject(new Error("failed"));
+			});
+			return { done, output: () => options.report ?? REPORT, stop: () => stop() };
+		},
+		exists: (pid) => alive.has(pid),
+		inspect: async (pid) => {
+			calls.inspected.push(pid);
+			const seen = (options.seen ?? hidden)(basename(calls.input, ".docx"));
+			if (!seen) return null;
+			return {
+				seen,
+				end: async () => {
+					calls.ended.push(pid);
+					alive.delete(pid);
+				},
+				leave: () => void calls.left.push(pid),
+			};
+		},
+		wait: (ms) => (ms >= WORD_TIMEOUT_MS ? new Promise<void>((resolve) => (expire = resolve)) : Promise.resolve()),
+	};
+	return { host, calls, alive, expire: () => expire() };
+}
+
+const START = "639339325747377782";
+const REPORT = `JUNO-STARTED\t4321\t${START}\t${Buffer.from("Word").toString("base64")}\r\n`;
+
+function hidden(own: string, extra: OfficeWindow[] = []): SeenProcess {
+	return {
+		image: "WINWORD.exe",
+		start: START,
+		commandLine: '"C:\\Program Files\\Microsoft Office\\Root\\Office16\\WINWORD.EXE" /Automation -Embedding',
+		windows: [
+			{ className: "OpusApp", title: `${own}  -  Read-Only - Word`, visible: false },
+			{ className: "OleDdeWndClass", title: "DDE Server Window", visible: false },
+			...extra,
+		],
+	};
+}
+
+describe("a conversion that does not end well", () => {
+	let folder = "";
+	let input = "";
+	beforeEach(() => {
+		folder = mkdtempSync(join(tmpdir(), "juno-test-"));
+		input = join(folder, "Offerte.docx");
+		writeFileSync(input, "a document");
+	});
+	afterEach(() => rmSync(folder, { recursive: true, force: true }));
+
+	it("ends the Word it started when the time is up, after stopping the script", async () => {
+		const { host, calls, expire } = fakeHost("hangs");
+		const work = createOfficeConverter(host).word(input, join(folder, "out.pdf"));
+		const refused = expect(work).rejects.toThrow(/took longer than a minute/);
+		await vi.waitFor(() => expect(calls.started).toBe(1), 10_000);
+		expire();
+		await refused;
+		expect(calls).toMatchObject({ stopped: 1, ended: [4321], left: [] });
+	});
+
+	it("ends it after a failure the script did not clean up", async () => {
+		const { host, calls } = fakeHost("fails");
+		await expect(createOfficeConverter(host).word(input, join(folder, "out.pdf"))).rejects.toThrow(/could not make a PDF/);
+		expect(calls).toMatchObject({ stopped: 0, ended: [4321] });
+	});
+
+	it("does nothing when that Word has already gone", async () => {
+		const { host, calls, alive } = fakeHost("fails");
+		alive.clear();
+		await expect(createOfficeConverter(host).word(input, join(folder, "out.pdf"))).rejects.toThrow();
+		expect(calls).toMatchObject({ inspected: [], ended: [] });
+	});
+
+	it("does nothing when the script never said which process it started", async () => {
+		// A Word that was already open is not reported, so this is that case too.
+		const { host, calls } = fakeHost("fails", { report: "" });
+		await expect(createOfficeConverter(host).word(input, join(folder, "out.pdf"))).rejects.toThrow();
+		expect(calls).toMatchObject({ inspected: [], ended: [] });
+	});
+
+	it("does nothing when the process cannot be read", async () => {
+		const { host, calls } = fakeHost("fails", { seen: () => null });
+		await expect(createOfficeConverter(host).word(input, join(folder, "out.pdf"))).rejects.toThrow(/could not make a PDF/);
+		expect(calls).toMatchObject({ inspected: [4321], ended: [] });
+	});
+
+	it("leaves an id that belongs to another process now", async () => {
+		const { host, calls } = fakeHost("fails", { seen: (own) => ({ ...hidden(own), start: "639339325747377783" }) });
+		await expect(createOfficeConverter(host).word(input, join(folder, "out.pdf"))).rejects.toThrow();
+		expect(calls).toMatchObject({ ended: [], left: [4321] });
+	});
+
+	it("leaves the Word it started when a person opened a document in it", async () => {
+		const theirs = { className: "OpusApp", title: "Contract Jansen - Word", visible: true };
+		const { host, calls } = fakeHost("fails", { seen: (own) => hidden(own, [theirs]) });
+		await expect(createOfficeConverter(host).word(input, join(folder, "out.pdf"))).rejects.toThrow();
+		expect(calls).toMatchObject({ ended: [], left: [4321] });
+	});
+
+	it("looks at nothing after a conversion that worked, and gives the program a copy it removes", async () => {
+		const { host, calls } = fakeHost("works");
+		await createOfficeConverter(host).word(input, join(folder, "out.pdf"));
+		expect(calls).toMatchObject({ inspected: [], ended: [] });
+		expect(basename(calls.input)).toMatch(/^juno-[0-9a-f]{16}\.docx$/);
+		expect(existsSync(dirname(calls.input))).toBe(false);
+		expect(existsSync(input)).toBe(true);
+	});
+
+	it("ends it when Juno quits, and starts nothing that was waiting", async () => {
+		const { host, calls } = fakeHost("hangs");
+		const converter = createOfficeConverter(host);
+		const first = expect(converter.word(input, join(folder, "one.pdf"))).rejects.toThrow(/Juno is closing/);
+		const second = expect(converter.word(input, join(folder, "two.pdf"))).rejects.toThrow(/Juno is closing/);
+		await vi.waitFor(() => expect(calls.started).toBe(1), 10_000);
+		expect(converter.busy()).toBe(true);
+		await converter.close();
+		await Promise.all([first, second]);
+		expect(converter.busy()).toBe(false);
+		expect(calls).toMatchObject({ started: 1, stopped: 1, ended: [4321] });
+	});
 });

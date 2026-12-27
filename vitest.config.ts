@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 
 /**
@@ -7,6 +8,8 @@ import { defineConfig } from "vitest/config";
  * See the `test` script in package.json.
  */
 export default defineConfig({
+	// The one alias the renderer has, so a test can load what a screen loads.
+	resolve: { alias: { "@shared": fileURLToPath(new URL("./electron/shared", import.meta.url)) } },
 	test: {
 		include: ["electron/**/*.test.ts", "src/**/*.test.ts"],
 		// dist-electron holds compiled copies of the same tests. Collecting those

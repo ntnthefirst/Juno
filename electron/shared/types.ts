@@ -2230,13 +2230,19 @@ export interface KeepMessageInput {
 	title?: string;
 	/** Also keep the message's attachments as documents of their own, in the same place. */
 	includeAttachments?: boolean;
+	/** Also file the conversation under the project (or link it to the client) the mail is kept under. */
+	linkThread?: boolean;
 }
 
 export interface KeepMessageResult {
 	/** The document the mail became, without its body. */
 	document: Omit<DocumentRecord, "bodyHtml">;
+	/** The conversation it came from, as it is filed now. */
+	thread: MailThreadSummary;
 	/** What became of each attachment, when they were asked for and the message has any. */
 	attachments: SaveThreadAttachmentsResult | null;
+	/** How many attachments the message has that were not asked for. They are not in the PDF. */
+	attachmentsLeftOut: number;
 	/** Pictures the message only pointed at, which are not in the PDF. */
 	remoteImagesLeftOut: number;
 }

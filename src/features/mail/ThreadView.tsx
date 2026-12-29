@@ -18,6 +18,9 @@ import { MessageView } from "./MessageView";
 import { ConversationPanel, type ThreadEntry } from "./ConversationPanel";
 import { OutgoingMessageView } from "./OutgoingMessageView";
 import { CardSkeleton } from "../../components/CardSkeleton";
+import { formatMoment } from "@shared/mail-times";
+import { FollowupLine } from "./FollowupLine";
+import { snoozeHandlers, type SnoozeRequest } from "./snooze-handlers";
 
 type ThreadViewProps = {
 	threadId: string;
@@ -42,6 +45,8 @@ type ThreadViewProps = {
 	onEditDraft: (outboxId: string) => void;
 	/** Answering or forwarding something sent from Juno that has not synced back yet. */
 	onReplyOutgoing: (outboxId: string, mode: MailReplyMode) => void;
+	/** Puts the conversation away until later, or brings it back. */
+	onSnooze: (request: SnoozeRequest) => void;
 };
 
 const OVERVIEW_KEY = "juno.mail.conversation-open";
@@ -96,6 +101,7 @@ export function ThreadView({
 	filedVersion,
 	onEditDraft,
 	onReplyOutgoing,
+	onSnooze,
 }: ThreadViewProps) {
 	const [load, setLoad] = useState<Load>({ status: "loading" });
 	const [linking, setLinking] = useState(false);
@@ -165,6 +171,11 @@ export function ThreadView({
 			.catch(() => undefined);
 	}, [load, threadId]);
 
+	// Opening a conversation that came back from a snooze takes its mark off.
+	useEffect(() => {
+		window.juno.mail.threads.seenReturn(threadId).catch(() => undefined);
+	}, [threadId]);
+
 	// A reply to this thread moving from queued to sent, or being sent from
 	// another window, changes what the reader lists as outgoing.
 	useEffect(
@@ -200,6 +211,15 @@ export function ThreadView({
 	function refresh() {
 		setVersion((v) => v + 1);
 		onChanged();
+	}
+
+	async function stopWaiting(watchId: string) {
+		try {
+			await window.juno.mail.watches.stop(watchId);
+			refresh();
+		} catch (cause: unknown) {
+			onNotice(messageOf(cause));
+		}
 	}
 
 	async function unfile() {
@@ -249,7 +269,7 @@ export function ThreadView({
 		);
 	}
 
-	const { summary, messages, outgoing } = load.thread;
+	const { summary, messages, outgoing, watch } = load.thread;
 	const entries = interleave(messages, outgoing);
 
 	// Open the message the clicked row stood for. Keep the current choice across
@@ -358,6 +378,7 @@ export function ThreadView({
 	// The "..." is the platform's menu for this conversation (decision 59). Each
 	// answer is one of the things this view already does to the message in view.
 	const moreHandlers: MenuHandlers = {
+		...snoozeHandlers(onSnooze),
 		archive: () => void fileOpen("archive"),
 		"mark-unread": () => void markOpen({ seen: false }),
 		move: () => void chooseFolder(),
@@ -488,6 +509,17 @@ export function ThreadView({
 							</button>
 						) : null}
 					</div>
+				) : null}
+				{summary.snoozedUntil ? (
+					<FollowupLine icon="clock" text={`Snoozed until ${formatMoment(summary.snoozedUntil)}`} action="Wake now" onAction={() => onSnooze("wake")} />
+				) : null}
+				{watch ? (
+					<FollowupLine
+						icon="reminders"
+						text={`Waiting for a reply until ${formatMoment(watch.deadline)}`}
+						action="Stop waiting"
+						onAction={() => void stopWaiting(watch.id)}
+					/>
 				) : null}
 				<div className="h-3" />
 			</div>

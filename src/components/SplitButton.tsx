@@ -10,6 +10,10 @@ type SplitButtonProps = {
 	/** Spoken name of the chevron: "More ways to sign". */
 	menuLabel: string;
 	disabled?: boolean;
+	/** Hangs the menu under the button, for one that is not in a page footer. */
+	below?: boolean;
+	/** A line under the menu's items. */
+	note?: string;
 };
 
 /**
@@ -17,7 +21,7 @@ type SplitButtonProps = {
  * thing in one press, and the chevron opens the less usual ones, so the common
  * case costs nothing and the rare one is still one click away.
  */
-export function SplitButton({ label, onClick, items, menuLabel, disabled = false }: SplitButtonProps) {
+export function SplitButton({ label, onClick, items, menuLabel, disabled = false, below = false, note }: SplitButtonProps) {
 	const chevron = useRef<HTMLButtonElement>(null);
 	const [at, setAt] = useState<{ x: number; y: number } | null>(null);
 
@@ -25,7 +29,7 @@ export function SplitButton({ label, onClick, items, menuLabel, disabled = false
 		const box = chevron.current?.getBoundingClientRect();
 		// Hung above the button, right edges aligned: a split button lives in a
 		// page footer, where below is the edge of the window.
-		if (box) setAt({ x: box.right, y: box.top - 4 });
+		if (box) setAt({ x: box.right, y: below ? box.bottom + 4 : box.top - 4 });
 	}
 
 	const part =
@@ -58,7 +62,8 @@ export function SplitButton({ label, onClick, items, menuLabel, disabled = false
 						chevron.current?.focus();
 					}}
 					ariaLabel={menuLabel}
-					anchor="bottom-right"
+					anchor={below ? "top-right" : "bottom-right"}
+					note={note}
 				/>
 			) : null}
 		</div>

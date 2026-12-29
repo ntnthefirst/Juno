@@ -4147,3 +4147,36 @@ Customer.io ([a panel instead of syntax](https://docs.customer.io/journeys/liqui
 **What would reverse this:** lines breaking so differently in the mail that the
 canvas misleads, which would ask for the value to be drawn instead of the
 label.
+
+## 107. The modes stay open, a file is selected before it is opened, and a popup holds its ground
+
+Amends decisions 30, 92 and 97, on the owner's word after using 1.5.2 daily.
+
+- **All five modes are always on show.** Decision 92 folded the row to the
+  mode on show and unrolled it under the pointer. In use the unrolled row lay
+  over the screen's own controls beside it (Month, Week and Agenda in
+  Calendar), and whether a press reached a mode depended on where the pointer
+  had been a moment before. The row no longer folds: nothing lies over
+  anything and the first press is always taken. The pill, the rail, the names
+  from 1280px and the drop on Clients and Projects are as they were.
+- **A click selects a file, a double click opens it.** Decision 97 opened the
+  preview on one click, so choosing a file to move, copy or delete it meant
+  opening it first. A click now selects, Ctrl and Shift select more, and a
+  double click, Space or Enter open the preview in Juno. Never in another
+  app: that part of decision 97 stands.
+- **The document list has no card around it.** The column headers and the one
+  line under them are all the framing it has. The Versions column is gone; a
+  document with more than one version says so beside its name.
+- **Editing a reminder is a popup** (`features/reminders/ReminderForm.tsx`,
+  opened with `editReminder` from `reminder-editor.ts` and drawn once by the
+  shell). A reminder is a handful of fields about the screen behind it, and a
+  page took that screen away. Decision 30 stands for everything larger.
+- **A popup does not close on a press outside it.** It blinks (`nudge` in
+  `lib/motion.ts`) and keeps what was typed. Escape and its own buttons close
+  it.
+- **A day in the month takes a double click and a right click anywhere on
+  it.** Only its padding answered before, so a day with something in it
+  could not be added to from its middle.
+
+**What would reverse this:** a title bar too narrow for five modes and a
+screen's own controls at the smallest window Juno supports.

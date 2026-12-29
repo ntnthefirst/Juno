@@ -11,7 +11,7 @@ import {
 import { stagger } from "../../lib/motion";
 import { bandSelection, startBand } from "../../lib/band-select";
 import { DRAG_TYPE, encodeDrag, type DragPayload } from "./drop-routing";
-import type { ExplorerItem, ExplorerSort, SortColumn, WhereColumn } from "./explorer-items";
+import type { DateColumn, ExplorerItem, ExplorerSort, SortColumn, WhereColumn } from "./explorer-items";
 import { ExplorerRow } from "./ExplorerRow";
 import { ExplorerTile } from "./ExplorerTile";
 
@@ -30,6 +30,8 @@ type ExplorerViewProps = {
 	 * from everywhere, or which project, for a client's documents.
 	 */
 	whereColumn?: WhereColumn | null;
+	/** Which date the list shows. "added" is not a column to sort by. */
+	dateColumn?: DateColumn;
 	renamingKey: string | null;
 	onRename: (item: ExplorerItem, name: string) => void;
 	onRenameEnd: () => void;
@@ -114,6 +116,7 @@ export function ExplorerView({
 	sort,
 	onSort,
 	whereColumn = null,
+	dateColumn = "modified",
 	renamingKey,
 	onRename,
 	onRenameEnd,
@@ -303,9 +306,13 @@ export function ExplorerView({
 	}
 
 	const grid = columnsFor(whereColumn !== null);
+	const dated =
+		dateColumn === "added"
+			? HEADERS.map((header) => (header.column === "modified" ? { label: "Added", column: null } : header))
+			: HEADERS;
 	const headers = whereColumn
-		? [HEADERS[0]!, { label: whereColumn === "project" ? "Project" : "Where", column: null }, ...HEADERS.slice(1)]
-		: HEADERS;
+		? [dated[0]!, { label: whereColumn === "project" ? "Project" : "Where", column: null }, ...dated.slice(1)]
+		: dated;
 
 	const listbox = {
 		ref: container,
@@ -394,6 +401,7 @@ export function ExplorerView({
 								onRenameEnd={onRenameEnd}
 								statusLabels={statusLabels}
 								whereColumn={whereColumn}
+								dateColumn={dateColumn}
 							/>
 						))}
 					</div>

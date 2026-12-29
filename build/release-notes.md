@@ -2,31 +2,33 @@
 
 Newest first. The rules for writing an entry are in `.claude/rules/release-notes.md`.
 
-## 1.5.7
-Released: 2026-12-29
+## 1.5.8
+Released: 2026-12-30
 
-An event can carry a meeting link and guests, and the guests are invited by mail.
+Juno opens with no setup, events invite guests by mail, each mail account has its own signature, and you can keep track of what clients owe.
 
 ### New
+- A first start opens Juno straight away. Your details, theme, lock and mail accounts are set in Settings when you want.
 - An event has a Meeting link field. Paste a Teams, Meet or Zoom link and the event shows a Join button.
-- An event has Guests. Save and invite mails them an invitation their own calendar understands.
-- When a guest answers, the event shows Accepted, Declined or Maybe beside their name.
-- Deleting an event with invited guests asks whether to tell them.
-- An agent can add guests and ask to invite them. The invitation waits for your yes.
+- An event has Guests. Save and invite mails them an invitation their own calendar understands, and shows their answer.
+- Each mail account has its own signature, added under new messages, replies and forwards from that account.
+- Each mail account can have a picture, shown in Juno only, and a Change password button with a link to your provider.
+- A project keeps Amounts due: what a client owes, until when, and whether it was paid.
+- Draft a reminder, on an amount due, writes a Dutch payment reminder in three tones for you to read and send.
+- The reminders bell lists overdue payments, with the client, the amount and the days late.
+- VAT returns, under Settings, Your business, Accounting, reminds you before each Belgian or Dutch filing date.
+- Files lists what was not sent to the accountant in a quarter, from its "..." menu, with Send all.
+- A client's mobile number has a button that opens a WhatsApp chat.
+- An agent can add guests, ask to invite them, and keep and read amounts due. Invitations wait for your yes.
 
 ### Improvements
-- A meeting link in a calendar you import or subscribe to is picked up, and shows Join.
-
-## 1.5.6
-Released: 2026-12-29
-
-Juno opens ready to use. The setup questions are gone, and everything they asked is in Settings.
-
-### Improvements
-- A first start opens Juno straight away, with nothing to fill in first.
-- Your name, business details, theme, lock and mail accounts are set in Settings whenever you want.
 - An empty Mail, Projects, Files or agenda says what to do and has one button that does it.
 - Show the walkthrough, under Settings, Help and about, starts the tour when you ask for it.
+- A meeting link in a calendar you import or subscribe to is picked up, and shows Join.
+- The From field of a message shows each account's picture.
+
+### Fixes
+- Changing the From account of a draft that had already been saved was ignored.
 
 ## 1.5.5
 Released: 2026-12-29

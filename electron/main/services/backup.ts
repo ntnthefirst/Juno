@@ -17,8 +17,8 @@
  * window code, and a plain Node test can drive the whole thing.
  */
 import { DatabaseSync } from "node:sqlite";
-import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
-import { basename, join } from "node:path";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
+import { basename, join, resolve } from "node:path";
 import type { BackupInfo } from "../../shared/types";
 import { pendingMigrations } from "../db/migrate";
 import type { ShimDatabase } from "../db/node-sqlite-shim";
@@ -90,13 +90,20 @@ function describe(path: string): BackupInfo {
 }
 
 export async function create(): Promise<BackupInfo> {
+	return snapshot();
+}
+
+/** `keep` is a file that is about to be restored, so it is neither overwritten nor pruned. */
+async function snapshot(keep?: string): Promise<BackupInfo> {
 	const source = liveDatabase();
 	if (!existsSync(source)) {
 		throw new Error("There is no database to back up yet.");
 	}
 
 	const folder = backupsFolder();
-	const target = join(folder, `${PREFIX}${stamp(new Date())}${SUFFIX}`);
+	const at = stamp(new Date());
+	let target = join(folder, `${PREFIX}${at}${SUFFIX}`);
+	if (keep && resolve(target) === resolve(keep)) target = join(folder, `${PREFIX}${at}-2${SUFFIX}`);
 	if (existsSync(target)) rmSync(target);
 
 	// A second connection to the same file. WAL allows it, and it means a backup
@@ -108,7 +115,7 @@ export async function create(): Promise<BackupInfo> {
 		handle.close();
 	}
 
-	await prune();
+	await prune(keep);
 	return describe(target);
 }
 
@@ -160,7 +167,7 @@ export async function list(): Promise<BackupInfo[]> {
 		.sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.path.localeCompare(a.path));
 }
 
-async function prune(): Promise<number> {
+async function prune(keep?: string): Promise<number> {
 	// Pre-update copies have their own keep-3 rule and are not counted here, so a
 	// run of manual backups cannot push out the copy taken before the last update.
 	const all = (await list()).filter(
@@ -168,6 +175,7 @@ async function prune(): Promise<number> {
 	);
 	let removed = 0;
 	for (const backup of all.slice(KEEP)) {
+		if (keep && resolve(backup.path) === resolve(keep)) continue;
 		rmSync(backup.path, { force: true });
 		removed++;
 	}
@@ -223,12 +231,21 @@ export async function restore(path: string): Promise<void> {
 	if (existsSync(target)) {
 		// A safety copy first. A restore that turns out to be the wrong file is
 		// otherwise unrecoverable.
-		await create();
+		await snapshot(path);
 	}
 
-	closeHook?.();
-
-	copyFileSync(path, target);
+	// Copied beside the live file while it is still open, so a full disk or a
+	// missing source fails with the database untouched. After the close only a
+	// rename is left.
+	const staged = `${target}.restore`;
+	try {
+		copyFileSync(path, staged);
+		validate(staged);
+		closeHook?.();
+		renameSync(staged, target);
+	} finally {
+		rmSync(staged, { force: true });
+	}
 	// The WAL and shm files describe the database that was just replaced. Left in
 	// place, SQLite would apply them over the restored file and corrupt it.
 	for (const sidecar of [`${target}-wal`, `${target}-shm`]) {

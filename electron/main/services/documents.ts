@@ -6,13 +6,13 @@
  * has to still read the way it read when it was sent, even after the client
  * data it quoted has changed.
  */
-import { and, desc, eq, gte, exists, isNotNull, isNull, lt, ne, notExists } from "drizzle-orm";
+import { and, desc, eq, gte, exists, isNotNull, isNull, lt, ne, notExists, or } from "drizzle-orm";
 import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import type { DayPeriod, DocumentLatestVersion, DocumentSourceKind } from "../../shared/types";
 import { getDb, type Db } from "../db";
 import { now } from "../db/columns";
-import { accountantHandoffs, clients, documents, documentVersions, projects } from "../db/schema";
+import { accountantHandoffs, clients, documents, documentVersions, mailOutbox, projects } from "../db/schema";
 import { resolveOwner } from "./document-owner";
 import * as versions from "./document-versions";
 import { isPdfMediaType, safeExtensionOf } from "./file-kind";
@@ -191,7 +191,17 @@ function notSentFilter(period: DayPeriod | undefined, db: Db) {
 				.where(
 					and(
 						eq(accountantHandoffs.documentId, documents.id),
-						isNotNull(accountantHandoffs.sentAt),
+						// One still in the outbox counts too, or Send all pressed twice would
+						// mail a file twice. One whose mail was thrown away does not.
+						or(
+							isNotNull(accountantHandoffs.sentAt),
+							exists(
+								db
+									.select({ id: mailOutbox.id })
+									.from(mailOutbox)
+									.where(and(eq(mailOutbox.id, accountantHandoffs.outboxMessageId), isNull(mailOutbox.deletedAt))),
+							),
+						),
 						isNull(accountantHandoffs.deletedAt),
 					),
 				),

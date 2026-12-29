@@ -226,7 +226,7 @@ describe("sending", () => {
 });
 
 describe("what has not been sent", () => {
-	it("filters the documents of a period, counting only mail that went", async () => {
+	it("filters the documents of a period, leaving out what went and what is on its way", async () => {
 		await accountantSet();
 		const gone = await document("Gone");
 		const waiting = await document("Waiting");
@@ -246,7 +246,8 @@ describe("what has not been sent", () => {
 		db.update(documentsTable).set({ createdAt: "2026-02-01T10:00:00.000Z" }).where(eq(documentsTable.id, page.document.id)).run();
 
 		const rows = await documents.list({ notSentToAccountant: { from: "2026-01-01", to: "2026-03-31" }, withBody: false }, db);
-		expect(rows.map((row) => row.title)).toEqual(["Waiting", "Never"]);
+		// "Waiting" is in the outbox, so it is on its way and not asked for again.
+		expect(rows.map((row) => row.title)).toEqual(["Never"]);
 		await expect(documents.list({ notSentToAccountant: { from: "2026", to: "" } }, db)).rejects.toThrow(/YYYY-MM-DD/);
 	});
 });

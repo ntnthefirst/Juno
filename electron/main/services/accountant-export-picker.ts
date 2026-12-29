@@ -1,7 +1,7 @@
 /** The folder dialog for the period export, kept apart so the rules stay testable. */
 import { dialog, type BrowserWindow } from "electron";
 import type { AccountantExportQuery, AccountantExportResult } from "../../shared/types";
-import * as exports from "./accountant-export";
+import * as periodExport from "./accountant-export";
 import { periodBounds } from "./period";
 
 /** Null when the dialog is cancelled, which is not an error. */
@@ -17,5 +17,5 @@ export async function exportPeriod(
 	};
 	const result = parent ? await dialog.showOpenDialog(parent, options) : await dialog.showOpenDialog(options);
 	if (result.canceled || result.filePaths.length === 0) return null;
-	return exports.writeZip(result.filePaths[0]!, query);
+	return periodExport.writeZip(result.filePaths[0]!, query);
 }

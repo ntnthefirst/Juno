@@ -515,7 +515,7 @@ if (!app.requestSingleInstanceLock()) {
 									{ name: "projects", nav: "projects", text: ["No projects yet"] },
 									{ name: "reminders", nav: null, text: [] },
 									{ name: "files", nav: "files", text: ["No files yet", "Add files"] },
-									{ name: "mail", nav: "mail", text: ["No mail accounts yet"] },
+									{ name: "mail", nav: "mail", text: ["No mail accounts yet", "Add a mail account"] },
 								];
 								for (const step of emptyChecks) {
 									const reached = await window.webContents.executeJavaScript(
@@ -565,6 +565,25 @@ if (!app.requestSingleInstanceLock()) {
 								await window.webContents.executeJavaScript(
 									`document.documentElement.removeAttribute("data-theme"); document.querySelector("nav button[data-nav=mail]")?.click()`,
 								);
+								// The mail button opens settings straight on the account form.
+								await window.webContents.executeJavaScript(
+									`(async () => {
+										await new Promise((r) => setTimeout(r, 900));
+										[...document.querySelectorAll("main[data-shown] button")].find((el) => el.textContent.trim() === "Add a mail account")?.click();
+									})()`,
+								);
+								const { closeSettingsWindow, getSettingsWindow } = await import("./main/windows");
+								let accountForm = "";
+								for (let wait = 0; wait < 40 && !accountForm.includes("Add mail account"); wait++) {
+									await new Promise((r) => setTimeout(r, 250));
+									const opened = getSettingsWindow();
+									if (!opened || opened.webContents.isLoading()) continue;
+									accountForm = (await opened.webContents.executeJavaScript(`document.body.textContent`)) as string;
+								}
+								if (!accountForm.includes("Add mail account"))
+									throw new Error("Smoke: Add a mail account did not open the account form");
+								closeSettingsWindow();
+								await new Promise((r) => setTimeout(r, 500));
 								console.log("SMOKE_DEMO empty states=ok");
 							}
 

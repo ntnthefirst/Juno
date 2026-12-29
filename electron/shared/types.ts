@@ -682,6 +682,7 @@ export type SettingsSection = "general" | "business" | "mail" | "documents" | "s
  */
 export type SettingsTarget =
 	| { kind: "add-calendar" }
+	| { kind: "add-account" }
 	| { kind: "new-rule"; accountId: string }
 	| { kind: "blocks" }
 	| { kind: "block"; blockId: string }

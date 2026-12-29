@@ -76,7 +76,7 @@ export const PAGES: SettingsPage[] = [
 
 	{ id: "details", group: "business", label: "Your details", anchors: ["owner-details"], solo: true },
 	{ id: "contact", group: "business", label: "Emails and phones", anchors: ["owner-emails", "owner-phones"], solo: false },
-	{ id: "accounting", group: "business", label: "Accounting", anchors: ["accountant", "accounting"], solo: false },
+	{ id: "accounting", group: "business", label: "Accounting", anchors: ["accountant", "accounting", "vat-returns"], solo: false },
 
 	{ id: "accounts", group: "mail", label: "Accounts", anchors: ["mail-accounts", "mail-sender", "calendar-subscriptions", "mail-rules", "mail-rule-history", "mail-folders", "removed-accounts"], solo: false },
 	{ id: "writing", group: "mail", label: "Writing", anchors: ["mail-writing", "mail-spelling", "mail-dictionary"], solo: false },

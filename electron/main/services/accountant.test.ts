@@ -22,6 +22,7 @@ import * as accounts from "./mail-accounts";
 import { configureCredentialStore, MemoryCredentialStore } from "./mail-credentials";
 import * as outbox from "./mail-outbox";
 import * as outboxFiles from "./mail-outbox-files";
+import * as pages from "./pages";
 import * as sender from "./mail-send";
 import { configureMailThreads } from "./mail-threads";
 import { configureMailTransport, type OutgoingMessage } from "./mail-transport";
@@ -240,6 +241,9 @@ describe("what has not been sent", () => {
 		await accountant.send({ documentIds: [gone.id] }, db);
 		await sender.processQueue(db);
 		await accountant.send({ documentIds: [waiting.id] }, db);
+		// A page has no file to send, so it is not owed to anybody.
+		const page = await pages.create({ title: "Notes" }, db);
+		db.update(documentsTable).set({ createdAt: "2026-02-01T10:00:00.000Z" }).where(eq(documentsTable.id, page.document.id)).run();
 
 		const rows = await documents.list({ notSentToAccountant: { from: "2026-01-01", to: "2026-03-31" }, withBody: false }, db);
 		expect(rows.map((row) => row.title)).toEqual(["Waiting", "Never"]);

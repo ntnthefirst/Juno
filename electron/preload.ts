@@ -287,6 +287,8 @@ const api: JunoApi = {
 		},
 		getAccountingTool: () => call("settings.getAccountingTool"),
 		setAccountingTool: (patch) => call("settings.setAccountingTool", patch),
+		getVatReturns: () => call("settings.getVatReturns"),
+		setVatReturns: (patch) => call("settings.setVatReturns", patch),
 		getOwner: () => call("settings.getOwner"),
 		setOwner: (patch) => call("settings.setOwner", patch),
 		addOwnerEmail: (input) => call("settings.addOwnerEmail", input),

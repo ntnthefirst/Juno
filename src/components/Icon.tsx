@@ -24,6 +24,7 @@ import {
 	BookOpenIcon,
 	BuildingOffice2Icon,
 	CalendarDaysIcon,
+	ChatBubbleOvalLeftIcon,
 	CheckIcon,
 	ChevronDownIcon,
 	ChevronLeftIcon,
@@ -159,6 +160,7 @@ export type IconName =
 	| "export"
 	| "outbox"
 	| "phone"
+	| "chat"
 	| "address"
 	| "chevron-down"
 	| "chevron-left"
@@ -552,6 +554,7 @@ const ICONS: Record<IconName, Glyph> = {
 	export: ArrowDownTrayIcon,
 	outbox: DRAWN.outbox,
 	phone: PhoneIcon,
+	chat: ChatBubbleOvalLeftIcon,
 	address: MapPinIcon,
 	"chevron-down": ChevronDownIcon,
 	"chevron-left": ChevronLeftIcon,

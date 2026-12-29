@@ -29,6 +29,7 @@ import {
 	normalisePermissions,
 } from "../../shared/agent-permissions";
 import { DEFAULT_NEW_NOTE_ACCELERATOR, normaliseAccelerator } from "../../shared/accelerator";
+import { VAT_REMIND_DEFAULT, VAT_REMIND_MAX, VAT_REMIND_MIN, VAT_SCHEMES, type VatSettings } from "../../shared/vat";
 import type {
 	AccountantSettings,
 	AccountantSettingsPatch,
@@ -87,6 +88,7 @@ const OWNER_SCALARS = (Object.keys(DEFAULT_OWNER) as (keyof OwnerProfile)[]).fil
 
 const DEFAULT_ACCOUNTING: AccountingTool = { name: "", url: "" };
 const DEFAULT_ACCOUNTANT: AccountantSettings = { email: "", label: "", accountId: null };
+const DEFAULT_VAT: VatSettings = { scheme: "off", remindDays: VAT_REMIND_DEFAULT };
 
 /**
  * A grid with medium covers, newest first. Projects are the one screen where a
@@ -172,6 +174,7 @@ const DEFAULTS: AppSettings = {
 	documentsFolder: null,
 	accountingTool: DEFAULT_ACCOUNTING,
 	accountant: DEFAULT_ACCOUNTANT,
+	vatReturns: DEFAULT_VAT,
 	lastNotifiedOn: null,
 	projectsView: DEFAULT_PROJECTS_VIEW,
 	updates: DEFAULT_UPDATES,
@@ -295,6 +298,7 @@ function normalise(raw: unknown): AppSettings {
 			lock: { ...DEFAULT_LOCK },
 			owner: { ...DEFAULT_OWNER },
 			accountant: { ...DEFAULT_ACCOUNTANT },
+			vatReturns: { ...DEFAULT_VAT },
 			projectsView: { ...DEFAULT_PROJECTS_VIEW },
 			updates: { ...DEFAULT_UPDATES },
 			mcpServer: { ...DEFAULT_MCP_SERVER },
@@ -360,6 +364,7 @@ function normalise(raw: unknown): AppSettings {
 			url: str(isRecord(raw.accountingTool) ? raw.accountingTool.url : undefined, ""),
 		},
 		accountant: normaliseAccountant(raw.accountant),
+		vatReturns: normaliseVat(raw.vatReturns),
 		projectsView: normaliseProjectsView(raw.projectsView),
 		updates: normaliseUpdates(raw.updates),
 		mcpServer: normaliseMcpServer(raw.mcpServer),
@@ -377,6 +382,14 @@ function normaliseAccountant(raw: unknown): AccountantSettings {
 		email: str(accountant.email, ""),
 		label: str(accountant.label, ""),
 		accountId: typeof accountant.accountId === "string" && accountant.accountId ? accountant.accountId : null,
+	};
+}
+
+function normaliseVat(raw: unknown): VatSettings {
+	const vat = isRecord(raw) ? raw : {};
+	return {
+		scheme: oneOf(vat.scheme, VAT_SCHEMES, DEFAULT_VAT.scheme),
+		remindDays: Math.min(VAT_REMIND_MAX, Math.max(VAT_REMIND_MIN, int(vat.remindDays, DEFAULT_VAT.remindDays))),
 	};
 }
 
@@ -837,6 +850,17 @@ export async function setAccountant(patch: AccountantSettingsPatch): Promise<Acc
 	const current = read();
 	const next = normaliseAccountant({ ...current.accountant, ...patch });
 	return { ...write({ ...current, accountant: next }).accountant };
+}
+
+export async function getVatReturns(): Promise<VatSettings> {
+	return { ...read().vatReturns };
+}
+
+/** Stored as given, clamped. The rules and the reminder are services/vat-reminders.ts. */
+export async function setVatReturns(patch: Partial<VatSettings>): Promise<VatSettings> {
+	const current = read();
+	const next = normaliseVat({ ...current.vatReturns, ...patch });
+	return { ...write({ ...current, vatReturns: next }).vatReturns };
 }
 
 export async function getSignaturePath(): Promise<string | null> {

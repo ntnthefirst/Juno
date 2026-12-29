@@ -13,6 +13,9 @@ export function documentItem(record: DocumentRecord): ExplorerItem {
 	return { kind: "document", key: documentKey(record.id), record };
 }
 
+/** The date a list shows: when a file last changed, or when it was added to Juno. */
+export type DateColumn = "modified" | "added";
+
 /** The extra column of a list: where each document is kept, or which of the client's projects it is under. */
 export type WhereColumn = "where" | "project";
 

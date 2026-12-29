@@ -199,6 +199,8 @@ function special(toolName: string, args: Record<string, unknown>, db: Db): strin
 			return "Change your own details";
 		case "settings.set_theme":
 			return "Change the theme";
+		case "settings.set_vat_returns":
+			return "Change the VAT return reminders";
 		case "settings.add_owner_email":
 		case "settings.update_owner_email":
 		case "settings.remove_owner_email":

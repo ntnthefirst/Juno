@@ -35,6 +35,8 @@ import { ContextMenu, MenuButton, type MenuItem } from "../../components/Menu";
 import { DocumentsPanel } from "../documents/DocumentsPanel";
 import type { DocumentTakeoverRequest } from "../documents/DocumentTakeover";
 import { messageOf } from "../../lib/errors";
+import { countryOfClient, whatsappUrl } from "@shared/whatsapp";
+import { WhatsAppButton } from "./WhatsAppButton";
 import { openEditRecord, openNewRecord } from "../../lib/new-record";
 import { requestOpen } from "../../lib/open-entity";
 import { statusTextClass } from "../../lib/status-tone";
@@ -504,6 +506,7 @@ export function ClientDetail({
 				/>
 				<ContactsSection
 					contacts={contacts}
+					country={countryOfClient(primaryAddress?.country ?? addresses[0]?.country, client.vatNumber)}
 					onAdd={() => onEditContact(null)}
 					onEdit={onEditContact}
 					onMakePrimary={(id) => void makeContactPrimary(id)}
@@ -776,6 +779,8 @@ function StatusMenuButton({ clientName, status, options, onChange }: StatusMenuB
 
 type ContactsSectionProps = {
 	contacts: Contact[];
+	/** The client's country, which a national phone number is read by. */
+	country: string;
 	onAdd: () => void;
 	onEdit: (contact: Contact) => void;
 	onMakePrimary: (id: string) => void;
@@ -787,7 +792,9 @@ type ContactsSectionProps = {
  * role, email and phone under it. A click opens the contact's form; hovering
  * offers Make primary and remove, as the values above do.
  */
-function ContactsSection({ contacts, onAdd, onEdit, onMakePrimary, onRemove }: ContactsSectionProps) {
+function ContactsSection({ contacts, country, onAdd, onEdit, onMakePrimary, onRemove }: ContactsSectionProps) {
+	const [problem, setProblem] = useState<string | null>(null);
+
 	return (
 		<section>
 			<div className="mb-2 flex items-center justify-between gap-4">
@@ -807,6 +814,7 @@ function ContactsSection({ contacts, onAdd, onEdit, onMakePrimary, onRemove }: C
 				<ul>
 					{contacts.map((contact) => {
 						const meta = [contact.role, contact.email, contact.phone].filter(Boolean).join(" · ");
+						const chat = contact.phone ? whatsappUrl(contact.phone, country) : null;
 						return (
 							<li key={contact.id} className="group flex items-center gap-2">
 								<button
@@ -830,7 +838,12 @@ function ContactsSection({ contacts, onAdd, onEdit, onMakePrimary, onRemove }: C
 										) : null}
 									</span>
 								</button>
-								<span className="flex shrink-0 items-center gap-2 opacity-0 transition-opacity duration-[var(--duration-fast)] ease-[var(--ease)] group-hover:opacity-100 focus-within:opacity-100">
+								<span
+									className={`flex shrink-0 items-center gap-2 opacity-0 transition-opacity duration-[var(--duration-fast)] ease-[var(--ease)] group-hover:opacity-100 focus-within:opacity-100 ${
+										// Beside a chat button the actions take no room until wanted, so the name stays readable.
+										chat ? "max-w-0 overflow-hidden group-hover:max-w-none group-hover:overflow-visible focus-within:max-w-none focus-within:overflow-visible" : ""
+									}`}
+								>
 									{contact.isPrimary ? null : (
 										<Button size="dense" onClick={() => onMakePrimary(contact.id)}>
 											Make primary
@@ -838,11 +851,18 @@ function ContactsSection({ contacts, onAdd, onEdit, onMakePrimary, onRemove }: C
 									)}
 									<IconButton icon="remove" label={`Remove ${contact.name}`} danger onClick={() => onRemove(contact)} />
 								</span>
+								{/* Last, so it stays put while the other actions open beside it. */}
+								{chat ? <WhatsAppButton url={chat} onFailed={(cause) => setProblem(messageOf(cause))} /> : null}
 							</li>
 						);
 					})}
 				</ul>
 			)}
+			{problem ? (
+				<p role="alert" data-selectable className="mt-2 text-sm text-[var(--risk)]">
+					{problem}
+				</p>
+			) : null}
 		</section>
 	);
 }

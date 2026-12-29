@@ -14,6 +14,11 @@ type DetailValueProps = {
 	actions?: ReactNode;
 	/** The value's name for the keyboard way in, "Edit info@example.be". */
 	editLabel: string;
+	/**
+	 * A control that is always there, at the far right so it never moves. Beside
+	 * one the actions take no room until wanted, so the value reads whole at rest.
+	 */
+	trailing?: ReactNode;
 };
 
 /**
@@ -22,7 +27,7 @@ type DetailValueProps = {
  * the same edit through a button that only appears when it has focus, since
  * the design draws no edit control.
  */
-export function DetailValue({ children, edit, onOpen, actions, editLabel }: DetailValueProps) {
+export function DetailValue({ children, edit, onOpen, actions, editLabel, trailing }: DetailValueProps) {
 	const [editing, setEditing] = useState(false);
 
 	if (editing && edit) {
@@ -61,10 +66,15 @@ export function DetailValue({ children, edit, onOpen, actions, editLabel }: Deta
 				</button>
 			) : null}
 			{actions ? (
-				<div className="flex flex-none items-center gap-2 opacity-0 transition-opacity duration-[var(--duration-fast)] ease-[var(--ease)] group-hover/value:opacity-100 focus-within:opacity-100">
+				<div
+					className={`flex flex-none items-center gap-2 opacity-0 transition-opacity duration-[var(--duration-fast)] ease-[var(--ease)] group-hover/value:opacity-100 focus-within:opacity-100 ${
+						trailing ? "max-w-0 overflow-hidden group-hover/value:max-w-none group-hover/value:overflow-visible focus-within:max-w-none focus-within:overflow-visible" : ""
+					}`}
+				>
 					{actions}
 				</div>
 			) : null}
+			{trailing}
 		</div>
 	);
 }

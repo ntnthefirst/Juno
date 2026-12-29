@@ -221,6 +221,13 @@ export const SETTING_ENTRIES: SettingEntry[] = [
 			"external",
 		],
 	},
+	{
+		tab: "business",
+		anchor: "vat-returns",
+		title: "VAT returns",
+		description: "Reminders for the next VAT filing date.",
+		keywords: ["vat", "btw", "aangifte", "tax", "return", "filing", "deadline", "reminder", "quarterly", "monthly"],
+	},
 
 	// Mail
 	{

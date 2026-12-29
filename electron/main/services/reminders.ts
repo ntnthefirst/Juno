@@ -21,6 +21,7 @@ import {
 	type Recurrence,
 	type RecurrencePattern,
 } from "./recurrence";
+import { ensureVatReminder, VAT_KEY_PREFIX } from "./vat-reminders";
 
 export type ReminderCategory = "paperwork" | "invoice" | "payment" | "renewal" | "other";
 
@@ -432,6 +433,9 @@ export async function complete(
 		.where(eq(reminders.id, id))
 		.returning()
 		.all();
+
+	// The VAT return that was just filed makes way for the next one.
+	if (row.seedKey?.startsWith(VAT_KEY_PREFIX)) await ensureVatReminder(db, today);
 
 	return toRecord(updated!, today);
 }

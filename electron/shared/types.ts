@@ -819,7 +819,6 @@ export interface AppSettings {
 	/** The last day the daily summary was sent, so a restart does not repeat it. */
 	lastNotifiedOn: IsoDate | null;
 	/** What the person has been through once, so it is never shown twice. */
-	onboarding: OnboardingState;
 	/** How the projects screen is drawn. A preference, not a record. */
 	projectsView: ProjectsView;
 	/** Whether updates install themselves, and when the last check ran. */
@@ -997,25 +996,6 @@ export interface McpServerSettings {
 	 */
 	background: boolean;
 }
-
-export interface OnboardingState {
-	/**
-	 * Null means setup has not been finished, and a launch shows it. It is set
-	 * when the last step is passed, including when the person skips the optional
-	 * ones, because "I do not want to answer that" is still an answer.
-	 */
-	completedAt: Iso | null;
-	/** Null means the walkthrough has not been seen. It can be replayed. */
-	walkthroughSeenAt: Iso | null;
-	/**
-	 * The setup this person went through. Bumped when a step is added that an
-	 * existing install has never been asked, so it can be asked once.
-	 */
-	version: number;
-}
-
-/** What the setup window writes back as it is filled in. */
-export type OnboardingPatch = Partial<OnboardingState>;
 
 export interface AccountingTool {
 	name: string;

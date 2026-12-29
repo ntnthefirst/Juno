@@ -273,3 +273,11 @@ describe("how mail is laid out", () => {
 		expect(await settings.getMailWriting()).toEqual(DEFAULTS);
 	});
 });
+
+describe("a settings file from before setup was removed", () => {
+	it("is read without its onboarding state failing anything", async () => {
+		freshStore({ theme: "dark", onboarding: { completedAt: "2026-01-02T09:00:00.000Z", version: 2 } });
+		expect(await settings.getTheme()).toBe("dark");
+		expect(await settings.get()).not.toHaveProperty("onboarding");
+	});
+});

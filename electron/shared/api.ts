@@ -241,8 +241,6 @@ import type {
 	OwnerPhonePatch,
 	OwnerProfile,
 	OwnerProfilePatch,
-	OnboardingPatch,
-	OnboardingState,
 	SettingsSection,
 	SettingsTarget,
 	ChildClosedInfo,
@@ -338,9 +336,6 @@ export interface JunoApi {
 		/** The first-run window. It is asked for by the main window, and by settings. */
 		/** Closes settings and asks the main window to start the tour. */
 		showWalkthrough(): Promise<void>;
-		openSetup(): Promise<void>;
-		closeSetup(): Promise<void>;
-		isSetupOpen(): Promise<boolean>;
 	};
 
 	/**
@@ -639,10 +634,6 @@ export interface JunoApi {
 		/** Where invoicing happens. Invoice reminders link here; Juno never bills. */
 		getAccountingTool(): Promise<AccountingTool>;
 		setAccountingTool(patch: Partial<AccountingTool>): Promise<AccountingTool>;
-		getOnboarding(): Promise<OnboardingState>;
-		setOnboarding(patch: OnboardingPatch): Promise<OnboardingState>;
-		/** True on a genuinely first launch, and after a step is added an install has not seen. */
-		needsOnboarding(): Promise<boolean>;
 	};
 
 	/**

@@ -17,12 +17,9 @@ import type { SettingsSection } from "../../shared/types";
 import {
 	closeNewRecordWindow,
 	closeSettingsWindow,
-	closeSetupWindow,
 	isSettingsOpen,
-	isSetupOpen,
 	openNewRecordWindow,
 	openSettingsWindow,
-	openSetupWindow,
 	requestShell,
 	takeShellRequest,
 } from "../windows";
@@ -49,15 +46,8 @@ export function registerWindowIpc(): void {
 		closeNewRecordWindow(created === true);
 	});
 
-	ipcMain.handle("window.isSetupOpen", () => isSetupOpen());
 	ipcMain.handle("window.showWalkthrough", () => {
 		closeSettingsWindow();
 		requestShell({ kind: "walkthrough" });
-	});
-	ipcMain.handle("window.openSetup", () => {
-		openSetupWindow();
-	});
-	ipcMain.handle("window.closeSetup", () => {
-		closeSetupWindow();
 	});
 }

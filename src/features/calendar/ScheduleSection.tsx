@@ -9,6 +9,7 @@ import { openNewRecord, useRecordsChanged } from "../../lib/new-record";
 import { requestOpen } from "../../lib/open-entity";
 import { addDays, formatDate, formatTime, todayIso } from "./dates";
 import { scheduleRows, type ScheduleRow } from "./schedule-rows";
+import { useTellGuests } from "./use-tell-guests";
 import { editScheduled } from "./schedule-edit";
 import { RowsSkeleton } from "../../components/RowsSkeleton";
 
@@ -82,6 +83,8 @@ export function ScheduleSection({ clientId, projectId, showProject = false }: Sc
 		}
 	}
 
+	const guests = useTellGuests();
+
 	function owner() {
 		return { ...(clientId ? { clientId } : {}), ...(projectId ? { projectId } : {}) };
 	}
@@ -106,8 +109,15 @@ export function ScheduleSection({ clientId, projectId, showProject = false }: Sc
 	function remove(row: ScheduleRow) {
 		void run(async () => {
 			if (row.kind === "event") {
+				const tellThem = await guests.ask(row.item.eventId, row.item.title);
+				if (tellThem === null) return;
 				const removed = await window.juno.calendar.remove(row.item.eventId, { scope: "all" });
 				setUndo({ message: `${row.item.title} deleted.`, run: () => window.juno.calendar.restore(removed.id) });
+				if (tellThem) {
+					await guests.tell(removed).catch((cause: unknown) => {
+						setNotice(`The guests were not told. ${messageOf(cause)}`);
+					});
+				}
 			} else {
 				await window.juno.reminders.remove(row.item.reminderId);
 				setUndo({
@@ -166,6 +176,7 @@ export function ScheduleSection({ clientId, projectId, showProject = false }: Sc
 					Add
 				</button>
 			</div>
+			{guests.dialog}
 			{addAt ? (
 				<ContextMenu
 					at={addAt}

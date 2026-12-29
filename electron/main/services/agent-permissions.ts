@@ -89,6 +89,7 @@ export const TOOL_ROWS: Record<AgentPermissionKind, string[]> = {
 		"briefing.month",
 		"briefing.overview",
 		"briefing.today",
+		"calendar.attendees.list",
 		"calendar.export_ics",
 		"calendar.get_event",
 		"calendar.list_events",
@@ -179,6 +180,7 @@ export const TOOL_ROWS: Record<AgentPermissionKind, string[]> = {
 		"automations.disable",
 		"automations.run",
 		"automations.update",
+		"calendar.attendees.set",
 		"calendar.create_event",
 		"calendar.import_ics",
 		"calendar.restore_event",
@@ -299,6 +301,8 @@ export const TOOL_ROWS: Record<AgentPermissionKind, string[]> = {
 		// Where files go is as much a sending decision as the send itself: an
 		// address changed unasked would take the owner's next press with it.
 		"accountant.set_settings",
+		"calendar.cancel_invitation",
+		"calendar.invite",
 		"calendar.subscriptions.create",
 		"calendar.subscriptions.preview",
 		"calendar.subscriptions.refresh",

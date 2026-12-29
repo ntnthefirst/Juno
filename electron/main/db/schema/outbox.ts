@@ -88,6 +88,12 @@ export const mailOutbox = sqliteTable(
 		 * a canvas exists.
 		 */
 		layoutJson: text("layout_json"),
+		/**
+		 * An invitation or cancellation the message carries as a calendar part
+		 * (decision 112). Set only by `attachCalendar` in services/mail-outbox.ts.
+		 */
+		calendarMethod: text("calendar_method"),
+		calendarContent: text("calendar_content"),
 		/** Generated once at creation, so a retry never sends under a new id. */
 		messageId: text("message_id").notNull(),
 		/** Threading headers, copied from the message being answered. */

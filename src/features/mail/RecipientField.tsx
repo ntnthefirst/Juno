@@ -11,6 +11,11 @@ type RecipientFieldProps = {
 	autoFocus?: boolean;
 	/** One sentence under the field. */
 	help?: string;
+	/** The input's id, for a label drawn outside the field. */
+	id?: string;
+	/** For a form whose rows name their fields in a column of their own. */
+	hideLabel?: boolean;
+	disabled?: boolean;
 	/** Rendered to the right of the label, at the same height. "Add Cc or Bcc" lives here. */
 	actions?: React.ReactNode;
 };
@@ -48,8 +53,12 @@ export function RecipientField({
 	autoFocus = false,
 	help,
 	actions,
+	id: givenId,
+	hideLabel = false,
+	disabled = false,
 }: RecipientFieldProps) {
-	const id = useId();
+	const ownId = useId();
+	const id = givenId ?? ownId;
 	const input = useRef<HTMLInputElement>(null);
 	const [text, setText] = useState("");
 	const [suggestions, setSuggestions] = useState<MailRecipientSuggestion[]>([]);
@@ -122,7 +131,8 @@ export function RecipientField({
 			if (typed) {
 				event.preventDefault();
 				add(typed);
-			} else if (event.key === "," || event.key === ";") {
+			} else if (event.key === "," || event.key === ";" || (event.key === "Enter" && text.trim())) {
+				// Half an address must not submit the form the field sits in.
 				event.preventDefault();
 			}
 			return;
@@ -140,7 +150,7 @@ export function RecipientField({
 
 	return (
 		<div>
-			<div className="mb-1.5 flex items-baseline justify-between gap-2">
+			<div className={hideLabel ? "sr-only" : "mb-1.5 flex items-baseline justify-between gap-2"}>
 				<label
 					htmlFor={id}
 					className="text-sm font-[var(--weight-medium)] text-[var(--ink)]"
@@ -155,7 +165,8 @@ export function RecipientField({
 					// Clicking the padding around the chips lands in the input, which is
 					// what the whole box looks like it does.
 					onClick={() => input.current?.focus()}
-					className="flex min-h-[40px] flex-wrap items-center gap-1 rounded-[var(--radius-sm)] border border-[var(--line-strong)] bg-[var(--surface)] px-2 py-1 focus-within:border-[var(--focus)] focus-within:shadow-[inset_0_0_0_1px_var(--focus)]"
+					data-disabled={disabled || undefined}
+					className="flex min-h-[40px] data-disabled:opacity-50 flex-wrap items-center gap-1 rounded-[var(--radius-sm)] border border-[var(--line-strong)] bg-[var(--surface)] px-2 py-1 focus-within:border-[var(--focus)] focus-within:shadow-[inset_0_0_0_1px_var(--focus)]"
 				>
 					{value.map((address, index) => (
 						<span
@@ -174,6 +185,7 @@ export function RecipientField({
 							</span>
 							<button
 								type="button"
+								disabled={disabled}
 								aria-label={`Remove ${address.address}`}
 								onClick={() => removeAt(index)}
 								className="inline-flex h-4 w-4 items-center justify-center rounded-[var(--radius-sm)] text-[var(--ink-muted)] transition-colors duration-[var(--duration-fast)] ease-[var(--ease)] hover:text-[var(--ink)]"
@@ -191,6 +203,7 @@ export function RecipientField({
 						type="text"
 						value={text}
 						autoFocus={autoFocus}
+						disabled={disabled}
 						autoComplete="off"
 						spellCheck={false}
 						role="combobox"

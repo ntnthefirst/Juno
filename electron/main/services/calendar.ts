@@ -30,8 +30,9 @@ import type {
 } from "../../shared/types";
 import { getDb, type Db } from "../db";
 import { now, uuidv7 } from "../db/columns";
-import { calendarEventExceptions, calendarEvents, clients, projects } from "../db/schema";
+import { calendarEventExceptions, calendarEvents, clients, eventAttendees, projects } from "../db/schema";
 import { buildIcs, parseIcs, type IcsEvent } from "./calendar-ics";
+import { httpsLink } from "./calendar-meeting";
 import {
 	describeRule,
 	expandSeries,
@@ -100,6 +101,8 @@ function toRecord(
 		title: row.title,
 		notes: row.notes,
 		location: row.location,
+		meetingUrl: row.meetingUrl,
+		sequence: row.sequence,
 		allDay: row.allDay,
 		startLocal: row.startLocal,
 		endLocal: row.endLocal,
@@ -168,6 +171,7 @@ interface Normalised {
 	title: string;
 	notes: string | null;
 	location: string | null;
+	meetingUrl: string | null;
 	allDay: boolean;
 	startLocal: string;
 	endLocal: string;
@@ -237,7 +241,17 @@ function normalise(base: Normalised | null, input: CalendarEventInput | Calendar
 	const notes = input.notes !== undefined ? input.notes : (base?.notes ?? null);
 	const location = input.location !== undefined ? input.location : (base?.location ?? null);
 
+	let meetingUrl = base?.meetingUrl ?? null;
+	if (input.meetingUrl !== undefined && input.meetingUrl !== meetingUrl) {
+		const typed = input.meetingUrl?.trim() ?? "";
+		meetingUrl = typed ? httpsLink(typed) : null;
+		if (typed && !meetingUrl) {
+			throw new Error("The meeting link has to be an https address, like https://meet.google.com/abc-defg-hij.");
+		}
+	}
+
 	return {
+		meetingUrl,
 		title,
 		notes: notes && notes.trim() ? notes.trim() : null,
 		location: location && location.trim() ? location.trim() : null,
@@ -397,6 +411,7 @@ export async function listRange(
 			eventId: master.id,
 			allDay: master.allDay,
 			timezone: master.timezone,
+			meetingUrl: master.meetingUrl,
 			isRecurring: master.rrule !== null,
 			rrule: master.rrule,
 			recurrenceLabel: describeRule(master.rrule),
@@ -567,6 +582,36 @@ export async function create(input: CalendarEventInput, db: Db = getDb()): Promi
 	return (await get(row!.id, db))!;
 }
 
+/* ---------------------------------------------------------------- guests */
+
+function liveGuests(eventId: string, db: Db): (typeof eventAttendees.$inferSelect)[] {
+	return db
+		.select()
+		.from(eventAttendees)
+		.where(and(eq(eventAttendees.eventId, eventId), isNull(eventAttendees.deletedAt)))
+		.all();
+}
+
+/**
+ * Moves the SEQUENCE on when an event with guests changed in a way they have
+ * to be told about. Nothing is sent: `invite` in calendar-invitations.ts
+ * finds the guests who are behind, when a person asks.
+ */
+function bumpSequence(eventId: string, db: Db): void {
+	if (liveGuests(eventId, db).length === 0) return;
+	db.update(calendarEvents)
+		.set({ sequence: sql`${calendarEvents.sequence} + 1`, updatedAt: now() })
+		.where(eq(calendarEvents.id, eventId))
+		.run();
+}
+
+/** What guests are told about. A change of notes alone is not worth a second mail. */
+const TOLD = ["title", "location", "meetingUrl", "startLocal", "endLocal", "timezone", "allDay", "rrule"] as const;
+
+function toldChanged(before: Pick<Normalised, (typeof TOLD)[number]>, after: Pick<Normalised, (typeof TOLD)[number]>): boolean {
+	return TOLD.some((field) => before[field] !== after[field]);
+}
+
 /**
  * Shifts an exception's key and, when it carries one, its own start and end,
  * by the wall-clock delta the master moved by. A moved occurrence moves with
@@ -639,6 +684,7 @@ function updateAll(master: EventRow, patch: CalendarEventPatch, db: Db): Calenda
 		title: master.title,
 		notes: master.notes,
 		location: master.location,
+		meetingUrl: master.meetingUrl,
 		allDay: master.allDay,
 		startLocal: master.startLocal,
 		endLocal: master.endLocal,
@@ -664,6 +710,7 @@ function updateAll(master: EventRow, patch: CalendarEventPatch, db: Db): Calenda
 			.set({ ...values, ...derived(values), updatedAt: now() })
 			.where(eq(calendarEvents.id, master.id))
 			.run();
+		if (toldChanged(base, values)) bumpSequence(master.id, db);
 	});
 	return getSync(master.id, db);
 }
@@ -674,7 +721,7 @@ function getSync(id: string, db: Db): CalendarEvent {
 	return toRecord(row, exceptionsFor([id], db).get(id) ?? [], names);
 }
 
-const SERIES_ONLY: (keyof CalendarEventPatch)[] = ["rrule", "timezone", "allDay", "clientId", "projectId"];
+const SERIES_ONLY: (keyof CalendarEventPatch)[] = ["rrule", "timezone", "allDay", "clientId", "projectId", "meetingUrl"];
 
 function updateThis(master: EventRow, patch: CalendarEventPatch, target: CalendarEditTarget, db: Db): CalendarEvent {
 	for (const field of SERIES_ONLY) {
@@ -758,6 +805,11 @@ function updateThis(master: EventRow, patch: CalendarEventPatch, target: Calenda
 			.run();
 	}
 	db.update(calendarEvents).set({ updatedAt: now() }).where(eq(calendarEvents.id, master.id)).run();
+	const titleBefore = existing?.title ?? null;
+	const locationBefore = existing?.location ?? null;
+	if (startLocal !== currentStart || endLocal !== currentEnd || title !== titleBefore || location !== locationBefore) {
+		bumpSequence(master.id, db);
+	}
 	return getSync(master.id, db);
 }
 
@@ -771,6 +823,7 @@ function updateFollowing(master: EventRow, patch: CalendarEventPatch, target: Ca
 		title: master.title,
 		notes: master.notes,
 		location: master.location,
+		meetingUrl: master.meetingUrl,
 		allDay: master.allDay,
 		startLocal: key,
 		endLocal: endAfter(shape, key, duration),
@@ -795,6 +848,13 @@ function updateFollowing(master: EventRow, patch: CalendarEventPatch, target: Ca
 		db.insert(calendarEvents)
 			.values({ id: newId, ...values, ...derived(values), icalUid: `${newId}@juno` })
 			.run();
+
+		// The guests come along to the new series, which none of them has been
+		// sent yet. The old one ends earlier now, which they have to be told too.
+		for (const guest of liveGuests(master.id, db)) {
+			db.insert(eventAttendees).values({ eventId: newId, email: guest.email, name: guest.name }).run();
+		}
+		bumpSequence(master.id, db);
 
 		// Exceptions from the split onwards belong to the new series, shifted
 		// by however far its first occurrence moved.
@@ -894,6 +954,7 @@ export async function remove(
 				.run();
 		}
 		db.update(calendarEvents).set({ updatedAt: now() }).where(eq(calendarEvents.id, master.id)).run();
+		bumpSequence(master.id, db);
 		return getSync(master.id, db);
 	}
 
@@ -905,6 +966,7 @@ export async function remove(
 				.where(eq(calendarEvents.id, master.id))
 				.run();
 			dropExceptions(master.id, db, key);
+			bumpSequence(master.id, db);
 		});
 		return getSync(master.id, db);
 	}
@@ -920,7 +982,16 @@ export async function restore(id: string, db: Db = getDb()): Promise<CalendarEve
 		.returning()
 		.all();
 	if (!row) throw new Error(`No event with id "${id}".`);
+	// Guests may have been told it was off, so it is news to them that it is back.
+	bumpSequence(id, db);
 	return getSync(id, db);
+}
+
+/** An event whether or not it was removed, for telling guests that it is off. */
+export function getIncludingDeleted(id: string, db: Db = getDb()): CalendarEvent | null {
+	const row = db.select().from(calendarEvents).where(eq(calendarEvents.id, id)).get();
+	if (!row) return null;
+	return toRecord(row, exceptionsFor([id], db).get(id) ?? [], namesFor([id], db).get(id));
 }
 
 /**
@@ -942,6 +1013,7 @@ function toIcs(row: EventRow, exceptions: ExceptionRow[]): IcsEvent {
 		title: row.title,
 		notes: row.notes,
 		location: row.location,
+		meetingUrl: row.meetingUrl,
 		allDay: row.allDay,
 		startLocal: row.startLocal,
 		endLocal: row.endLocal,
@@ -994,6 +1066,7 @@ export async function importIcs(
 						title: event.title,
 						notes: event.notes,
 						location: event.location,
+						meetingUrl: event.meetingUrl ?? null,
 						allDay: event.allDay,
 						startLocal: event.startLocal,
 						endLocal: event.endLocal,
@@ -1009,7 +1082,7 @@ export async function importIcs(
 			}
 
 			const existing = db
-				.select({ id: calendarEvents.id, clientId: calendarEvents.clientId, projectId: calendarEvents.projectId })
+				.select()
 				.from(calendarEvents)
 				.where(and(eq(calendarEvents.icalUid, event.icalUid), isNull(calendarEvents.deletedAt)))
 				.get();
@@ -1024,6 +1097,7 @@ export async function importIcs(
 					.where(eq(calendarEvents.id, eventId))
 					.run();
 				dropExceptions(eventId, db);
+				if (toldChanged(existing, values)) bumpSequence(eventId, db);
 				result.updated += 1;
 			} else {
 				eventId = uuidv7();

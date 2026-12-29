@@ -3,6 +3,7 @@ import type {
 	CalendarEventPatch,
 	CalendarOccurrence,
 	CalendarScope,
+	EventAttendee,
 	NewRecordPrefill,
 } from "@shared/types";
 import {
@@ -27,6 +28,7 @@ export type EventValues = {
 	endTime: string;
 	recurrence: RecurrenceValue;
 	location: string;
+	meetingUrl: string;
 	notes: string;
 	clientId: string | null;
 	projectId: string | null;
@@ -38,6 +40,8 @@ export type EditedEvent = {
 	occurrence: CalendarOccurrence | null;
 	scope: CalendarScope;
 	values: EventValues;
+	/** The guest list as it was read. Left out by a test that has none. */
+	guests?: EventAttendee[];
 };
 
 /** An instant as a wall-clock string on this computer's clock. */
@@ -79,6 +83,7 @@ export function eventValues(event: CalendarEvent, occurrence: CalendarOccurrence
 		endTime: allDay ? "10:00" : timeOf(endLocal),
 		recurrence: recurrenceOf(event.rrule, startLocal),
 		location: source.location ?? "",
+		meetingUrl: event.meetingUrl ?? "",
 		notes: source.notes ?? "",
 		clientId: event.clientId,
 		projectId: event.projectId,
@@ -95,7 +100,7 @@ export async function saveEventEdit(
 	values: EventValues,
 	startLocal: string,
 	endLocal: string,
-): Promise<void> {
+): Promise<CalendarEvent> {
 	const { event, occurrence, scope } = edited;
 	const shared: CalendarEventPatch = {
 		title: values.title.trim(),
@@ -106,11 +111,10 @@ export async function saveEventEdit(
 	};
 
 	if (scope === "this") {
-		await window.juno.calendar.update(event.id, shared, {
+		return window.juno.calendar.update(event.id, shared, {
 			scope,
 			occurrenceStartLocal: occurrence?.occurrenceStartLocal,
 		});
-		return;
 	}
 
 	const rrule = ruleOf(values.recurrence, startLocal, values.allDay);
@@ -125,11 +129,12 @@ export async function saveEventEdit(
 		timezone: machineTimeZone(),
 		clientId: values.clientId,
 		projectId: values.projectId,
+		meetingUrl: values.meetingUrl.trim() || null,
 		// Sent only when it changed, so the service can keep a COUNT counting
 		// down across a split and follow a moved start.
 		...(ruleChanged ? { rrule } : {}),
 	};
-	await window.juno.calendar.update(event.id, patch, {
+	return window.juno.calendar.update(event.id, patch, {
 		scope,
 		...(scope === "following" ? { occurrenceStartLocal: occurrence?.occurrenceStartLocal } : {}),
 	});
@@ -165,5 +170,6 @@ export async function readEditedEvent(prefill: NewRecordPrefill): Promise<Edited
 		if (!prefill.occurrence) throw new Error("That occurrence is no longer on the calendar.");
 		occurrence = await findOccurrence(event, prefill.occurrence);
 	}
-	return { event, occurrence, scope, values: eventValues(event, occurrence, scope) };
+	const guests = await window.juno.calendar.attendees.list(event.id);
+	return { event, occurrence, scope, values: eventValues(event, occurrence, scope), guests };
 }

@@ -5,6 +5,8 @@ import { IconButton } from "../../components/IconButton";
 import { SidePanel } from "../../components/SidePanel";
 import { addDays, dateOf, formatDate, formatDateLong, formatTime, localDateOfInstant, machineTimeZone, timeOf } from "./dates";
 import { KIND_LABELS, itemTitle } from "./format";
+import { GuestList } from "./GuestList";
+import { MeetingJoin } from "./MeetingJoin";
 import { MarkdownNotes } from "../../components/MarkdownNotes";
 import { RecordLink } from "../../components/RecordLink";
 import { CALENDAR_TONES } from "../../lib/calendar-colours";
@@ -111,6 +113,7 @@ export function EventDetail({ item, onEdit, onDelete, onComplete, onSnooze, onCl
 								<span className="tabular mt-0.5 block text-[var(--ink-muted)]">{whenOf(item).own}</span>
 							) : null}
 						</Row>
+						{item.meetingUrl ? <MeetingJoin url={item.meetingUrl} /> : null}
 						{item.isRecurring ? (
 							<Row label="Repeats">
 								{item.recurrenceLabel}
@@ -133,6 +136,7 @@ export function EventDetail({ item, onEdit, onDelete, onComplete, onSnooze, onCl
 						{item.clientName || item.projectName ? (
 							<Row label={item.clientName ? "Client" : "Project"}>{belongsTo(item)}</Row>
 						) : null}
+						<GuestList eventId={item.eventId} />
 						{item.notes ? (
 							<Row label="Notes">
 								<MarkdownNotes text={item.notes} />
@@ -147,6 +151,7 @@ export function EventDetail({ item, onEdit, onDelete, onComplete, onSnooze, onCl
 								<span className="tabular mt-0.5 block text-[var(--ink-muted)]">{whenOf(item).own}</span>
 							) : null}
 						</Row>
+						{item.meetingUrl ? <MeetingJoin url={item.meetingUrl} /> : null}
 						{item.isRecurring ? <Row label="Repeats">{item.recurrenceLabel}</Row> : null}
 						{item.location ? (
 							<Row label="Where">

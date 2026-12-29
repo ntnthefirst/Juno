@@ -44,6 +44,7 @@ import { placeItems } from "./format";
 import { MonthView } from "./MonthView";
 import { PageSlide } from "./PageSlide";
 import { ScopeDialog } from "./ScopeDialog";
+import { useTellGuests } from "./use-tell-guests";
 import { calendarMonth } from "./calendar-start";
 import { WeekView } from "./WeekView";
 import { keepSame } from "../../lib/keep-same";
@@ -287,6 +288,8 @@ export function CalendarScreen() {
 		}
 	}
 
+	const guests = useTellGuests();
+
 	/** Asks the recurrence question for a series, or answers "all" for a single event. */
 	function withScope(item: CalendarOccurrence, verb: string, then: (scope: CalendarScope) => void) {
 		if (!item.isRecurring) {
@@ -328,6 +331,8 @@ export function CalendarScreen() {
 		withScope(item, "delete", (scope) => {
 			setQuestion(null);
 			void run(async () => {
+				const tellThem = await guests.ask(item.eventId, item.title);
+				if (tellThem === null) return;
 				const result = await window.juno.calendar.remove(item.eventId, {
 					scope,
 					occurrenceStartLocal: item.occurrenceStartLocal,
@@ -337,6 +342,12 @@ export function CalendarScreen() {
 					setUndo({
 						message: `${result.title} deleted.`,
 						run: () => window.juno.calendar.restore(result.id),
+					});
+				}
+				// The event is already gone, so a mail that cannot go is only reported.
+				if (tellThem) {
+					await guests.tell(result).catch((cause: unknown) => {
+						setNotice(`The guests were not told. ${messageOf(cause)}`);
 					});
 				}
 			});
@@ -692,6 +703,8 @@ export function CalendarScreen() {
 					/>
 				) : null}
 			</div>
+
+			{guests.dialog}
 
 			{question ? (
 				<ScopeDialog verb={question.verb} title={question.title} onChoose={question.then} onClose={() => setQuestion(null)} />

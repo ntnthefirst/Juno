@@ -15,6 +15,8 @@
 import type { OwnerProfilePatch, ThemeSetting } from "../../shared/types";
 import { applyTheme } from "../ipc/settings";
 import * as settings from "../services/settings";
+import * as vatReminders from "../services/vat-reminders";
+import { VAT_REMIND_MAX, VAT_REMIND_MIN, VAT_SCHEMES, type VatScheme, type VatSettings } from "../../shared/vat";
 import type { ToolDescriptor } from "./types";
 
 const OWNER_FIELDS: (keyof OwnerProfilePatch)[] = [
@@ -39,7 +41,7 @@ const ownerProperties: Record<string, unknown> = {
 	establishment_number: {
 		type: "string",
 		description:
-			"Establishment unit number of the registered office, the Belgian vestigingsnummer starting with a 2. Not the enterprise number.",
+			"Belgian vestigingsnummer of the registered office, starting with a 2. Not the enterprise number.",
 	},
 	address_line1: { type: "string", description: "Street and number." },
 	address_line2: { type: "string", description: "Extra address line, usually empty." },
@@ -56,13 +58,13 @@ function snake(field: keyof OwnerProfilePatch): string {
 
 const LABEL_FIELD = {
 	type: "string",
-	description: "What it is for, in the owner's words. \"Invoices\", \"old domain\". Optional.",
+	description: "What it is for, such as Invoices. Optional.",
 };
 
 const PRIMARY_FIELD = {
 	type: "boolean",
 	description:
-		"Make this the one a generated document prints. There is exactly one primary, so this clears the flag on the others.",
+		"The one documents print. Clears the flag on the others.",
 };
 
 /** A string argument, or undefined when the caller left it out. */
@@ -80,7 +82,43 @@ function requireId(value: unknown, what: string): string {
 	return id;
 }
 
+function vatPatch(args: Record<string, unknown>): Partial<VatSettings> {
+	return {
+		...(args.scheme !== undefined ? { scheme: args.scheme as VatScheme } : {}),
+		...(args.remind_days !== undefined ? { remindDays: Number(args.remind_days) } : {}),
+	};
+}
+
 export const settingsTools: ToolDescriptor[] = [
+	{
+		name: "settings.get_vat_returns",
+		title: "Get VAT reminders",
+		description: "The VAT return reminder scheme and days ahead.",
+		readOnly: true,
+		requiresConfirmation: false,
+		inputSchema: { type: "object", properties: {}, additionalProperties: false },
+		handler: () => vatReminders.getVatReturns(),
+	},
+	{
+		name: "settings.set_vat_returns",
+		title: "Set VAT reminders",
+		description: "Keeps one reminder for the next VAT filing date. off removes it.",
+		readOnly: false,
+		requiresConfirmation: true,
+		inputSchema: {
+			type: "object",
+			properties: {
+				scheme: { type: "string", enum: VAT_SCHEMES },
+				remind_days: { type: "integer", minimum: VAT_REMIND_MIN, maximum: VAT_REMIND_MAX },
+			},
+			additionalProperties: false,
+		},
+		prepare: async (args) => {
+			const next = await vatReminders.reviewVatReturns(vatPatch(args));
+			return { preview: `VAT return reminders: ${next.scheme}, ${next.remindDays} days ahead.` };
+		},
+		handler: (args) => vatReminders.setVatReturns(vatPatch(args)),
+	},
 	{
 		name: "settings.get_theme",
 		title: "Get the theme",
@@ -115,7 +153,7 @@ export const settingsTools: ToolDescriptor[] = [
 		name: "settings.get_owner",
 		title: "Get the owner profile",
 		description:
-			"The business details that appear on generated documents: name, address, VAT number, IBAN, and every email address and phone number the owner has recorded. Each address carries an id, which the other owner tools take.",
+			"The business details on generated documents: name, address, VAT number, IBAN, and every owner email and phone, each with the id the other owner tools take.",
 		readOnly: true,
 		requiresConfirmation: false,
 		inputSchema: { type: "object", properties: {}, additionalProperties: false },
@@ -125,7 +163,7 @@ export const settingsTools: ToolDescriptor[] = [
 		name: "settings.set_owner",
 		title: "Update the owner profile",
 		description:
-			"Changes one or more of the business details used on generated documents. Fields left out keep their current value.",
+			"Changes business details used on generated documents. Fields left out keep their value.",
 		readOnly: false,
 		requiresConfirmation: true,
 		inputSchema: {
@@ -146,7 +184,7 @@ export const settingsTools: ToolDescriptor[] = [
 		name: "settings.add_owner_email",
 		title: "Record an owner email address",
 		description:
-			"Adds one of the owner's own email addresses. An address that is never read is still worth recording, so nothing here checks whether mail reaches it. An address already on the list is not added twice; the label and the primary flag still apply. Returns the whole profile.",
+			"Adds one of the owner's own email addresses, without checking that mail reaches it. One already listed is not added twice; label and primary still apply. Returns the whole profile.",
 		readOnly: false,
 		requiresConfirmation: true,
 		inputSchema: {
@@ -170,7 +208,7 @@ export const settingsTools: ToolDescriptor[] = [
 		name: "settings.update_owner_email",
 		title: "Change an owner email address",
 		description:
-			"Changes one recorded address: the address itself, its label, or which one is primary. Fields left out keep their current value. Returns the whole profile.",
+			"Changes one address, its label or which is primary. Fields left out keep their value. Returns the whole profile.",
 		readOnly: false,
 		requiresConfirmation: true,
 		inputSchema: {
@@ -195,7 +233,7 @@ export const settingsTools: ToolDescriptor[] = [
 		name: "settings.remove_owner_email",
 		title: "Remove an owner email address",
 		description:
-			"Takes one address off the owner's list. Nothing else is touched, and a mail account with the same address keeps working. Returns the whole profile.",
+			"Takes one address off the owner's list. A mail account with that address keeps working. Returns the whole profile.",
 		readOnly: false,
 		requiresConfirmation: true,
 		inputSchema: {
@@ -210,7 +248,7 @@ export const settingsTools: ToolDescriptor[] = [
 		name: "settings.add_owner_phone",
 		title: "Record an owner phone number",
 		description:
-			"Adds one of the owner's own phone numbers. A number already on the list is not added twice; the label and the primary flag still apply. Returns the whole profile.",
+			"Adds one of the owner's own phone numbers. One already listed is not added twice; label and primary still apply. Returns the whole profile.",
 		readOnly: false,
 		requiresConfirmation: true,
 		inputSchema: {
@@ -234,7 +272,7 @@ export const settingsTools: ToolDescriptor[] = [
 		name: "settings.update_owner_phone",
 		title: "Change an owner phone number",
 		description:
-			"Changes one recorded number: the number itself, its label, or which one is primary. Fields left out keep their current value. Returns the whole profile.",
+			"Changes one number, its label or which is primary. Fields left out keep their value. Returns the whole profile.",
 		readOnly: false,
 		requiresConfirmation: true,
 		inputSchema: {

@@ -118,6 +118,7 @@ import type {
 	AccountantSettingsPatch,
 	AccountantSources,
 	AccountingTool,
+	VatSettings,
 	DocumentListFilter,
 	HoursExportQuery,
 	Reminder,
@@ -637,6 +638,9 @@ export interface JunoApi {
 		/** Where invoicing happens. Invoice reminders link here; Juno never bills. */
 		getAccountingTool(): Promise<AccountingTool>;
 		setAccountingTool(patch: Partial<AccountingTool>): Promise<AccountingTool>;
+		/** Which VAT returns Juno reminds about. Setting it makes or takes back the reminder. */
+		getVatReturns(): Promise<VatSettings>;
+		setVatReturns(patch: Partial<VatSettings>): Promise<VatSettings>;
 	};
 
 	/**

@@ -14,6 +14,7 @@
 
 import type { DataTree } from "./data-tree";
 import type { DrawingPreview, ModelPreview } from "./model-preview";
+import type { VatSettings } from "./vat";
 
 export type Iso = string;
 export type IsoDate = string;
@@ -817,6 +818,8 @@ export interface AppSettings {
 	accountingTool: AccountingTool;
 	/** Where files are sent for the bookkeeping. Juno only hands files over (decision 9). */
 	accountant: AccountantSettings;
+	/** Which VAT returns Juno reminds about, decision 115. */
+	vatReturns: VatSettings;
 	/** The last day the daily summary was sent, so a restart does not repeat it. */
 	lastNotifiedOn: IsoDate | null;
 	/** What the person has been through once, so it is never shown twice. */
@@ -1004,6 +1007,8 @@ export interface AccountingTool {
 }
 
 /* --------------------------------------------------------------- accountant */
+
+export type { VatScheme, VatSettings } from "./vat";
 
 export interface AccountantSettings {
 	/** The accountant's inbox address. Empty when nobody has been set. */

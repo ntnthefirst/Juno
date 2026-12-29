@@ -4,6 +4,7 @@ import { Toast } from "../components/Toast";
 import appIcon from "../assets/icon.png";
 import { AccountantSection } from "../features/settings/AccountantSection";
 import { AccountingSection } from "../features/settings/AccountingSection";
+import { VatReturnsSection } from "../features/settings/VatReturnsSection";
 import { AppearanceSection } from "../features/settings/AppearanceSection";
 import { BackupSection } from "../features/settings/BackupSection";
 import { RecentSection } from "../features/settings/RecentSection";
@@ -290,6 +291,7 @@ function PageBody({ page, theme, onTheme, onNotice }: PageBodyProps): ReactNode 
 				<>
 					<AccountantSection onSaved={onNotice} />
 					<AccountingSection onSaved={onNotice} />
+					<VatReturnsSection onSaved={onNotice} />
 				</>
 			);
 		case "statuses":

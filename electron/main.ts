@@ -59,6 +59,7 @@ import { configureProjectStorage } from "./main/services/project-storage";
 import * as projectRunner from "./main/services/project-runner";
 import * as notifications from "./main/services/notifications";
 import { ensureRemindersSeeded } from "./main/services/reminders-derive";
+import { ensureVatReminder } from "./main/services/vat-reminders";
 import * as lock from "./main/services/lock";
 import * as documentActions from "./main/services/document-actions";
 import { configureCredentialStore } from "./main/services/mail-credentials";
@@ -286,6 +287,8 @@ if (!app.requestSingleInstanceLock()) {
 		if (reminderSeed.created) {
 			console.log(`Reminders: ${reminderSeed.created} created`);
 		}
+		// After the seed, and again each launch: a filing date may have passed since.
+		await ensureVatReminder(db);
 
 		// Notes are no longer a place (decision 91): each one becomes a page.
 		const notesConverted = await convertNotesToPages(db);

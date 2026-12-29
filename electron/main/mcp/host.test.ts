@@ -467,9 +467,11 @@ describe("mailbox rules", () => {
 });
 
 describe("sending", () => {
-	it("can only be asked for one way, as a draft, and that waits for a person", () => {
+	it("can only be asked for through the outbox, and that waits for a person", () => {
 		const sends = listTools().filter((tool) => /send|queue|approve|retry/i.test(tool.name));
-		expect(sends.map((tool) => tool.name)).toEqual(["mail.send"]);
+		// accountant.send makes its own drafts and queues them through the same
+		// outbox function as mail.send; there is no second sender.
+		expect(sends.map((tool) => tool.name).sort()).toEqual(["accountant.send", "mail.send"]);
 		// It is confirmed, so it does not run when it is called.
 		expect(sends.every((tool) => tool.requiresConfirmation)).toBe(true);
 	});
@@ -1003,5 +1005,74 @@ describe("signing stays with a person", () => {
 		expect(done.result).toMatchObject({ signed: false });
 		expect(await signatures(record.id)).toEqual([]);
 		expect((await documents.get(record.id))!.versionCount).toBe(1);
+	});
+});
+
+describe("sending to the accountant", () => {
+	/** A send like any other (decision 44): it parks, shows what would go, and nothing is queued before a yes. */
+	async function ready() {
+		configureCredentialStore(new MemoryCredentialStore());
+		const account = await mailAccounts.create({
+			email: "me@juno.test",
+			imapHost: "imap.juno.test",
+			smtpHost: "smtp.juno.test",
+			password: "secret",
+		});
+		const { configureDocumentStorage } = await import("../services/documents");
+		const { configureOutboxFiles } = await import("../services/mail-outbox-files");
+		const { importFile } = await import("../services/document-import");
+		configureDocumentStorage(join(settingsDir, "documents"));
+		configureOutboxFiles(join(settingsDir, "outbox"));
+		const document = await importFile({
+			source: { kind: "bytes", fileName: "Factuur.pdf", data: new Uint8Array(Buffer.from("%PDF-1.4 one")) },
+			title: "Factuur",
+		});
+		await settings.setAccountant({ email: "inbox@yuki.be" });
+		return { account, document };
+	}
+
+	it("parks in the send row even when the file says allow, and queues only once approved", async () => {
+		forceSettings({ read: "allow", change: "allow", drafts: "allow", send: "allow", delete: "allow" });
+		const { document } = await ready();
+		expect(permissions.rowOf("accountant.send")).toBe("send");
+		expect(permissions.isLockedTool("accountant.send")).toBe(true);
+
+		const parked = (await callTool("accountant.send", { document_ids: [document.id] })) as {
+			status: string;
+			actionId: string;
+			summary: string;
+		};
+		expect(parked.status).toBe("pending");
+		expect(parked.summary).toBe("Send 1 file to the accountant (inbox@yuki.be)");
+		expect(await callTool("mail.outbox.list", {})).toEqual([]);
+		const [pending] = await actions.list({ states: ["pending"] });
+		expect(pending!.preview).toContain("To: inbox@yuki.be");
+		expect(pending!.preview).toContain("- Factuur.pdf");
+
+		await actions.approve(parked.actionId);
+		const queued = (await callTool("mail.outbox.list", {})) as { state: string; subject: string }[];
+		expect(queued).toMatchObject([{ state: "queued", subject: "Factuur.pdf" }]);
+		const history = (await callTool("accountant.list_handoffs", { document_id: document.id })) as { address: string }[];
+		expect(history).toMatchObject([{ address: "inbox@yuki.be" }]);
+	});
+
+	it("refuses an approval after the address changed, and a request that could never go", async () => {
+		const { document } = await ready();
+		const parked = (await callTool("accountant.send", { document_ids: [document.id] })) as { actionId: string };
+		await settings.setAccountant({ email: "someone@else.be" });
+		await expect(actions.approve(parked.actionId)).rejects.toThrow(/changed after/);
+		expect(await callTool("mail.outbox.list", {})).toEqual([]);
+
+		await settings.setAccountant({ email: "" });
+		await expect(callTool("accountant.send", { document_ids: [document.id] })).rejects.toThrow(/No accountant address/);
+		await expect(callTool("accountant.set_settings", { email: "nope" })).rejects.toThrow(/one email address/);
+		expect(await actions.list({ states: ["pending"] })).toHaveLength(0);
+	});
+
+	it("parks a change of the settings until approved", async () => {
+		const parked = (await callTool("accountant.set_settings", { email: "a@books.be" })) as { actionId: string };
+		expect((await settings.getAccountant()).email).toBe("");
+		await actions.approve(parked.actionId);
+		expect((await settings.getAccountant()).email).toBe("a@books.be");
 	});
 });

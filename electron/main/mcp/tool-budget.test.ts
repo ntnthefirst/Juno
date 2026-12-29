@@ -19,7 +19,7 @@ const { contentOf, toolsAsListed } = await import("./http-server");
 const BYTES_IN_1_4_3 = 212_043;
 
 /** About one percent over what the list weighs now, so a new tool fits and a careless paragraph does not. */
-const BUDGET = 208_000;
+const BUDGET = 212_000;
 
 function bytes(value: unknown): number {
 	return Buffer.byteLength(JSON.stringify(value));

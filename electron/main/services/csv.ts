@@ -102,3 +102,20 @@ export function parseCsv(input: string, limits: CsvLimits = { maxRows: Infinity,
 
 	return { rows, truncatedRows: total > rows.length, truncatedColumns, totalRows: total };
 }
+
+/** A cell a spreadsheet would read as a formula, which a name from a mail must never be. */
+const FORMULA = /^[=+\-@\t\r]/;
+
+function cell(value: string | number): string {
+	if (typeof value === "number") return String(value);
+	const text = FORMULA.test(value) ? `'${value}` : value;
+	return /[;"\r\n]/.test(text) || text !== text.trim() ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
+/**
+ * Rows as a file a Belgian Excel opens in columns: UTF-8 with a byte order
+ * mark, semicolons and CRLF.
+ */
+export function writeCsv(rows: (string | number)[][]): string {
+	return `\uFEFF${rows.map((row) => row.map(cell).join(";")).join("\r\n")}\r\n`;
+}

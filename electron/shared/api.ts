@@ -107,7 +107,16 @@ import type {
 	FilePreviewSource,
 	DocumentsChanged,
 	IsoDate,
+	AccountantExportQuery,
+	AccountantExportResult,
+	AccountantHandoff,
+	AccountantSendResult,
+	AccountantSettings,
+	AccountantSettingsPatch,
+	AccountantSources,
 	AccountingTool,
+	DocumentListFilter,
+	HoursExportQuery,
 	Reminder,
 	ReminderCompletion,
 	ReminderInput,
@@ -456,6 +465,8 @@ export interface JunoApi {
 		create(input: TimeEntryInput): Promise<TimeEntry>;
 		update(id: string, patch: TimeEntryPatch): Promise<TimeEntry>;
 		remove(id: string): Promise<TimeEntry>;
+		/** Saves the hours of a period through a save dialog. Null when cancelled. */
+		exportCsv(query: HoursExportQuery): Promise<string | null>;
 		/** Fires when a timer starts or stops, from the interface or from an agent. */
 		onRunningChange(listener: (running: RunningTimer | null) => void): () => void;
 	};
@@ -836,8 +847,19 @@ export interface JunoApi {
 		month(month: string): Promise<Briefing>;
 	};
 
+	/** Handing files to the accountant. Juno sends the file and nothing more. */
+	accountant: {
+		getSettings(): Promise<AccountantSettings>;
+		setSettings(patch: AccountantSettingsPatch): Promise<AccountantSettings>;
+		/** One mail per file, queued at once: the press is the confirmation. */
+		send(sources: AccountantSources): Promise<AccountantSendResult>;
+		listHandoffs(documentId: string): Promise<AccountantHandoff[]>;
+		/** Asks for a folder and writes a ZIP with an index.csv into it. Null when cancelled. */
+		exportPeriod(query: AccountantExportQuery): Promise<AccountantExportResult | null>;
+	};
+
 	documents: {
-		list(query?: { clientId?: string; projectId?: string }): Promise<DocumentRecord[]>;
+		list(query?: DocumentListFilter): Promise<DocumentRecord[]>;
 		/** Keeps it under a client, a project, both or neither. A project brings its client. */
 		link(id: string, input: { clientId: string | null; projectId: string | null }): Promise<DocumentRecord>;
 		get(id: string): Promise<DocumentRecord | null>;

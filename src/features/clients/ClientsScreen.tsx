@@ -34,6 +34,7 @@ import { ClientAddressPanel } from "./ClientAddressPanel";
 import { StatusBadge } from "../../components/StatusBadge";
 import { ScheduleFormPage } from "../calendar/ScheduleFormPage";
 import { scheduleFormLabel, type ScheduleForm } from "../calendar/schedule-form";
+import { editReminder } from "../reminders/reminder-editor";
 import { ClientDetail, type TabId } from "./ClientDetail";
 import {
 	applyView,
@@ -101,7 +102,7 @@ export function ClientsScreen() {
 	// that is too narrow to hold one.
 	const [contactForm, setContactForm] = useState<{ contact: Contact | null } | null>(null);
 	const [projectForm, setProjectForm] = useState<{ project: Project } | null>(null);
-	const [scheduleForm, setScheduleForm] = useState<ScheduleForm | null>(null);
+	const [scheduleForm, setScheduleForm] = useState<Extract<ScheduleForm, { kind: "event" }> | null>(null);
 	// Signing, sending or writing a page takes the screen. Coming back from it
 	// lands on the Documents tab, where it was started from.
 	const [documentPage, setDocumentPage] = useState<DocumentTakeoverRequest | null>(null);
@@ -496,7 +497,11 @@ export function ClientsScreen() {
 							}}
 							onEditContact={(contact) => setContactForm({ contact })}
 							onEditProject={(project) => setProjectForm({ project })}
-							onSchedule={setScheduleForm}
+							onSchedule={(next) => {
+								// A reminder is edited in its popup, over this record; a date takes the page.
+								if (next.kind === "reminder") editReminder(next.reminder, bumpDetail);
+								else setScheduleForm(next);
+							}}
 							onEditEmail={(email) => setEmailPanel({ email })}
 							onEditPhone={(phone) => setPhonePanel({ phone })}
 							onEditLink={(link) => setLinkPanel({ link })}

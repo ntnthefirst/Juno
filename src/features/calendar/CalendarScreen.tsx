@@ -22,7 +22,7 @@ import { openNewRecord, useRecordsChanged } from "../../lib/new-record";
 import { clearPending, peekPending } from "../../lib/open-entity";
 import { useLiveScreenAction, useScreenAction, type ScreenAction } from "../../lib/screen-actions";
 import { ProjectForm } from "../projects/ProjectForm";
-import { ReminderForm } from "../reminders/ReminderForm";
+import { editReminder } from "../reminders/reminder-editor";
 import { SnoozeDialog } from "../reminders/SnoozeDialog";
 import { AgendaView } from "./AgendaView";
 import {
@@ -126,7 +126,6 @@ export function CalendarScreen() {
 	const [detail, setDetail] = useState<CalendarItem | null>(null);
 	const [question, setQuestion] = useState<ScopeQuestion | null>(null);
 	const [undo, setUndo] = useState<Undo | null>(null);
-	const [reminderForm, setReminderForm] = useState<{ reminder: Reminder } | null>(null);
 	const [projectForm, setProjectForm] = useState<Project | null>(null);
 	const [snoozing, setSnoozing] = useState<Reminder | null>(null);
 	const [warnings, setWarnings] = useState<string[] | null>(null);
@@ -366,7 +365,7 @@ export function CalendarScreen() {
 			if (item.kind === "reminder") {
 				const reminder = await window.juno.reminders.get(item.reminderId);
 				if (!reminder) throw new Error("That reminder no longer exists.");
-				setReminderForm({ reminder });
+				editReminder(reminder, refresh);
 			} else {
 				const project = await window.juno.projects.get(item.projectId);
 				if (!project) throw new Error("That project no longer exists.");
@@ -538,20 +537,6 @@ export function CalendarScreen() {
 				: view === "week"
 					? weekLabel(anchor)
 					: `${formatDayShort(from)} to ${formatDayShort(to)} ${to.slice(0, 4)}`;
-
-	if (reminderForm) {
-		return (
-			<ReminderForm
-				reminder={reminderForm.reminder}
-				backLabel="Calendar"
-				onClose={() => setReminderForm(null)}
-				onSaved={() => {
-					setReminderForm(null);
-					refresh();
-				}}
-			/>
-		);
-	}
 
 	if (projectForm) {
 		return (

@@ -8,7 +8,7 @@ import { blankMenuFor } from "../../lib/blank-menu";
 import { clearPending, peekPending } from "../../lib/open-entity";
 import { openNewRecord, useRecordsChanged } from "../../lib/new-record";
 import { BUCKET_LABELS, BUCKET_ORDER, todayIso } from "./format";
-import { ReminderForm } from "./ReminderForm";
+import { editReminder } from "./reminder-editor";
 import { ReminderRow } from "./ReminderRow";
 import { SnoozeDialog } from "./SnoozeDialog";
 import { RowsSkeleton } from "../../components/RowsSkeleton";
@@ -21,7 +21,6 @@ type Load =
 export function RemindersScreen() {
 	const [includeDone, setIncludeDone] = useState(false);
 	const [load, setLoad] = useState<Load>({ status: "loading" });
-	const [form, setForm] = useState<{ reminder: Reminder } | null>(null);
 	const [snoozing, setSnoozing] = useState<Reminder | null>(null);
 	const [deleted, setDeleted] = useState<Reminder | null>(null);
 	const [notice, setNotice] = useState<string | null>(null);
@@ -40,7 +39,7 @@ export function RemindersScreen() {
 
 	// A reminder pressed somewhere else (the bell, a client's timeline, an agent's
 	// request) arrives as a request, read once as this screen mounts, and opens
-	// in its form with the list behind it to come back to.
+	// in its popup over the list.
 	const [requested] = useState(() => peekPending("reminder")?.id ?? null);
 	// Taken once it is read: left waiting, it opened again when the screen
 	// was brought up afresh from the rail.
@@ -48,23 +47,6 @@ export function RemindersScreen() {
 		clearPending();
 		return clearPending;
 	}, []);
-	useEffect(() => {
-		if (!requested) return;
-		let cancelled = false;
-		window.juno.reminders
-			.get(requested)
-			.then((reminder) => {
-				if (cancelled) return;
-				if (reminder) setForm({ reminder });
-				else setNotice("That reminder is no longer here.");
-			})
-			.catch((cause: unknown) => {
-				if (!cancelled) setNotice(messageOf(cause));
-			});
-		return () => {
-			cancelled = true;
-		};
-	}, [requested]);
 
 	const fetchRows = useCallback(
 		() => window.juno.reminders.list({ includeDone }),
@@ -94,6 +76,24 @@ export function RemindersScreen() {
 	// A new-record window saved a reminder, so the list reads again.
 	useRecordsChanged(refreshList);
 
+	useEffect(() => {
+		if (!requested) return;
+		let cancelled = false;
+		window.juno.reminders
+			.get(requested)
+			.then((reminder) => {
+				if (cancelled) return;
+				if (reminder) editReminder(reminder, refreshList);
+				else setNotice("That reminder is no longer here.");
+			})
+			.catch((cause: unknown) => {
+				if (!cancelled) setNotice(messageOf(cause));
+			});
+		return () => {
+			cancelled = true;
+		};
+	}, [requested, refreshList]);
+
 	const dismissUndo = useCallback(() => setDeleted(null), []);
 	const dismissNotice = useCallback(() => setNotice(null), []);
 
@@ -111,19 +111,6 @@ export function RemindersScreen() {
 
 	const order: ReminderBucket[] = includeDone ? [...BUCKET_ORDER, "done"] : BUCKET_ORDER;
 	const rows = load.status === "ready" ? load.rows : [];
-
-	if (form) {
-		return (
-			<ReminderForm
-				reminder={form.reminder}
-				onClose={() => setForm(null)}
-				onSaved={() => {
-					setForm(null);
-					refreshList();
-				}}
-			/>
-		);
-	}
 
 	return (
 		<div className="h-full overflow-y-auto p-8" onContextMenu={blankMenuFor("reminders")}>
@@ -185,7 +172,7 @@ export function RemindersScreen() {
 											reminder={row}
 											today={today}
 											onChanged={refreshList}
-											onEdit={(reminder) => setForm({ reminder })}
+											onEdit={(reminder) => editReminder(reminder, refreshList)}
 											onSnooze={setSnoozing}
 											onDeleted={setDeleted}
 											onError={setNotice}

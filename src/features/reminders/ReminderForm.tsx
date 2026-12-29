@@ -9,7 +9,7 @@ import type {
 	RecurrencePattern,
 } from "@shared/types";
 import { Button } from "../../components/Button";
-import { FormPage } from "../../components/FormPage";
+import { Dialog } from "../../components/Dialog";
 import { Field } from "../../components/Field";
 import { MarkdownEditor } from "../../components/MarkdownEditor";
 import { Select } from "../../components/Select";
@@ -19,8 +19,6 @@ import { CATEGORIES, PATTERNS, describeRecurrence, takesInterval } from "./forma
 type ReminderFormProps = {
 	/** The stored reminder being edited. A new one is made in its own window (decision 60). */
 	reminder: Reminder;
-	/** Where back goes, in words. "Reminders" unless the form was reached from somewhere else. */
-	backLabel?: string;
 	onClose: () => void;
 	onSaved: () => void;
 };
@@ -60,8 +58,9 @@ function parseCount(raw: string): number | null {
 	return Number.parseInt(trimmed, 10);
 }
 
-export function ReminderForm({ reminder, backLabel, onClose, onSaved }: ReminderFormProps) {
-	// The submit button lives in the page footer, outside the form element.
+/** Editing a reminder, as a popup over the screen it was asked from (decision 107). */
+export function ReminderForm({ reminder, onClose, onSaved }: ReminderFormProps) {
+	// The submit button lives in the popup's foot, outside the form element.
 	const formId = useId();
 	const notesId = useId();
 	const [values, setValues] = useState<Values>(() => toValues(reminder));
@@ -167,10 +166,10 @@ export function ReminderForm({ reminder, backLabel, onClose, onSaved }: Reminder
 	const intervalNumber = parseCount(values.interval) ?? 1;
 
 	return (
-		<FormPage
+		<Dialog
 			title="Edit reminder"
-			onBack={onClose}
-			backLabel={backLabel ?? "Reminders"}
+			onClose={onClose}
+			width="form"
 			actions={
 				<>
 					<Button onClick={onClose}>Cancel</Button>
@@ -304,6 +303,6 @@ export function ReminderForm({ reminder, backLabel, onClose, onSaved }: Reminder
 				) : null}
 
 			</form>
-		</FormPage>
+		</Dialog>
 	);
 }

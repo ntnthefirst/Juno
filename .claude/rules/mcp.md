@@ -105,7 +105,9 @@ editor, and asks to
 send one with `mail.send`. That parks in the Agent tab with the whole message
 as a preview, and nothing shows in the mail screen. A styled mail is a draft
 like any other and is never a reply. Do not add a tool that queues or retries a
-send, or a second way to send. `accountant.send` is the same send with the
+send, or a second way to send. A time on a queued message (`send_after`,
+decision 117) changes when it goes and never whether it was approved, and no
+grant covers a timed send. `accountant.send` is the same send with the
 recipient fixed by a setting (decision 111): it makes its drafts and queues
 them through the same outbox function. `calendar.invite` and
 `calendar.cancel_invitation` are the same again with the guests of an event as

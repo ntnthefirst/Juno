@@ -172,11 +172,7 @@ export const projectTools: ToolDescriptor[] = [
 		name: "projects.get_full",
 		title: "Read a project with what belongs to it",
 		description:
-			"One project with everything attached, in one call: the row, its client's name and its status as it " +
-			"reads, its links, its amounts due, where its files are kept, its files by name (at most 25; total is the real count) " +
-			"and how many documents, mail conversations and start commands it has. Use it instead of " +
-			"projects.get, projects.list_links, projects.get_storage and projects.list_assets. Null when the " +
-			"project does not exist or was deleted.",
+			"One project in one call: the row, client name, status label, links, amounts due, file storage, files by name (at most 25; total is the real count) and counts of documents, conversations and start commands. Use instead of projects.get, list_links, get_storage and list_assets. Null when unknown or deleted.",
 		readOnly: true,
 		requiresConfirmation: false,
 		inputSchema: {

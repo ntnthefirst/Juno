@@ -17,6 +17,7 @@ import { and, eq, isNull } from "drizzle-orm";
 import type { BlankArea, MenuEntry, MenuRequest } from "../../shared/menu";
 import { BLANK_AREAS, BLOCK_KINDS } from "../../shared/menu";
 import { isOpenableAttachment } from "../../shared/attachment-kind";
+import { snoozeChoices } from "../../shared/mail-times";
 import { extensionOf } from "../../shared/mime";
 import { getDb, type Db } from "../db";
 import { referenceItems } from "../db/schema";
@@ -52,6 +53,27 @@ const EVERYWHERE: MenuEntry[] = [
 	{ id: "new-client", label: "New client", icon: "clients" },
 	{ id: "new-project", label: "New project", icon: "projects" },
 ];
+
+/** Snooze with its times, or the way back for a conversation that is away. */
+function snoozeEntries(snoozedUntil: string | null, at: Date = new Date()): MenuEntry[] {
+	if (snoozedUntil) return [{ id: "wake-conversation", label: "Wake now", icon: "undo" }];
+	const ids = {
+		"later-today": "snooze-later-today",
+		tomorrow: "snooze-tomorrow-morning",
+		"next-week": "snooze-next-week",
+	} as const;
+	return [
+		{
+			id: "snooze-menu",
+			label: "Snooze",
+			icon: "calendar",
+			submenu: [
+				...snoozeChoices(at).map((choice) => ({ id: ids[choice.id as keyof typeof ids], label: choice.label })),
+				{ id: "snooze-pick", label: "Pick a date...", separatorBefore: true },
+			],
+		},
+	];
+}
 
 function blank(area: string, context: MenuRequest["context"]): MenuEntry[] {
 	if (!(BLANK_AREAS as readonly string[]).includes(area)) return [];
@@ -291,6 +313,7 @@ export async function entriesFor(request: MenuRequest, db: Db = getDb()): Promis
 			// The reader's own "..." acts on the message in view, so it leaves out what the list row does to a whole row.
 			if (context === "reader") {
 				return [
+					...snoozeEntries(summary.snoozedUntil),
 					{ id: "archive", label: "Archive", icon: "archive" },
 					{ id: "mark-unread", label: "Mark unread", icon: "mail" },
 					{ id: "move", label: "Move to a folder", icon: "archive" },
@@ -313,6 +336,7 @@ export async function entriesFor(request: MenuRequest, db: Db = getDb()): Promis
 				summary.isFlagged
 					? { id: "unflag", label: "Clear flag", icon: "flag", accelerator: "S" }
 					: { id: "flag", label: "Flag", icon: "flag", accelerator: "S" },
+				...(context === "trash" ? [] : snoozeEntries(summary.snoozedUntil)),
 				{ id: "archive", label: "Archive", icon: "archive", accelerator: "E", separatorBefore: true },
 				{ id: "move", label: "Move to a folder", icon: "archive", accelerator: "M" },
 				{ id: "junk", label: "Junk", icon: "junk" },

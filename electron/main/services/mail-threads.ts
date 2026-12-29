@@ -5,7 +5,7 @@
  * Every read filters soft-deleted rows, and every body goes through the
  * sanitiser on the way out. The raw HTML never leaves this module.
  */
-import { and, desc, eq, inArray, isNull, lt, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, lt, sql } from "drizzle-orm";
 import { readFileSync } from "node:fs";
 import { join, resolve, sep } from "node:path";
 import type {
@@ -25,8 +25,9 @@ import type {
 import { isOpenableAttachment } from "../../shared/attachment-kind";
 import { getDb, type Db } from "../db";
 import { now } from "../db/columns";
-import { clients, mailAccounts, mailAttachments, mailFolders, mailMessages, mailThreads, projects } from "../db/schema";
+import { clients, mailAccounts, mailAttachments, mailFolders, mailMessages, mailSnoozes, mailThreads, projects } from "../db/schema";
 import { counts as outboxCounts, outgoingForThread } from "./mail-outbox";
+import { forThread as watchForThread } from "./mail-watches";
 import { sanitiseHtml, textDocumentBody } from "./mail-sanitise";
 import { htmlToMarkdown } from "./mail-markdown";
 
@@ -197,6 +198,8 @@ function summarise(
 	db: Db,
 	threads: { thread: ThreadRow; clientName: string | null; snippet?: string; messageId?: string }[],
 	scope: Set<string> | null = null,
+	/** Only the inbox says a conversation came back, because only there does that move it up. */
+	inInbox = false,
 ): MailThreadSummary[] {
 	if (threads.length === 0) return [];
 	const ids = threads.map((t) => t.thread.id);
@@ -283,9 +286,24 @@ function summarise(
 	);
 	for (const message of messages) if (!fallbackIds.has(message.threadId)) fallbackIds.set(message.threadId, message.id);
 
+	const snoozes = new Map(
+		db
+			.select()
+			.from(mailSnoozes)
+			.where(and(inArray(mailSnoozes.threadId, ids), isNull(mailSnoozes.deletedAt)))
+			.all()
+			.map((row) => [row.threadId, row] as const),
+	);
+
 	return threads.map(({ thread }) => {
 		const group = grouped.get(thread.id)!;
+		const snoozed = snoozes.get(thread.id);
+		// Marked as returned only while coming back is what put it where it is.
+		const cameBack = inInbox && snoozed?.returnedAt && snoozed.returnedAt > thread.lastMessageAt ? snoozed.returnedAt : null;
 		return {
+			snoozedUntil: snoozed && snoozed.returnedAt === null ? snoozed.snoozedUntil : null,
+			returnedAt: cameBack,
+			returned: cameBack !== null && snoozed!.seenAt === null,
 			id: thread.id,
 			accountId: thread.accountId,
 			subject: thread.subject || "(no subject)",
@@ -340,12 +358,34 @@ function searchHits(
 }
 
 /** The conditions every thread list shares, search aside. */
-function threadConditions(query: MailThreadListQuery) {
+/** Whether a list is showing an inbox, which is the only place a snooze takes a conversation out of. */
+function listsInbox(db: Db, query: MailThreadListQuery): boolean {
+	if (query.folderSpecialUse === "inbox") return true;
+	if (!query.folderId) return false;
+	const folder = db.select({ use: mailFolders.specialUse }).from(mailFolders).where(eq(mailFolders.id, query.folderId)).get();
+	return folder?.use === "inbox";
+}
+
+/** When a snoozed conversation is due back, for one that is away now. */
+const awayUntil = sql`(select max(${mailSnoozes.snoozedUntil}) from ${mailSnoozes} where ${mailSnoozes.threadId} = ${mailThreads.id} and ${mailSnoozes.returnedAt} is null and ${mailSnoozes.deletedAt} is null)`;
+
+/** What the inbox is ordered by: the newest message, or the moment a snoozed conversation came back if that is later. */
+const inboxAt = sql<string>`max(${mailThreads.lastMessageAt}, coalesce((select max(${mailSnoozes.returnedAt}) from ${mailSnoozes} where ${mailSnoozes.threadId} = ${mailThreads.id} and ${mailSnoozes.deletedAt} is null), ''))`;
+
+function orderOf(query: MailThreadListQuery, inInbox: boolean) {
+	// The id breaks a tie, or two pages could repeat or skip a thread that shares a minute.
+	if (query.snoozed) return [asc(awayUntil), desc(mailThreads.id)];
+	return [desc(inInbox ? inboxAt : mailThreads.lastMessageAt), desc(mailThreads.id)];
+}
+
+function threadConditions(query: MailThreadListQuery, inInbox: boolean) {
 	const conditions = [isNull(mailThreads.deletedAt)];
+	if (query.snoozed) conditions.push(sql`${awayUntil} is not null`);
+	else if (inInbox) conditions.push(sql`${awayUntil} is null`);
 	if (query.accountId) conditions.push(eq(mailThreads.accountId, query.accountId));
 	if (query.clientId) conditions.push(eq(mailThreads.clientId, query.clientId));
 	if (query.projectId) conditions.push(eq(mailThreads.projectId, query.projectId));
-	if (query.before) conditions.push(lt(mailThreads.lastMessageAt, query.before));
+	if (query.before) conditions.push(inInbox ? lt(inboxAt, query.before) : lt(mailThreads.lastMessageAt, query.before));
 	if (query.folderId) {
 		conditions.push(
 			sql`exists (select 1 from ${mailMessages} where ${mailMessages.threadId} = ${mailThreads.id} and ${mailMessages.folderId} = ${query.folderId} and ${mailMessages.deletedAt} is null)`,
@@ -393,7 +433,8 @@ export async function listThreads(query: MailThreadListQuery = {}, db: Db = getD
 	const term = query.search?.trim() ?? "";
 	const scope = scopeOf(db, query);
 
-	const conditions = threadConditions(query);
+	const inInbox = listsInbox(db, query);
+	const conditions = threadConditions(query, inInbox);
 
 	if (term) {
 		const match = ftsQuery(term);
@@ -430,7 +471,7 @@ export async function listThreads(query: MailThreadListQuery = {}, db: Db = getD
 			})
 			.filter((r): r is NonNullable<typeof r> => r !== null)
 			.slice(0, limit);
-		return summarise(db, ordered, scope);
+		return summarise(db, ordered, scope, inInbox);
 	}
 
 	const rows = db
@@ -438,12 +479,11 @@ export async function listThreads(query: MailThreadListQuery = {}, db: Db = getD
 		.from(mailThreads)
 		.leftJoin(clients, eq(mailThreads.clientId, clients.id))
 		.where(and(...conditions))
-		// The id breaks a tie, or two pages could repeat or skip a thread that shares a minute.
-		.orderBy(desc(mailThreads.lastMessageAt), desc(mailThreads.id))
+		.orderBy(...orderOf(query, inInbox))
 		.limit(limit)
 		.offset(Math.max(Math.trunc(query.offset ?? 0), 0))
 		.all();
-	return summarise(db, rows, scope);
+	return summarise(db, rows, scope, inInbox);
 }
 
 /**
@@ -463,7 +503,8 @@ export async function listThreadIds(
 ): Promise<string[]> {
 	const term = query.search?.trim() ?? "";
 	const scope = scopeOf(db, query);
-	const conditions = threadConditions(query);
+	const inInbox = listsInbox(db, query);
+	const conditions = threadConditions(query, inInbox);
 
 	if (term) {
 		const match = ftsQuery(term);
@@ -489,7 +530,7 @@ export async function listThreadIds(
 		.select({ id: mailThreads.id })
 		.from(mailThreads)
 		.where(and(...conditions))
-		.orderBy(desc(mailThreads.lastMessageAt), desc(mailThreads.id))
+		.orderBy(...orderOf(query, inInbox))
 		.limit(MAX_SELECT_ALL)
 		.all()
 		.map((row) => row.id);
@@ -542,6 +583,11 @@ export async function getThread(id: string, db: Db = getDb()): Promise<MailThrea
 		// The reader shows a reply from the moment it is sent, not from the next
 		// sync of Sent (see outgoingForThread).
 		outgoing: outgoingForThread(id, db),
+		watch: watchForThread(
+			db,
+			id,
+			messages.flatMap((m) => (m.messageId ? [m.messageId] : [])),
+		),
 	};
 }
 

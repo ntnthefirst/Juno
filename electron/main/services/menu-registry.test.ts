@@ -20,6 +20,7 @@ import { configureCredentialStore, MemoryCredentialStore } from "./mail-credenti
 import { configureMailThreads } from "./mail-threads";
 import * as pages from "./pages";
 import { entriesFor } from "./menu-registry";
+import * as snoozes from "./mail-snooze";
 import * as projects from "./projects";
 import * as reminders from "./reminders";
 import { configureSettings } from "./settings";
@@ -288,6 +289,20 @@ describe("attachment menu", () => {
 		expect(ids(inTrash).at(-1)).toBe("delete-forever");
 		expect(ids(inTrash)).not.toContain("delete");
 		expect(inTrash.at(-1)).toMatchObject({ danger: true, separatorBefore: true });
+	});
+
+	it("offers to snooze a conversation, and Wake now once it is away", async () => {
+		const { threadId } = await conversation({});
+		for (const context of [null, "reader"] as const) {
+			const menu = await ask("mail", threadId, context);
+			const snooze = menu.find((entry) => entry.id === "snooze-menu")!;
+			expect(ids(snooze.submenu ?? [])).toContain("snooze-tomorrow-morning");
+			expect(ids(snooze.submenu ?? []).at(-1)).toBe("snooze-pick");
+		}
+		expect(ids(await ask("mail", threadId, "trash"))).not.toContain("snooze-menu");
+		expect(ids(await ask("mail", threadId, "several"))).not.toContain("snooze-menu");
+		snoozes.snooze(threadId, "2099-01-01T08:00:00.000Z", db);
+		expect(ids(await ask("mail", threadId, "reader"))).toContain("wake-conversation");
 	});
 
 	it("offers to keep the message named, and says with three periods that it will ask where", async () => {

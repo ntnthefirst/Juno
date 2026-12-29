@@ -77,6 +77,8 @@ export function isHomeList(selection: NavSelection | null, home: NavSelection | 
 /** What the list is asking for, without paging. Null where there are no conversations to ask for. */
 export function threadQuery(selection: NavSelection | null, term: string, filters: MailFilters): MailThreadIdsQuery | null {
 	if (!selection || selection.view === "outbox") return null;
+	// What is put away is one list across the folders, with nothing to search or narrow.
+	if (selection.view === "snoozed") return { snoozed: true, ...(selection.accountId ? { accountId: selection.accountId } : {}) };
 	const active = selection.view === "drafts" ? NO_FILTERS : filters;
 	return {
 		...(selection.accountId ? { accountId: selection.accountId } : {}),

@@ -15,6 +15,8 @@ import { formatWhen, leadParticipant, participantsLine } from "./format";
 import { OutboxRow } from "./OutboxRow";
 import { mergeEntries } from "./thread-entries";
 import { RowsSkeleton } from "../../components/RowsSkeleton";
+import { formatMoment } from "@shared/mail-times";
+import { snoozeHandlers, type SnoozeRequest } from "./snooze-handlers";
 
 export type ThreadAction =
 	| "open"
@@ -64,6 +66,10 @@ type ThreadListProps = {
 	list: ListSelectionApi;
 	/** One row, or the whole selection when `ids` is given. */
 	onAction: (action: ThreadAction, ids: string[]) => void;
+	/** A conversation put away until later, or brought back. */
+	onSnooze: (threadId: string, request: SnoozeRequest) => void;
+	/** What an empty list says, when it is not the folder's usual line. */
+	empty?: { title: string; description: string };
 };
 
 /**
@@ -106,6 +112,8 @@ export function ThreadList({
 	openId,
 	list,
 	onAction,
+	onSnooze,
+	empty,
 }: ThreadListProps) {
 	const merged = useMemo(
 		() => (threads === null ? [] : mergeEntries(threads, outbox ? outbox.messages : null)),
@@ -147,8 +155,8 @@ export function ThreadList({
 		) : (
 			<EmptyState
 				icon="mail"
-				title={outbox?.empty?.title ?? "No messages here"}
-				description={outbox?.empty?.description ?? "This folder has no mail yet."}
+				title={outbox?.empty?.title ?? empty?.title ?? "No messages here"}
+				description={outbox?.empty?.description ?? empty?.description ?? "This folder has no mail yet."}
 			/>
 		);
 	}
@@ -189,6 +197,7 @@ export function ThreadList({
 		return contextMenuFor(
 			{ kind: "mail", id: thread.id, messageId: thread.messageId, ...(inTrash ? { context: "trash" as const } : {}) },
 			{
+				...snoozeHandlers((request) => onSnooze(thread.id, request)),
 				open: () => onAction("open", ids),
 				"mark-read": () => onAction("markRead", ids),
 				"mark-unread": () => onAction("markUnread", ids),
@@ -372,12 +381,33 @@ export function ThreadList({
 														On the server
 													</span>
 												) : null}
+												{thread.returned ? (
+													<span className="shrink-0 rounded-[var(--radius-sm)] bg-[var(--accent-soft)] px-1.5 text-micro text-[var(--accent)]">
+														Returned
+													</span>
+												) : null}
 												{thread.clientName ? (
 													<span className="shrink-0 rounded-[var(--radius-sm)] bg-[var(--sunken)] px-1.5 text-micro text-[var(--ink-muted)]">
 														{thread.clientName}
 													</span>
 												) : null}
 											</div>
+											{thread.snoozedUntil ? (
+												<div className="tabular mt-0.5 flex items-center gap-2 text-sm text-[var(--ink-muted)]">
+													<span className="min-w-0 flex-1 truncate">Back {formatMoment(thread.snoozedUntil)}</span>
+													<button
+														type="button"
+														onClick={(event) => {
+															event.stopPropagation();
+															onSnooze(thread.id, "wake");
+														}}
+														onDoubleClick={(event) => event.stopPropagation()}
+														className="h-8 shrink-0 rounded-[var(--radius-md)] px-2 text-dense text-[var(--accent)] transition-colors duration-[var(--duration-fast)] ease-[var(--ease)] hover:bg-[var(--accent-soft)]"
+													>
+														Wake now
+													</button>
+												</div>
+											) : null}
 										</div>
 									</div>
 

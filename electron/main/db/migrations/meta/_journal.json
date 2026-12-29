@@ -302,6 +302,13 @@
       "when": 1798582793379,
       "tag": "0042_add_project_amounts_due",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "6",
+      "when": 1798585699882,
+      "tag": "0043_add_mail_followups",
+      "breakpoints": true
     }
   ]
 }

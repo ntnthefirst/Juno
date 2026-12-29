@@ -3,6 +3,7 @@ import { Avatar } from "../../components/Avatar";
 import { Checkbox } from "../../components/Checkbox";
 import { contextMenuFor } from "../../lib/native-menu";
 import type { ListRowProps } from "../../lib/use-list-selection";
+import { formatMoment } from "@shared/mail-times";
 import { formatWhen } from "./format";
 import { STATE_LABELS, STATE_TONES } from "./outbox-format";
 
@@ -120,6 +121,9 @@ export function OutboxRow({ message, row, checked, open, selecting, onToggle, ta
 							{STATE_LABELS[message.state]}
 						</span>
 					</div>
+					{message.state === "queued" && message.sendAfter ? (
+						<div className="tabular mt-0.5 truncate text-sm text-[var(--ink-muted)]">Sends {formatMoment(message.sendAfter)}</div>
+					) : null}
 					{message.lastError ? (
 						<div className="mt-0.5 truncate text-sm text-[var(--risk)]">{message.lastError}</div>
 					) : null}

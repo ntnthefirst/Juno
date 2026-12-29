@@ -14,7 +14,7 @@ export type ThreadEntry =
  * here.
  */
 export function mergeEntries(threads: MailThreadSummary[], messages: MailOutboxMessage[] | null): ThreadEntry[] {
-	const entries: ThreadEntry[] = threads.map((thread): ThreadEntry => ({ kind: "thread", id: thread.id, at: thread.lastMessageAt, thread }));
+	const entries: ThreadEntry[] = threads.map((thread): ThreadEntry => ({ kind: "thread", id: thread.id, at: thread.returnedAt ?? thread.lastMessageAt, thread }));
 	// Without the outbox the threads keep the order they came in, which in a
 	// search is by relevance and not by date.
 	if (messages === null) return entries;

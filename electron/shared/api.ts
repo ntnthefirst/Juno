@@ -205,6 +205,8 @@ import type {
 	GoogleFontRequest,
 	MailBlockConversion,
 	MailThread,
+	MailSnooze,
+	MailWatch,
 	MailThreadIdsQuery,
 	MailThreadListQuery,
 	MailThreadSummary,
@@ -1197,7 +1199,20 @@ export interface JunoApi {
 			/** How many rows Drafts lists: the server's drafts and every message not sent yet. */
 			countDrafts(accountId?: string): Promise<number>;
 			countForClient(clientId: string): Promise<number>;
+			/** Puts the conversation away until a time (decision 117). Nothing on the server changes. */
+			snooze(id: string, until: string): Promise<MailSnooze>;
+			/** Brings a snoozed conversation back now. */
+			wake(id: string): Promise<MailSnooze>;
+			/** Takes the "returned" mark off a conversation that has been opened. */
+			seenReturn(id: string): Promise<void>;
 		};
+		/** The sent messages Juno is waiting on an answer to. */
+		watches: {
+			list(): Promise<MailWatch[]>;
+			stop(id: string): Promise<MailWatch>;
+		};
+		/** Something was snoozed, came back or is no longer waited on. */
+		onFollowupsChange(listener: () => void): () => void;
 		/**
 		 * Filing mail. Each of these changes the mailbox on the server first and
 		 * the local rows second, so nothing here is undone by the next sync.
@@ -1330,8 +1345,10 @@ export interface JunoApi {
 			replySeed(messageId: string, mode: MailReplyMode): Promise<MailReplySeed>;
 			/** The same for a message Juno sent that has not synced back yet. Takes the outbox row's id. */
 			replySeedOutgoing(outboxId: string, mode: MailReplyMode): Promise<MailReplySeed>;
-			/** The person's press. Queues the message; the sender picks it up at once. */
-			send(id: string): Promise<MailOutboxMessage>;
+			/** The person's press. Queues the message; the sender picks it up at once, or at sendAfter when that is later. */
+			send(id: string, sendAfter?: string | null): Promise<MailOutboxMessage>;
+			/** Lets a message that is waiting for its time go now. */
+			sendNow(id: string): Promise<MailOutboxMessage>;
 			/** Takes a message that has not gone out back to a draft, so it can be edited. */
 			returnToDraft(id: string): Promise<MailOutboxMessage>;
 			retry(id: string): Promise<MailOutboxMessage>;

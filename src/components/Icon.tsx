@@ -124,6 +124,7 @@ export type IconName =
 	| "mail"
 	| "styled-mail"
 	| "calendar"
+	| "clock"
 	| "reminders"
 	| "agent"
 	| "templates"
@@ -507,6 +508,7 @@ const ICONS: Record<IconName, Glyph> = {
 	mail: EnvelopeIcon,
 	"styled-mail": DRAWN.styledMail,
 	calendar: CalendarDaysIcon,
+	clock: ClockIcon,
 	reminders: BellIcon,
 	agent: SparklesIcon,
 	templates: DocumentDuplicateIcon,

@@ -103,6 +103,13 @@ export const MENU_ACTIONS = [
 	"unfile-project",
 	"copy-address",
 	"keep-document",
+	// Snoozing a conversation (decision 117). The first only opens its list.
+	"snooze-menu",
+	"snooze-later-today",
+	"snooze-tomorrow-morning",
+	"snooze-next-week",
+	"snooze-pick",
+	"wake-conversation",
 	"send-file",
 	"send-accountant",
 	"reply",
@@ -224,6 +231,8 @@ export type MenuEntry = {
 	accelerator?: string;
 	danger?: boolean;
 	separatorBefore?: boolean;
+	/** A list behind this item. Choosing from it is what counts; the item itself does nothing. */
+	submenu?: MenuEntry[];
 };
 
 const ID_LIMIT = 200;

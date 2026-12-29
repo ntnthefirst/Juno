@@ -196,7 +196,7 @@ export const documentFileTools: ToolDescriptor[] = [
 		name: "documents.preview",
 		title: "Read a file's content",
 		description:
-			"A file's name, size, type, date and words (PDF, Word, text, DXF, Pages, Numbers, Keynote) or cells per sheet (spreadsheet, CSV), cut at a limit. iWork words come in file order. A 3D model gives measures; a picture or other file only details (documents.view shows it). One file, or up to 10 with the plural lists: { items } in order document_ids, version_ids, attachment_ids, asset_ids, each shorter (text shared, sheets stop at 100 rows), unreadable ones as { source, error }.",
+			"A file's name, size, type, date and words (PDF, Word, text, DXF, iWork, in file order) or cells per sheet (spreadsheet, CSV), cut at a limit. A 3D model gives measures; a picture or other file only details (see documents.view). One file, or up to 10 with the plural lists: { items } in order document_ids, version_ids, attachment_ids, asset_ids, each shorter (text shared, sheets stop at 100 rows), unreadable ones as { source, error }.",
 		readOnly: true,
 		requiresConfirmation: false,
 		inputSchema: { type: "object", properties: FILE_PROPERTIES, additionalProperties: false },
@@ -206,7 +206,7 @@ export const documentFileTools: ToolDescriptor[] = [
 		name: "documents.view",
 		title: "Look at a file",
 		description:
-			"Shows a file as pictures: a photo or drawing (attachment, inline picture, document or project file) or PDF pages, such as a scan documents.preview finds no words in. Word files and decks only when Juno has a PDF preview. 3D models and DXF are drawn; saved mail, calendar, contact, Markdown and font files as their preview page (first screenful). ZIPs, sheets, audio and video are for documents.preview. One file gives one picture, or up to 3 PDF pages from page on; a list of up to 3 files gives one each. At most 1568 pixels on the longer edge, re-encoded, so not a copy of the file. Linked remote pictures are not fetched. The reply lists each file's pages and sizes.",
+			"Shows a file as pictures: a photo or drawing (attachment, inline picture, document, project file) or PDF pages, such as a scan with no words. Word files and decks only when Juno has a PDF preview. 3D models and DXF are drawn; saved mail, calendar, contact, Markdown and font files show their first screenful. ZIPs, sheets, audio and video are for documents.preview. One file gives one picture, or up to 3 PDF pages from page; a list of up to 3 files gives one each. At most 1568 pixels on the longer edge, re-encoded. Linked remote pictures are not fetched. Lists each file's pages and sizes.",
 		readOnly: true,
 		requiresConfirmation: false,
 		inputSchema: {
@@ -297,7 +297,7 @@ export const documentFileTools: ToolDescriptor[] = [
 		name: "documents.import_message",
 		title: "Keep a whole mail as a document",
 		description:
-			"Keeps a received message as a PDF document: From, To, Cc, Date, Subject and body with its inline pictures (linked ones are not loaded; the result counts them). Without a place: the conversation's project, else client, else Files. Title defaults to subject and date. include_attachments keeps its attachments too, checked as documents.import_from_thread does; link_conversation works as there.",
+			"Keeps a received message as a PDF document: headers and body with inline pictures (linked ones are not loaded but counted). Without a place: the conversation's project, else client, else Files. Title defaults to subject and date. include_attachments keeps attachments too, checked as documents.import_from_thread does; link_conversation works as there.",
 		readOnly: false,
 		requiresConfirmation: true,
 		inputSchema: {
@@ -325,7 +325,7 @@ export const documentFileTools: ToolDescriptor[] = [
 		name: "documents.import_from_thread",
 		title: "Keep a conversation's attachments as documents",
 		description:
-			"Keeps a conversation's attachments as documents. Without a place: its project, else its client; with neither, give one. Checked like a drop: identical bytes are skipped, one that looks like a kept document (words or name) comes back as review, unsaved (decide with documents.import_from_mail, with or without version_of), the rest are saved. link_conversation also files the conversation under that project or client.",
+			"Keeps a conversation's attachments as documents, under its project, else its client; with neither, give a place. Identical bytes are skipped, lookalikes come back as review, unsaved (decide with documents.import_from_mail, with or without version_of), the rest are saved. link_conversation also files the conversation there.",
 		readOnly: false,
 		requiresConfirmation: true,
 		inputSchema: {

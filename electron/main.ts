@@ -73,6 +73,7 @@ import * as mailSend from "./main/services/mail-send";
 import { imapSentAppender, smtpTransport } from "./main/services/mail-smtp";
 import * as mailActions from "./main/services/mail-actions";
 import * as mailFolders from "./main/services/mail-folders";
+import * as mailFollowups from "./main/services/mail-followups";
 import * as mailRules from "./main/services/mail-rules";
 import * as mailSync from "./main/services/mail-sync";
 import * as calendarSubscriptions from "./main/services/calendar-subscriptions";
@@ -211,6 +212,8 @@ if (!app.requestSingleInstanceLock()) {
 			// A new mailbox gets its Drafts, Sent and Trash, and a message read while
 			// the server was out of reach is marked read there now.
 			afterPass: async (accountId, db) => {
+				// New mail wakes a snoozed conversation and ends a wait for a reply at once.
+				await mailFollowups.runDue(db).catch(() => undefined);
 				await mailFolders.ensureStandardFolders(accountId, db).catch(() => undefined);
 				return mailActions.pushPendingSeen(accountId, db);
 			},
@@ -407,6 +410,8 @@ if (!app.requestSingleInstanceLock()) {
 			// own interval, and never while locked.
 			calendarSubscriptions.startScheduler(() => lock.isLocked());
 			mailSend.startScheduler();
+			// Snoozed conversations come back and overdue replies become reminders.
+			mailFollowups.startScheduler(() => lock.isLocked());
 			// An automation is exactly the unattended case the lock pauses, so
 			// the scheduler asks before every tick.
 			startAutomationScheduler(() => lock.isLocked());
@@ -6854,6 +6859,7 @@ if (!app.requestSingleInstanceLock()) {
 		mailSync.stopScheduler();
 		calendarSubscriptions.stopScheduler();
 		mailSend.stopScheduler();
+		mailFollowups.stopScheduler();
 		stopAgentSurface();
 		closeDb();
 	});

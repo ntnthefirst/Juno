@@ -496,7 +496,7 @@ export function MarkdownEditor({ value, onChange, id, placeholder, rows = 8, ari
 
 	return (
 		<div
-			className={`w-full rounded-[var(--radius-sm)] border border-transparent bg-[var(--sunken)] focus-within:border-[var(--accent)] focus-within:bg-[var(--surface)] motion-safe:transition-colors motion-safe:duration-[var(--duration-fast)] motion-safe:ease-[var(--ease)]${disabled ? " opacity-60" : ""}`}
+			className={`w-full rounded-[var(--radius-sm)] border border-[var(--line-strong)] bg-[var(--surface)] focus-within:border-[var(--focus)] focus-within:shadow-[inset_0_0_0_1px_var(--focus)] motion-safe:transition-colors motion-safe:duration-[var(--duration-fast)] motion-safe:ease-[var(--ease)]${disabled ? " opacity-60" : ""}`}
 			ref={hostRef}
 		/>
 	);

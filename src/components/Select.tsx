@@ -53,7 +53,7 @@ export function Select({
 				aria-invalid={error ? true : undefined}
 				aria-describedby={describedBy || undefined}
 				onChange={(event) => onChange(event.target.value)}
-				className={`h-10 w-full rounded-[var(--radius-sm)] border border-transparent bg-[var(--sunken)] px-3 text-base text-[var(--ink)] focus:border-[var(--focus)] focus:shadow-[inset_0_0_0_1px_var(--focus)] disabled:opacity-50${
+				className={`h-10 w-full rounded-[var(--radius-sm)] border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-base text-[var(--ink)] focus:border-[var(--focus)] focus:shadow-[inset_0_0_0_1px_var(--focus)] disabled:opacity-50${
 					error ? " !border-[var(--risk)]" : ""
 				}`}
 			>

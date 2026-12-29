@@ -2,6 +2,24 @@
 
 Newest first. The rules for writing an entry are in `.claude/rules/release-notes.md`.
 
+## 1.5.4
+Released: 2026-12-29
+
+An agent can fill in a Word file, add a version and ask you to sign, and signing stays yours alone. The calendar holds together in a narrow window.
+
+### New
+- An agent can fill in the {{name}} places of a Word file. The result is kept as a new version and the original stays.
+- An agent can add a version to a document from text or a file it holds, and change words in a page.
+- An agent can ask you to sign a document. Open to sign, on its request under Agent, takes you to the signing page.
+
+### Improvements
+- In a narrow window the calendar's Month, Week and Agenda are in its "..." menu, where they are at every width.
+- The window no longer gets narrower than 760 pixels.
+
+### Fixes
+- Scrolling the hours of a week to midnight turned to the next week. Only a sideways swipe does that.
+- In a narrow window the calendar's view switch lay over search and New.
+
 ## 1.5.3
 Released: 2026-12-29
 

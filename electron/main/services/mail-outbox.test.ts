@@ -44,6 +44,7 @@ let accountId: string;
 let sentMessages: { connection: SmtpConnection; message: OutgoingMessage }[];
 let appended: { folder: string; raw: Buffer }[];
 let failNext: unknown;
+let refuse: string[];
 
 beforeEach(async () => {
 	db = freshDb();
@@ -53,6 +54,7 @@ beforeEach(async () => {
 	sentMessages = [];
 	appended = [];
 	failNext = null;
+	refuse = [];
 	configureMailTransport(
 		{
 			async verify() {
@@ -65,7 +67,8 @@ beforeEach(async () => {
 					throw error;
 				}
 				sentMessages.push({ connection, message });
-				return { raw: Buffer.from(`raw:${message.messageId}`), accepted: message.to.map((a) => a.address), rejected: [] };
+				const accepted = message.to.map((a) => a.address).filter((address) => !refuse.includes(address));
+				return { raw: Buffer.from(`raw:${message.messageId}`), accepted, rejected: refuse };
 			},
 		},
 		async (_connection, folder, raw) => {
@@ -434,6 +437,68 @@ describe("the gate", () => {
 		expect(record.state).toBe("sent");
 		expect(record.messageId).toBe(record.messageId);
 		expect(sentMessages).toHaveLength(1);
+	});
+
+	it.each([
+		["a timeout on an open connection", { message: "Timeout", code: "ETIMEDOUT", command: "CONN" }],
+		["a dropped connection", { message: "Connection closed unexpectedly", code: "ECONNECTION", command: "CONN" }],
+		["a socket error while sending", { message: "read ECONNRESET", code: "ESOCKET", command: "CONN" }],
+		["an unanswered DATA", { message: "Timeout", code: "ETIMEDOUT", command: "DATA" }],
+	])("does not send again on its own after %s", async (_name, fields) => {
+		const id = await draft();
+		await outbox.requestSend(id, db);
+		failNext = Object.assign(new Error(fields.message), fields);
+		await sender.processQueue(db);
+		const record = (await outbox.get(id, db))!;
+		expect(record.state).toBe("failed");
+		expect(record.lastError).toMatch(/Check Sent before sending it again/);
+	});
+
+	it.each([
+		["the connection timed out before it opened", { message: "Connection timeout", code: "ETIMEDOUT", command: "CONN" }],
+		["no greeting came", { message: "Greeting never received", code: "ETIMEDOUT", command: "CONN" }],
+		["the socket never connected", { message: "connect ECONNREFUSED", code: "ESOCKET", command: "CONN", syscall: "connect" }],
+		["the server put off a recipient", { message: "451 later", code: "EENVELOPE", command: "RCPT TO", responseCode: 451 }],
+		["the server answered the body with a temporary refusal", { message: "451 later", code: "EMESSAGE", command: "DATA", responseCode: 451 }],
+	])("tries again on its own when %s", async (_name, fields) => {
+		const id = await draft();
+		await outbox.requestSend(id, db);
+		failNext = Object.assign(new Error(fields.message), fields);
+		await sender.processQueue(db);
+		expect((await outbox.get(id, db))!.state).toBe("queued");
+	});
+
+	it("says who the server refused when the rest went out", async () => {
+		const made = await outbox.createDraft(
+			{
+				accountId,
+				to: [
+					{ name: null, address: "laura@obet.be" },
+					{ name: null, address: "weg@obet.be" },
+				],
+				subject: "Offerte",
+				bodyText: "Hallo.",
+			},
+			db,
+		);
+		refuse = ["weg@obet.be"];
+		await outbox.requestSend(made.id, db);
+		await sender.processQueue(db);
+		const record = (await outbox.get(made.id, db))!;
+		expect(record.state).toBe("sent");
+		expect(record.lastError).toBe("Sent, but the server refused: weg@obet.be.");
+	});
+
+	it("marks a message left in sending by an earlier run as failed, and does not queue it", async () => {
+		const id = await draft();
+		setState(id, "sending");
+		sender.startScheduler(db);
+		sender.stopScheduler();
+		const record = (await outbox.get(id, db))!;
+		expect(record.state).toBe("failed");
+		expect(record.lastError).toBe("Juno closed while this was being sent. Check Sent before trying again.");
+		expect(await sender.processQueue(db)).toBe(0);
+		expect(sentMessages).toHaveLength(0);
 	});
 
 	it("does not send while paused", async () => {
@@ -917,9 +982,9 @@ describe("a styled mail", () => {
 		expect(review.preview).toContain("Dag Laura, dit is voor Obet.");
 
 		const queued = await outbox.requestSend(made.id, db);
-		expect(queued.bodyHtml).toContain("Dag Laura, dit is voor Obet.");
-		expect(queued.bodyHtml).not.toContain("{{");
+		expect(queued.bodyHtml).toContain("{{first_name}}");
 		expect(await sender.processQueue(db)).toBe(1);
+		expect((await outbox.get(made.id, db))!.bodyHtml).toContain("Dag Laura, dit is voor Obet.");
 		expect(sentMessages[0]!.message.html).toContain("Dag Laura, dit is voor Obet.");
 		expect(sentMessages[0]!.message.text).toBe("Dag Laura, dit is voor Obet.");
 		// The canvas keeps the variable, so a copy of what was sent follows its own recipient.

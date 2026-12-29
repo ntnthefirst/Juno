@@ -496,6 +496,7 @@ export async function list(
 	const limit = Math.min(Math.max(query.limit ?? 100, 1), 500);
 	const conditions = [isNull(mailOutbox.deletedAt)];
 	if (query.accountId) conditions.push(eq(mailOutbox.accountId, query.accountId));
+	if (query.clientId) conditions.push(eq(mailOutbox.clientId, query.clientId));
 	if (query.states && query.states.length > 0) {
 		for (const state of query.states) {
 			if (!STATES.includes(state)) throw new Error(`"${state}" is not an outbox state.`);
@@ -915,8 +916,10 @@ export async function updateDraft(id: string, patch: MailDraftPatch, db: Db = ge
 /**
  * The body of a draft with its variables filled in for this message. A draft
  * keeps them as chips so they follow the recipient; the values go in when the
- * message is sent or its preview is drawn, and a variable with no value stops
- * it, because a client must never receive an empty hole where a name should be.
+ * message is handed to the server or its preview is drawn, and a variable with
+ * no value stops it, because a client must never receive an empty hole where a
+ * name should be. Only a message that did go out is stored filled: one that
+ * comes back from the queue may be addressed to somebody else.
  */
 async function filledBody(row: Row, db: Db): Promise<{ bodyText: string; bodyHtml: string | null }> {
 	if (variablesUsed(row.bodyText, row.bodyHtml).length === 0) return { bodyText: row.bodyText, bodyHtml: row.bodyHtml };
@@ -1080,7 +1083,8 @@ export async function requestSend(id: string, db: Db = getDb()): Promise<MailOut
 	const account = db.select().from(mailAccounts).where(eq(mailAccounts.id, row.accountId)).get();
 	if (!account || account.deletedAt) throw new Error("The account this message belongs to no longer exists.");
 	validateSendable(row, account, attachmentCount(db, row.id));
-	const filled = await filledBody(row, db);
+	// Only to refuse a gap while the person is still here to fill it.
+	await filledBody(row, db);
 
 	const stamp = now();
 	// The request an agent made for this draft closes in the same transaction,
@@ -1094,8 +1098,6 @@ export async function requestSend(id: string, db: Db = getDb()): Promise<MailOut
 				queuedAt: stamp,
 				lastError: null,
 				updatedAt: stamp,
-				bodyText: filled.bodyText,
-				bodyHtml: filled.bodyHtml,
 			})
 			.where(and(eq(mailOutbox.id, id), inArray(mailOutbox.state, ["draft", "failed", "pending"])))
 			.run();
@@ -1351,6 +1353,8 @@ export async function replySeedForOutgoing(
 		if (options.mode === "reply_all") push(cc, parseAddresses(row.ccJson));
 	}
 
+	// One still on its way holds its variables, and the quote must not.
+	const body = row.state === "sent" ? row : await filledBody(row, db).catch(() => row);
 	const prefix = forwarding ? /^\s*(fw|fwd|doorst)\s*:/i : /^\s*(re|antw|aw)\s*:/i;
 	const subject = prefix.test(row.subject) ? row.subject : `${forwarding ? "Fw" : "Re"}: ${row.subject}`;
 	return {
@@ -1361,12 +1365,12 @@ export async function replySeedForOutgoing(
 		quotedText: quoteForReply({
 			fromLine: account.fromName ? `${account.fromName} <${account.email}>` : account.email,
 			sentAt: formatDateTime(row.sentAt ?? row.queuedAt ?? row.createdAt),
-			text: row.bodyText,
+			text: body.bodyText,
 		}),
 		quotedHtml: quoteHtmlForReply({
 			fromLine: account.fromName ? `${account.fromName} <${account.email}>` : account.email,
 			sentAt: formatDateTime(row.sentAt ?? row.queuedAt ?? row.createdAt),
-			text: row.bodyText,
+			text: body.bodyText,
 		}),
 		replyToMessageId: forwarding ? null : row.replyToMessageId,
 		clientId: row.clientId ?? null,
@@ -1444,10 +1448,31 @@ export function markSending(id: string, db: Db = getDb()): boolean {
 	return Number((result as { changes: number | bigint }).changes) === 1;
 }
 
-export function markSent(id: string, db: Db = getDb()): void {
+/** What goes on the wire for a queued message: its body with the variables filled in now. */
+export async function bodyToSend(id: string, db: Db = getDb()): Promise<{ bodyText: string; bodyHtml: string | null }> {
+	return filledBody(requireRow(id, db), db);
+}
+
+/**
+ * `body` is what was actually sent, which becomes the record. `note` is what
+ * a person should still know about a message that did go out.
+ */
+export function markSent(
+	id: string,
+	body: { bodyText: string; bodyHtml: string | null },
+	note: string | null,
+	db: Db = getDb(),
+): void {
 	const stamp = now();
 	db.update(mailOutbox)
-		.set({ state: "sent", sentAt: stamp, lastError: null, updatedAt: stamp })
+		.set({
+			state: "sent",
+			sentAt: stamp,
+			lastError: note?.slice(0, 1000) ?? null,
+			bodyText: body.bodyText,
+			bodyHtml: body.bodyHtml,
+			updatedAt: stamp,
+		})
 		.where(eq(mailOutbox.id, id))
 		.run();
 }
@@ -1458,6 +1483,22 @@ export function markFailed(id: string, error: string, requeue: boolean, db: Db =
 		.set({ state: requeue ? "queued" : "failed", lastError: error.slice(0, 1000), updatedAt: stamp })
 		.where(eq(mailOutbox.id, id))
 		.run();
+}
+
+const INTERRUPTED = "Juno closed while this was being sent. Check Sent before trying again.";
+
+/**
+ * For startup, before anything sends: a row still `sending` belongs to a run
+ * that ended mid-send. The server may or may not have taken it, so it waits
+ * for a person and is never queued again here. Returns how many there were.
+ */
+export function failInterrupted(db: Db = getDb()): number {
+	const result = db
+		.update(mailOutbox)
+		.set({ state: "failed", lastError: INTERRUPTED, updatedAt: now() })
+		.where(and(eq(mailOutbox.state, "sending"), isNull(mailOutbox.deletedAt)))
+		.run();
+	return Number((result as { changes: number | bigint }).changes);
 }
 
 export function markAppended(id: string, error: string | null, db: Db = getDb()): void {

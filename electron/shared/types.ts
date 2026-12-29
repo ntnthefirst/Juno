@@ -3353,6 +3353,8 @@ export interface MailOriginalFile {
 export interface MailOutboxListQuery {
 	accountId?: string;
 	states?: MailOutboxState[];
+	/** Only the messages filed under this client, applied before the limit. */
+	clientId?: string;
 	limit?: number;
 	/**
 	 * False for rows without their bodies, each with a snippet of the text in

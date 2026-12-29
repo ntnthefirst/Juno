@@ -68,6 +68,9 @@ import type {
 	CalendarEventInput,
 	CalendarEventPatch,
 	CalendarImportResult,
+	CalendarInvitationResult,
+	EventAttendee,
+	EventAttendeeInput,
 	CalendarSubscription,
 	CalendarSubscriptionInput,
 	CalendarSubscriptionPatch,
@@ -1019,6 +1022,16 @@ export interface JunoApi {
 		/** The same scopes. "all" soft-deletes; the others change the series. */
 		remove(id: string, target?: CalendarEditTarget): Promise<CalendarEvent>;
 		restore(id: string): Promise<CalendarEvent>;
+		/** The guests of an event. For a series, of the whole series. */
+		attendees: {
+			list(eventId: string): Promise<EventAttendee[]>;
+			/** Makes the list exactly this. Mails nothing. */
+			set(eventId: string, guests: EventAttendeeInput[]): Promise<EventAttendee[]>;
+		};
+		/** Queues one mail for the guests who have not been sent the current version. */
+		invite(eventId: string, accountId?: string): Promise<CalendarInvitationResult>;
+		/** Queues a cancellation for the guests who were invited, for a removed event too. */
+		cancelInvitation(eventId: string, accountId?: string): Promise<CalendarInvitationResult>;
 		/** Asks where to save, writes the file. Null when the person cancels. */
 		exportIcs(query: CalendarRangeQuery): Promise<string | null>;
 		/** Asks for a file, reads it in. Null when the person cancels. */

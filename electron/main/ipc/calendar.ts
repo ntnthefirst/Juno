@@ -11,8 +11,10 @@ import type {
 	CalendarEventInput,
 	CalendarEventPatch,
 	CalendarRangeQuery,
+	EventAttendeeInput,
 } from "../../shared/types";
 import * as calendar from "../services/calendar";
+import * as invitations from "../services/calendar-invitations";
 
 export function registerCalendarIpc(): void {
 	ipcMain.handle("calendar.list", (_event, query: CalendarRangeQuery) => calendar.listRange(query));
@@ -27,6 +29,17 @@ export function registerCalendarIpc(): void {
 		calendar.remove(id, target),
 	);
 	ipcMain.handle("calendar.restore", (_event, id: string) => calendar.restore(id));
+
+	ipcMain.handle("calendar.attendees.list", (_event, eventId: string) => invitations.listAttendees(eventId));
+	ipcMain.handle("calendar.attendees.set", (_event, eventId: string, guests: EventAttendeeInput[]) =>
+		invitations.setAttendees(eventId, guests),
+	);
+	ipcMain.handle("calendar.invite", (_event, eventId: string, accountId?: string) =>
+		invitations.invite(eventId, accountId),
+	);
+	ipcMain.handle("calendar.cancelInvitation", (_event, eventId: string, accountId?: string) =>
+		invitations.cancel(eventId, accountId),
+	);
 
 	ipcMain.handle("calendar.exportIcs", async (event, query: CalendarRangeQuery) => {
 		const text = await calendar.exportIcs(query);

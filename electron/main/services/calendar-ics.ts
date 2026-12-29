@@ -20,6 +20,7 @@
  * the occurrences after a DST change on the right hour.
  */
 import ICAL from "ical.js";
+import { httpsLink, meetingLinkIn } from "./calendar-meeting";
 import { ruleUntilFromUtc, ruleUntilToUtc, normaliseRule } from "./calendar-recurrence";
 import {
 	addLocalDays,
@@ -48,6 +49,7 @@ export interface IcsEvent {
 	title: string;
 	notes: string | null;
 	location: string | null;
+	meetingUrl?: string | null;
 	allDay: boolean;
 	startLocal: string;
 	endLocal: string;
@@ -158,12 +160,49 @@ export function buildVtimezone(zone: string, year: number): ICAL.Component {
 	return tz;
 }
 
-export function buildIcs(events: IcsEvent[], now: string = new Date().toISOString()): string {
+export interface IcsPerson {
+	email: string;
+	name: string | null;
+}
+
+/** What turns a file into a message to guests (iMIP, RFC 6047). */
+export interface IcsScheduling {
+	method: "REQUEST" | "CANCEL";
+	sequence: number;
+	organizer: IcsPerson;
+	attendees: IcsPerson[];
+}
+
+/** A name as a parameter value: no quote and no control character, or nothing. */
+function paramName(name: string | null): string {
+	return (name ?? "").replace(/[\p{Cc}"]/gu, "").trim();
+}
+
+function addScheduling(component: ICAL.Component, scheduling: IcsScheduling): void {
+	component.addPropertyWithValue("sequence", scheduling.sequence);
+	component.addPropertyWithValue("status", scheduling.method === "CANCEL" ? "CANCELLED" : "CONFIRMED");
+	const organizer = component.addPropertyWithValue("organizer", `mailto:${scheduling.organizer.email}`);
+	const organizerName = paramName(scheduling.organizer.name);
+	if (organizerName) organizer.setParameter("cn", organizerName);
+	for (const person of scheduling.attendees) {
+		const attendee = component.addPropertyWithValue("attendee", `mailto:${person.email}`);
+		attendee.setParameter("role", "REQ-PARTICIPANT");
+		attendee.setParameter("partstat", "NEEDS-ACTION");
+		attendee.setParameter("rsvp", "TRUE");
+		attendee.setParameter("cn", paramName(person.name) || person.email);
+	}
+}
+
+export function buildIcs(
+	events: IcsEvent[],
+	now: string = new Date().toISOString(),
+	scheduling?: IcsScheduling,
+): string {
 	const calendar = new ICAL.Component("vcalendar");
 	calendar.addPropertyWithValue("version", "2.0");
 	calendar.addPropertyWithValue("prodid", PRODUCT);
 	calendar.addPropertyWithValue("calscale", "GREGORIAN");
-	calendar.addPropertyWithValue("method", "PUBLISH");
+	calendar.addPropertyWithValue("method", scheduling?.method ?? "PUBLISH");
 
 	const zones = new Set(events.filter((e) => !e.allDay).map((e) => e.timezone));
 	const year = Number(now.slice(0, 4));
@@ -177,6 +216,8 @@ export function buildIcs(events: IcsEvent[], now: string = new Date().toISOStrin
 		master.addPropertyWithValue("summary", event.title);
 		if (event.notes) master.addPropertyWithValue("description", event.notes);
 		if (event.location) master.addPropertyWithValue("location", event.location);
+		if (event.meetingUrl) master.addPropertyWithValue("url", event.meetingUrl);
+		if (scheduling) addScheduling(master, scheduling);
 		timeProperty(master, "dtstart", event.startLocal, event.allDay, event.timezone);
 		timeProperty(master, "dtend", event.endLocal, event.allDay, event.timezone);
 		if (event.rrule) {
@@ -196,7 +237,8 @@ export function buildIcs(events: IcsEvent[], now: string = new Date().toISOStrin
 			? Math.max(1, Math.round(localMinutesBetween(event.startLocal, event.endLocal) / 1440))
 			: localMinutesBetween(event.startLocal, event.endLocal);
 
-		for (const exception of event.exceptions) {
+		// A cancellation names the whole event, so no changed occurrence goes with it.
+		for (const exception of scheduling?.method === "CANCEL" ? [] : event.exceptions) {
 			if (exception.cancelled) continue;
 			const override = new ICAL.Component("vevent");
 			override.addPropertyWithValue("uid", event.icalUid);
@@ -207,6 +249,8 @@ export function buildIcs(events: IcsEvent[], now: string = new Date().toISOStrin
 			if (notes) override.addPropertyWithValue("description", notes);
 			const location = exception.location ?? event.location;
 			if (location) override.addPropertyWithValue("location", location);
+			if (event.meetingUrl) override.addPropertyWithValue("url", event.meetingUrl);
+			if (scheduling) addScheduling(override, scheduling);
 			const start = exception.startLocal ?? exception.occurrenceStartLocal;
 			const end =
 				exception.endLocal ?? (event.allDay ? addLocalDays(start, duration) : addLocalMinutes(start, duration));
@@ -265,6 +309,20 @@ function text(component: ICAL.Component, name: string): string | null {
 	if (typeof value !== "string") return null;
 	const trimmed = value.trim();
 	return trimmed.length > 0 ? trimmed : null;
+}
+
+/**
+ * The meeting link of an entry: the property meant for it, what Outlook and
+ * Google write instead, and failing those a Teams, Meet or Zoom link in the
+ * place or the description.
+ */
+function meetingOf(component: ICAL.Component): string | null {
+	for (const name of ["url", "x-microsoft-skypeteamsmeetingurl", "x-google-conference"]) {
+		const value = text(component, name);
+		const href = value ? httpsLink(value) : null;
+		if (href) return href;
+	}
+	return meetingLinkIn(text(component, "location") ?? "") ?? meetingLinkIn(text(component, "description") ?? "");
 }
 
 function isCancelled(component: ICAL.Component): boolean {
@@ -455,6 +513,7 @@ function parseMaster(
 		title,
 		notes: text(component, "description"),
 		location: text(component, "location"),
+		meetingUrl: meetingOf(component),
 		allDay,
 		startLocal,
 		endLocal,

@@ -1,4 +1,5 @@
-import { index, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { sql } from "drizzle-orm";
+import { index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 import { standardColumns } from "../columns";
 import { clients, projects } from "./clients";
 
@@ -21,6 +22,8 @@ export const calendarEvents = sqliteTable(
 		title: text("title").notNull(),
 		notes: text("notes"),
 		location: text("location"),
+		/** The https link to the meeting. A link, not an integration (decision 112). */
+		meetingUrl: text("meeting_url"),
 
 		allDay: integer("all_day", { mode: "boolean" }).notNull().default(false),
 
@@ -48,6 +51,8 @@ export const calendarEvents = sqliteTable(
 
 		/** Stable across export and import, so a re-import updates instead of duplicating. */
 		icalUid: text("ical_uid").notNull(),
+		/** The iCalendar SEQUENCE: goes up when guests have to be told what changed. */
+		sequence: integer("sequence").notNull().default(0),
 
 		clientId: text("client_id").references(() => clients.id),
 		projectId: text("project_id").references(() => projects.id),
@@ -93,5 +98,36 @@ export const calendarEventExceptions = sqliteTable(
 	(t) => [
 		index("calendar_event_exceptions_event_idx").on(t.eventId, t.occurrenceStartLocal),
 		index("calendar_event_exceptions_deleted_idx").on(t.deletedAt),
+	],
+);
+
+/**
+ * A guest of an event, by address. For a series the guests belong to the whole
+ * series. `status` is what their reply said (services/calendar-invitations.ts).
+ */
+export const eventAttendees = sqliteTable(
+	"event_attendees",
+	{
+		...standardColumns,
+
+		eventId: text("event_id")
+			.notNull()
+			.references(() => calendarEvents.id),
+		/** Lowercase. */
+		email: text("email").notNull(),
+		name: text("name"),
+		/** needs-action, accepted, declined or tentative. */
+		status: text("status").notNull().default("needs-action"),
+		/** When the reply that set `status` was written. */
+		respondedAt: text("responded_at"),
+		/** The SEQUENCE last mailed to them. Null until invited. */
+		invitedSequence: integer("invited_sequence"),
+	},
+	(t) => [
+		index("event_attendees_event_idx").on(t.eventId),
+		index("event_attendees_owner_idx").on(t.ownerId),
+		uniqueIndex("event_attendees_email_idx")
+			.on(t.eventId, sql`lower(${t.email})`)
+			.where(sql`deleted_at IS NULL`),
 	],
 );

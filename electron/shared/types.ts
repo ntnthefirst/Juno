@@ -3620,6 +3620,10 @@ export interface CalendarEvent extends Standard {
 	title: string;
 	notes: string | null;
 	location: string | null;
+	/** The https link to the meeting. */
+	meetingUrl: string | null;
+	/** The iCalendar SEQUENCE: a guest invited at a lower one is behind. */
+	sequence: number;
 	allDay: boolean;
 	startLocal: LocalDateTime;
 	/** Exclusive. A one-day all-day event ends on the next date. */
@@ -3652,6 +3656,8 @@ export interface CalendarEventInput {
 	rrule?: string | null;
 	notes?: string | null;
 	location?: string | null;
+	/** An https address. A bare domain is given https. */
+	meetingUrl?: string | null;
 	clientId?: string | null;
 	projectId?: string | null;
 }
@@ -3674,6 +3680,7 @@ export interface CalendarOccurrence {
 	title: string;
 	notes: string | null;
 	location: string | null;
+	meetingUrl: string | null;
 	allDay: boolean;
 	timezone: string;
 	startLocal: LocalDateTime;
@@ -3734,6 +3741,7 @@ export interface CalendarSubscriptionItem {
 	title: string;
 	notes: string | null;
 	location: string | null;
+	meetingUrl: string | null;
 	allDay: boolean;
 	timezone: string;
 	startLocal: LocalDateTime;
@@ -3745,6 +3753,32 @@ export interface CalendarSubscriptionItem {
 }
 
 export type CalendarItem = CalendarOccurrence | CalendarReminderItem | CalendarDeadlineItem | CalendarSubscriptionItem;
+
+export type AttendeeStatus = "needs-action" | "accepted" | "declined" | "tentative";
+
+/** A guest of an event. For a series, of the whole series. */
+export interface EventAttendee extends Standard {
+	eventId: string;
+	email: string;
+	name: string | null;
+	status: AttendeeStatus;
+	respondedAt: Iso | null;
+	/** The event's SEQUENCE as last mailed to them. Null until invited. */
+	invitedSequence: number | null;
+}
+
+export interface EventAttendeeInput {
+	email: string;
+	name?: string | null;
+}
+
+/** One mail put in the outbox for an event's guests. */
+export interface CalendarInvitationResult {
+	eventId: string;
+	method: "REQUEST" | "CANCEL";
+	outboxMessageId: string;
+	sentTo: string[];
+}
 
 export interface CalendarRangeQuery {
 	/** First calendar date of the range, inclusive. */

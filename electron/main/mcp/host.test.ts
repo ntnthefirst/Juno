@@ -468,10 +468,16 @@ describe("mailbox rules", () => {
 
 describe("sending", () => {
 	it("can only be asked for through the outbox, and that waits for a person", () => {
-		const sends = listTools().filter((tool) => /send|queue|approve|retry/i.test(tool.name));
-		// accountant.send makes its own drafts and queues them through the same
-		// outbox function as mail.send; there is no second sender.
-		expect(sends.map((tool) => tool.name).sort()).toEqual(["accountant.send", "mail.send"]);
+		const sends = listTools().filter((tool) => /send|queue|approve|retry|invit/i.test(tool.name));
+		// accountant.send, calendar.invite and calendar.cancel_invitation make
+		// their own drafts and queue them through the same outbox function as
+		// mail.send; there is no second sender.
+		expect(sends.map((tool) => tool.name).sort()).toEqual([
+			"accountant.send",
+			"calendar.cancel_invitation",
+			"calendar.invite",
+			"mail.send",
+		]);
 		// It is confirmed, so it does not run when it is called.
 		expect(sends.every((tool) => tool.requiresConfirmation)).toBe(true);
 	});
@@ -1005,6 +1011,50 @@ describe("signing stays with a person", () => {
 		expect(done.result).toMatchObject({ signed: false });
 		expect(await signatures(record.id)).toEqual([]);
 		expect((await documents.get(record.id))!.versionCount).toBe(1);
+	});
+});
+
+describe("inviting guests", () => {
+	/** An invitation is mail to other people, so it waits for a person whatever the levels say. */
+	it("parks calendar.invite and the cancellation at every level, and queues only once approved", async () => {
+		configureCredentialStore(new MemoryCredentialStore());
+		await mailAccounts.create({
+			email: "me@juno.test",
+			imapHost: "imap.juno.test",
+			smtpHost: "smtp.juno.test",
+			password: "secret",
+		});
+		const { configureOutboxFiles } = await import("../services/mail-outbox-files");
+		configureOutboxFiles(join(settingsDir, "outbox"));
+		const calendar = await import("../services/calendar");
+		const event = await calendar.create({
+			title: "Overleg",
+			startLocal: "2026-10-06T10:00",
+			endLocal: "2026-10-06T11:00",
+		});
+		const invitations = await import("../services/calendar-invitations");
+		await invitations.setAttendees(event.id, [{ email: "an@example.be" }]);
+
+		for (const level of ["off", "ask", "allow"] as const) {
+			forceSettings({ read: "allow", change: level, drafts: level, send: level, delete: level });
+			for (const tool of ["calendar.invite", "calendar.cancel_invitation"]) {
+				expect(permissions.rowOf(tool)).toBe("send");
+				expect(permissions.isLockedTool(tool)).toBe(true);
+			}
+			const outcome = await callTool("calendar.invite", { event_id: event.id }).then(
+				(value) => (value as { status: string }).status,
+				() => "refused",
+			);
+			expect(["pending", "refused"]).toContain(outcome);
+			expect(await callTool("mail.outbox.list", {})).toEqual([]);
+		}
+
+		const [pending] = await actions.list({ states: ["pending"] });
+		expect(pending!.summary).toBe('Invite 1 guest to "Overleg"');
+		expect(pending!.preview).toContain("To: an@example.be");
+		expect(pending!.preview).toContain("Subject: Uitnodiging: Overleg");
+		await actions.approve(pending!.id);
+		expect(await callTool("mail.outbox.list", {})).toMatchObject([{ state: "queued" }]);
 	});
 });
 

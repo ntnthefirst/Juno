@@ -281,6 +281,13 @@
       "when": 1798571618853,
       "tag": "0039_add_accountant_handoffs",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "6",
+      "when": 1798575695394,
+      "tag": "0040_meeting_links_and_guests",
+      "breakpoints": true
     }
   ]
 }

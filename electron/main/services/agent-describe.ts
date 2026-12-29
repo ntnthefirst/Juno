@@ -82,6 +82,7 @@ const KEY_KINDS: Record<string, AgentEntityKind> = {
 	document_ids: "document",
 	// A page is a document of kind page.
 	page_id: "document",
+	event_id: "event",
 };
 
 /** What a bare `id` means, by the tool it is passed to. The most specific prefix wins. */

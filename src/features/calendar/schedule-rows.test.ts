@@ -10,6 +10,7 @@ function event(over: Partial<CalendarOccurrence>): CalendarOccurrence {
 		title: "Kickoff",
 		notes: null,
 		location: null,
+		meetingUrl: null,
 		allDay: false,
 		timezone: "Europe/Brussels",
 		startLocal: "2026-10-05T10:00:00",

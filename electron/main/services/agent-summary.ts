@@ -168,6 +168,13 @@ function special(toolName: string, args: Record<string, unknown>, db: Db): strin
 			return named ? `Change the details of "${named}"` : "Change a client's details";
 		case "clients.remove_details":
 			return named ? `Remove details from "${named}"` : "Remove details from a client";
+		case "calendar.attendees.set":
+			return named ? `Set the guests of "${clip(named)}"` : "Set the guests of an event";
+		// Both come with the sentence of their review; these read when a grant or a log has none.
+		case "calendar.invite":
+			return named ? `Invite the guests of "${clip(named)}"` : "Invite the guests of an event";
+		case "calendar.cancel_invitation":
+			return named ? `Tell the guests of "${clip(named)}" it is off` : "Tell the guests an event is off";
 		case "accountant.send":
 			return "Send files to the accountant";
 		case "accountant.set_settings":

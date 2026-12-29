@@ -148,6 +148,7 @@ export function parseFeed(source: string, host: string, defaultZone: string): Pa
 			title: cleanText(raw.title, MAX_TITLE) || "(untitled)",
 			notes: cleanOptional(raw.notes, MAX_NOTES),
 			location: cleanOptional(raw.location, MAX_LOCATION),
+			meetingUrl: cleanOptional(raw.meetingUrl ?? null, MAX_ADDRESS),
 			rrule: clampCount(raw.rrule),
 			exceptions: raw.exceptions.slice(0, MAX_EXCEPTIONS).map((exception) => ({
 				...exception,

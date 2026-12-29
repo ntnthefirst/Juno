@@ -557,6 +557,12 @@ const api: JunoApi = {
 		update: (id, patch, target) => call("calendar.update", id, patch, target),
 		remove: (id, target) => call("calendar.remove", id, target),
 		restore: (id) => call("calendar.restore", id),
+		attendees: {
+			list: (eventId) => call("calendar.attendees.list", eventId),
+			set: (eventId, guests) => call("calendar.attendees.set", eventId, guests),
+		},
+		invite: (eventId, accountId) => call("calendar.invite", eventId, accountId),
+		cancelInvitation: (eventId, accountId) => call("calendar.cancelInvitation", eventId, accountId),
 		exportIcs: (query) => call("calendar.exportIcs", query),
 		importIcs: () => call("calendar.importIcs"),
 		subscriptions: {

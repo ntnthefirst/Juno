@@ -82,6 +82,7 @@ export const calendarSubscriptionEvents = sqliteTable(
 		title: text("title").notNull(),
 		notes: text("notes"),
 		location: text("location"),
+		meetingUrl: text("meeting_url"),
 		allDay: integer("all_day", { mode: "boolean" }).notNull().default(false),
 		startLocal: text("start_local").notNull(),
 		endLocal: text("end_local").notNull(),

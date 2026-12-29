@@ -145,9 +145,27 @@ export function retireFolder(db: Db, folderId: string): void {
 		.run();
 }
 
-/** UIDVALIDITY changed: every local UID for this folder is meaningless. */
+/**
+ * UIDVALIDITY changed: every local UID for this folder is meaningless.
+ *
+ * The retired rows also leave the uid space. The server will hand the same
+ * numbers to other messages, and `storeHeader` would take a row still sitting
+ * on one for the same message and show its subject and body as the new one's.
+ */
 export function resetFolder(db: Db, folderId: string, uidValidity: string): void {
 	retireMessages(db, folderId, null);
+	const lowest = db
+		.select({ uid: sql<number | null>`min(${mailMessages.uid})` })
+		.from(mailMessages)
+		.where(eq(mailMessages.folderId, folderId))
+		.get();
+	// Server uids are positive, so mirroring them below the lowest one already
+	// parked keeps every row unique under the (account, folder, uid) index.
+	const floor = Math.min(0, lowest?.uid ?? 0);
+	db.update(mailMessages)
+		.set({ uid: sql`${floor} - ${mailMessages.uid}` })
+		.where(and(eq(mailMessages.folderId, folderId), sql`${mailMessages.uid} > 0`))
+		.run();
 	db.update(mailFolders)
 		.set({ uidValidity, syncedHorizonDays: null, updatedAt: now() })
 		.where(eq(mailFolders.id, folderId))

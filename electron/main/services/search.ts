@@ -126,11 +126,12 @@ export async function query(input: SearchQuery, db: Db = getDb()): Promise<Searc
 					clientName: clients.name,
 				})
 				.from(documents)
-				.innerJoin(clients, eq(documents.clientId, clients.id))
+				// Left, not inner: Files and the owner's own projects have no client.
+				.leftJoin(clients, eq(documents.clientId, clients.id))
 				.where(
 					and(
 						isNull(documents.deletedAt),
-						isNull(clients.deletedAt),
+						or(isNull(documents.clientId), isNull(clients.deletedAt)),
 						anyOf(contains(documents.title, needle), contains(clients.name, needle)),
 					),
 				)

@@ -7,16 +7,24 @@
  * never by its title. The key stays on a ticked off or deleted row, so a period
  * that was dealt with is not asked about again. A reminder Juno takes back
  * itself loses the key, so choosing the scheme again makes a fresh one.
+ *
+ * The quarterly VAT reminder Juno starts everyone off with would say the same
+ * thing twice, less exactly. While a scheme is chosen it is set aside, and it
+ * comes back when the setting goes off. One the person edited is left alone.
  */
-import { and, eq, isNull, like } from "drizzle-orm";
+import { and, eq, isNotNull, isNull, like } from "drizzle-orm";
 import { upcomingVatReturns, vatReminderTitle, VAT_REMIND_MAX, VAT_REMIND_MIN, VAT_SCHEMES, type VatSettings } from "../../shared/vat";
 import { getDb, type Db } from "../db";
 import { now } from "../db/columns";
 import { reminders } from "../db/schema";
 import { todayIsoDate } from "./document-context";
+import { nextOccurrence, type RecurrencePattern } from "./recurrence";
 import * as settings from "./settings";
 
 export const VAT_KEY_PREFIX = "vat:";
+
+/** The seeded reminder a chosen scheme stands in for (reminders-seed.ts). */
+const SEEDED_KEY = "vat_return";
 
 const NOTE = "Dates follow the general rule. Check your tax office's calendar for exceptions.";
 
@@ -24,6 +32,37 @@ const NOTE = "Dates follow the general rule. Check your tax office's calendar fo
 function release(id: string, db: Db): void {
 	const stamp = now();
 	db.update(reminders).set({ deletedAt: stamp, updatedAt: stamp, seedKey: null }).where(eq(reminders.id, id)).run();
+}
+
+/**
+ * Sets the seeded reminder aside. `hidden_at` beside `deleted_at` is what tells
+ * this from a delete of the person's own, which is never undone here.
+ */
+function setSeededAside(db: Db): void {
+	const stamp = now();
+	db.update(reminders)
+		.set({ deletedAt: stamp, hiddenAt: stamp, updatedAt: stamp })
+		.where(and(eq(reminders.seedKey, SEEDED_KEY), isNull(reminders.deletedAt), isNull(reminders.customisedAt)))
+		.run();
+}
+
+/** Brings it back, moved on to its next date when the old one has passed. */
+function restoreSeeded(db: Db, today: string): void {
+	const row = db
+		.select()
+		.from(reminders)
+		.where(and(eq(reminders.seedKey, SEEDED_KEY), isNotNull(reminders.deletedAt), isNotNull(reminders.hiddenAt)))
+		.get();
+	if (!row) return;
+	const dueOn =
+		row.dueOn >= today
+			? row.dueOn
+			: (nextOccurrence(
+					row.dueOn,
+					{ pattern: row.pattern as RecurrencePattern, interval: row.interval, anchorDay: row.anchorDay ?? undefined },
+					today,
+				) ?? row.dueOn);
+	db.update(reminders).set({ deletedAt: null, hiddenAt: null, dueOn, updatedAt: now() }).where(eq(reminders.id, row.id)).run();
 }
 
 /**
@@ -41,8 +80,10 @@ export async function ensureVatReminder(db: Db = getDb(), today: string = todayI
 
 	if (scheme === "off") {
 		for (const row of open) release(row.id, db);
+		restoreSeeded(db, today);
 		return;
 	}
+	setSeededAside(db);
 
 	// The first return still to come that has not been ticked off or deleted.
 	// Eight is two years of quarters, further than anyone files ahead.

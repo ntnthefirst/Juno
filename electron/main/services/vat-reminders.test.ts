@@ -6,6 +6,7 @@ import { createDrizzle, type Db } from "../db";
 import { runMigrations } from "../db/migrate";
 import { openDatabase } from "../db/node-sqlite-shim";
 import * as reminders from "./reminders";
+import { ensureRemindersSeeded } from "./reminders-derive";
 import { configureSettings } from "./settings";
 import { ensureVatReminder, setVatReturns } from "./vat-reminders";
 
@@ -83,6 +84,27 @@ describe("ensureVatReminder", () => {
 		expect(await titles()).toEqual(["Mine", "VAT return, Q4 2026"]);
 		await setVatReturns({ scheme: "be-quarterly" }, db, TODAY);
 		expect(await titles()).toEqual(["Mine", "VAT return, Q4 2026", "VAT return, Q1 2027"]);
+	});
+
+	it("sets the seeded VAT reminder aside while a scheme is chosen, and brings it back", async () => {
+		await ensureRemindersSeeded(db, TODAY);
+		const seeded = "VAT return (btw-aangifte)";
+		expect(await titles()).toContain(seeded);
+		await setVatReturns({ scheme: "be-quarterly" }, db, TODAY);
+		expect((await titles()).filter((title) => title.startsWith("VAT return"))).toEqual(["VAT return, Q4 2026"]);
+		await setVatReturns({ scheme: "off" }, db, "2027-06-01");
+		const back = (await reminders.list({ includeDone: true }, db, "2027-06-01")).filter((row) => row.title === seeded);
+		expect(back).toHaveLength(1);
+		expect(back[0]!.dueOn >= "2027-06-01").toBe(true);
+	});
+
+	it("leaves a seeded VAT reminder the person deleted as it is", async () => {
+		await ensureRemindersSeeded(db, TODAY);
+		const seeded = (await all()).find((row) => row.title === "VAT return (btw-aangifte)")!;
+		await reminders.remove(seeded.id, db);
+		await setVatReturns({ scheme: "be-quarterly" }, db, TODAY);
+		await setVatReturns({ scheme: "off" }, db, TODAY);
+		expect((await titles()).includes("VAT return (btw-aangifte)")).toBe(false);
 	});
 
 	it("refuses days outside 1 to 30", async () => {

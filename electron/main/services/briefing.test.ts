@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { createDrizzle, type Db } from "../db";
 import { runMigrations } from "../db/migrate";
 import { openDatabase } from "../db/node-sqlite-shim";
-import { clients, projects } from "../db/schema";
+import { clients, mailAccounts, mailFolders, mailMessages, mailOutbox, mailThreads, projects } from "../db/schema";
 import { configureAgentActions, request, resetForTests } from "./agent-actions";
 import { client, month, overview, today } from "./briefing";
 import * as calendar from "./calendar";
@@ -43,6 +43,67 @@ describe("overview", () => {
 		expect(summary.clients).toBe(1);
 		expect(summary.overdueReminders).toBe(1);
 		expect(summary.headline).toBe("One reminder is overdue.");
+	});
+});
+
+describe("overview counts", () => {
+	it("counts past the page size of the lists", async () => {
+		for (let i = 0; i < 205; i += 1) {
+			db.insert(clients).values({ name: `c${i}`, sortName: `c${i}` }).run();
+		}
+		const [account] = db
+			.insert(mailAccounts)
+			.values({ label: "a", email: "a@juno.test", imapHost: "h", username: "a", credentialKey: "k" })
+			.returning()
+			.all();
+		const [folder] = db
+			.insert(mailFolders)
+			.values({ accountId: account!.id, path: "INBOX", name: "INBOX", specialUse: "inbox" })
+			.returning()
+			.all();
+		const stamp = `${TODAY}T08:00:00.000Z`;
+		db.transaction(() => {
+			for (let uid = 1; uid <= 505; uid += 1) {
+				const [thread] = db
+					.insert(mailThreads)
+					.values({ accountId: account!.id, subject: "s", subjectNorm: "s", firstMessageAt: stamp, lastMessageAt: stamp })
+					.returning()
+					.all();
+				db.insert(mailMessages)
+					.values({ accountId: account!.id, folderId: folder!.id, threadId: thread!.id, uid, internalDate: stamp })
+					.run();
+			}
+		});
+		const summary = await overview(db, TODAY);
+		expect(summary.clients).toBe(205);
+		expect(summary.unreadMail).toBe(505);
+	});
+});
+
+describe("client mail", () => {
+	it("finds the client's sent mail behind a hundred newer ones to others", async () => {
+		const [record] = db.insert(clients).values({ name: "obet", sortName: "obet" }).returning().all();
+		const [other] = db.insert(clients).values({ name: "maes", sortName: "maes" }).returning().all();
+		const [account] = db
+			.insert(mailAccounts)
+			.values({ label: "a", email: "a@juno.test", imapHost: "h", username: "a", credentialKey: "k" })
+			.returning()
+			.all();
+		const sentRow = (clientId: string, subject: string, at: string) => ({
+			accountId: account!.id,
+			clientId,
+			subject,
+			state: "sent",
+			messageId: `<${subject}@juno.test>`,
+			sentAt: at,
+			updatedAt: at,
+		});
+		db.insert(mailOutbox).values(sentRow(record!.id, "Offerte", "2026-01-05T08:00:00.000Z")).run();
+		for (let i = 0; i < 101; i += 1) {
+			db.insert(mailOutbox).values(sentRow(other!.id, `x${i}`, "2026-09-01T08:00:00.000Z")).run();
+		}
+		const briefing = await client(record!.id, db, TODAY);
+		expect(briefing.sections.find((s) => s.key === "mail")!.items.map((i) => i.title)).toEqual(["Offerte"]);
 	});
 });
 

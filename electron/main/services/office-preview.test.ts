@@ -105,6 +105,33 @@ describe("previews through Word and PowerPoint", () => {
 		expect(calls).toHaveLength(1);
 	});
 
+	it("shows what it has at once and says the pages can still be made", async () => {
+		configurePreviewCache({ directory: mkdtempSync(join(tmpdir(), "juno-office-cache-")) });
+		const calls = office();
+		const db = freshDb();
+		const source = bytes("Bestek keuken.docx", await docxBytes(["Bestek keuken"]));
+		const first = await preview(source, db, { quick: true });
+		expect(first).toMatchObject({ kind: "html", later: "word" });
+		expect(calls).toHaveLength(0);
+		// The second question is the one that starts Word.
+		expect(await preview(source, db)).toMatchObject({ kind: "pdf", via: "word" });
+		// Made once, the PDF comes straight away, and nothing more is coming.
+		const again = await preview(source, db, { quick: true });
+		expect(again).toMatchObject({ kind: "pdf", via: "word" });
+		expect(calls).toHaveLength(1);
+	});
+
+	it("promises no pages where the program is missing or failed on the file", async () => {
+		configurePreviewCache({ directory: mkdtempSync(join(tmpdir(), "juno-office-cache-")) });
+		office({ word: false });
+		const db = freshDb();
+		const source = bytes("Bestek keuken.docx", await docxBytes(["Bestek keuken"]));
+		expect((await preview(source, db, { quick: true })) as { later?: string }).not.toHaveProperty("later");
+		office({ fail: true });
+		await preview(source, db);
+		expect((await preview(source, db, { quick: true })) as { later?: string }).not.toHaveProperty("later");
+	});
+
 	it("runs one conversion for two looks at the same file at once", async () => {
 		configurePreviewCache({ directory: mkdtempSync(join(tmpdir(), "juno-office-cache-")) });
 		const calls = office();

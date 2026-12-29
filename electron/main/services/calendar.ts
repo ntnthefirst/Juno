@@ -15,7 +15,7 @@
  * window and the agent, so the question is asked in the interface and
  * answered in the arguments, never guessed here.
  */
-import { and, asc, eq, gt, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import { and, asc, eq, exists, gt, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import type {
 	CalendarDeadlineItem,
 	CalendarEditTarget,
@@ -36,6 +36,7 @@ import {
 	describeRule,
 	expandSeries,
 	isOccurrenceOf,
+	movedBounds,
 	normaliseRule,
 	occurrencesBefore,
 	retargetRule,
@@ -216,7 +217,10 @@ function normalise(base: Normalised | null, input: CalendarEventInput | Calendar
 
 	let clientId = input.clientId !== undefined ? input.clientId : (base?.clientId ?? null);
 	const projectId = input.projectId !== undefined ? input.projectId : (base?.projectId ?? null);
-	if (projectId) {
+	// An unchanged pair is kept as stored: its project may have been deleted or
+	// given to another client since, and the event still has to be editable.
+	const relinked = !base || projectId !== base.projectId || clientId !== base.clientId;
+	if (relinked && projectId) {
 		const project = db
 			.select({ id: projects.id, clientId: projects.clientId })
 			.from(projects)
@@ -228,7 +232,7 @@ function normalise(base: Normalised | null, input: CalendarEventInput | Calendar
 		}
 		clientId = project.clientId;
 	}
-	if (clientId) requireClient(clientId, db);
+	if (relinked && clientId) requireClient(clientId, db);
 
 	const notes = input.notes !== undefined ? input.notes : (base?.notes ?? null);
 	const location = input.location !== undefined ? input.location : (base?.location ?? null);
@@ -316,10 +320,30 @@ function mastersInRange(
 	filter: { clientId?: string; projectId?: string },
 	db: Db,
 ): EventRow[] {
+	const { after, before } = movedBounds(fromUtc, toUtc);
+	// An occurrence moved before the series starts, or past where it ends, is in
+	// the range although its master is not.
+	const movedIn = db
+		.select({ id: calendarEventExceptions.id })
+		.from(calendarEventExceptions)
+		.where(
+			and(
+				eq(calendarEventExceptions.eventId, calendarEvents.id),
+				isNull(calendarEventExceptions.deletedAt),
+				eq(calendarEventExceptions.cancelled, false),
+				lt(calendarEventExceptions.startLocal, before),
+				or(isNull(calendarEventExceptions.endLocal), gt(calendarEventExceptions.endLocal, after)),
+			),
+		);
 	const conditions = [
 		isNull(calendarEvents.deletedAt),
-		lt(calendarEvents.startUtc, toUtc),
-		or(isNull(calendarEvents.seriesEndUtc), gt(calendarEvents.seriesEndUtc, fromUtc)),
+		or(
+			and(
+				lt(calendarEvents.startUtc, toUtc),
+				or(isNull(calendarEvents.seriesEndUtc), gt(calendarEvents.seriesEndUtc, fromUtc)),
+			),
+			exists(movedIn),
+		),
 	];
 	if (filter.clientId) conditions.push(eq(calendarEvents.clientId, filter.clientId));
 	if (filter.projectId) conditions.push(eq(calendarEvents.projectId, filter.projectId));
@@ -404,8 +428,9 @@ export async function listRange(
 				...base,
 				occurrenceStartLocal: occurrence.occurrenceStartLocal,
 				title: occurrence.title ?? master.title,
-				notes: occurrence.notes ?? master.notes,
-				location: occurrence.location ?? master.location,
+				// "" on an exception is a field cleared for this occurrence, null inherits.
+				notes: (occurrence.notes ?? master.notes) || null,
+				location: (occurrence.location ?? master.location) || null,
 				startLocal: occurrence.startLocal,
 				endLocal: occurrence.endLocal,
 				startUtc: occurrence.startUtc,
@@ -695,8 +720,13 @@ function updateThis(master: EventRow, patch: CalendarEventPatch, target: Calenda
 	// Only what differs from the master is stored, so a later edit of the
 	// series still reaches this occurrence's untouched fields.
 	const title = patch.title !== undefined ? (patch.title.trim() === master.title ? null : patch.title.trim()) : (existing?.title ?? null);
-	const notes = patch.notes !== undefined ? (patch.notes === master.notes ? null : patch.notes) : (existing?.notes ?? null);
-	const location = patch.location !== undefined ? (patch.location === master.location ? null : patch.location) : (existing?.location ?? null);
+	const override = (value: string | null, own: string | null) => {
+		const cleaned = value?.trim() || null;
+		// "" rather than null when cleared, because null means inherit.
+		return cleaned === own ? null : (cleaned ?? "");
+	};
+	const notes = patch.notes !== undefined ? override(patch.notes, master.notes) : (existing?.notes ?? null);
+	const location = patch.location !== undefined ? override(patch.location, master.location) : (existing?.location ?? null);
 	// Back on its own slot means storing nothing for the times.
 	const sameTimes = startLocal === key && endLocal === endAfter(shape, key, durationOf(shape));
 
@@ -893,6 +923,17 @@ export async function restore(id: string, db: Db = getDb()): Promise<CalendarEve
 	return getSync(id, db);
 }
 
+/**
+ * Brings a project's events under the client the project has now. Called by
+ * the projects service inside the transaction that changed the client.
+ */
+export function carryProjectEvents(projectId: string, clientId: string | null, db: Db = getDb()): void {
+	db.update(calendarEvents)
+		.set({ clientId, updatedAt: now() })
+		.where(and(eq(calendarEvents.projectId, projectId), isNull(calendarEvents.deletedAt)))
+		.run();
+}
+
 /* ------------------------------------------------------------------- ics */
 
 function toIcs(row: EventRow, exceptions: ExceptionRow[]): IcsEvent {
@@ -968,7 +1009,7 @@ export async function importIcs(
 			}
 
 			const existing = db
-				.select({ id: calendarEvents.id })
+				.select({ id: calendarEvents.id, clientId: calendarEvents.clientId, projectId: calendarEvents.projectId })
 				.from(calendarEvents)
 				.where(and(eq(calendarEvents.icalUid, event.icalUid), isNull(calendarEvents.deletedAt)))
 				.get();
@@ -976,8 +1017,10 @@ export async function importIcs(
 			let eventId: string;
 			if (existing) {
 				eventId = existing.id;
+				// A file carries no client or project, so the ones given here stay.
+				const { clientId, projectId } = existing;
 				db.update(calendarEvents)
-					.set({ ...values, ...derived(values), updatedAt: now() })
+					.set({ ...values, clientId, projectId, ...derived(values), updatedAt: now() })
 					.where(eq(calendarEvents.id, eventId))
 					.run();
 				dropExceptions(eventId, db);

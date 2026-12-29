@@ -280,3 +280,33 @@ describe("owner scoping", () => {
 		await expect(remove(made.id, db)).rejects.toThrow(/No calendar subscription/);
 	});
 });
+
+describe("a changed occurrence in a feed", () => {
+	const series = (extra: string[]) =>
+		feed([
+			event("c@test", "Class", "20261103T100000", "20261103T110000", [
+				"RRULE:FREQ=WEEKLY;COUNT=2",
+				"LOCATION:Room 1",
+			]),
+			event("c@test", "Class", "20261215T100000", "20261215T110000", [
+				"RECURRENCE-ID;TZID=Europe/Brussels:20261110T100000",
+				...extra,
+			]),
+		]);
+
+	it("is found when it was moved past the end of the series", async () => {
+		const { net } = server(() => ok(series([])));
+		await create({ url: ADDRESS, name: "Rota" }, db, net);
+		const found = await rotaInRange("2026-12-15", "2026-12-15");
+		expect(found.map((item) => item.startLocal)).toEqual(["2026-12-15T10:00:00"]);
+		// Without a location of its own the changed occurrence has none.
+		expect(found[0]).toMatchObject({ location: null });
+	});
+
+	it("is left out when it was cancelled", async () => {
+		const { net } = server(() => ok(series(["STATUS:CANCELLED"])));
+		await create({ url: ADDRESS, name: "Rota" }, db, net);
+		const found = await rotaInRange("2026-11-01", "2026-12-31");
+		expect(found.map((item) => item.startLocal)).toEqual(["2026-11-03T10:00:00"]);
+	});
+});

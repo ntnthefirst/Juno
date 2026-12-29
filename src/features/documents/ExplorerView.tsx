@@ -34,7 +34,7 @@ type ExplorerViewProps = {
 	onRename: (item: ExplorerItem, name: string) => void;
 	onRenameEnd: () => void;
 	cutKeys: ReadonlySet<string>;
-	/** Opens it in Juno: a click, Space and Enter. */
+	/** Opens it in Juno: a double click, Space and Enter. */
 	onActivate: (item: ExplorerItem) => void;
 	/** Every list key the list does not answer itself: rename, delete, copy and the rest. */
 	onCommand: (command: ListCommand) => void;
@@ -62,11 +62,11 @@ type ExplorerViewProps = {
 	fill?: boolean;
 };
 
-/** The columns of the list: name, (where or project), type, size, modified, status, versions. */
+/** The columns of the list: name, (where or project), type, size, modified, status. */
 function columnsFor(showWhere: boolean): string {
 	return showWhere
-		? "minmax(0,1fr) minmax(0,200px) 112px 76px 136px 104px 56px"
-		: "minmax(0,1fr) 128px 84px 148px 112px 64px";
+		? "minmax(0,1fr) minmax(0,180px) 104px 72px 132px 96px"
+		: "minmax(0,1fr) 104px 72px 132px 96px";
 }
 
 /** The tiles that read their picture straight away rather than when they first scroll near: what fills a screen. */
@@ -87,7 +87,6 @@ const HEADERS: { label: string; column: SortColumn | null; align?: "right" }[] =
 	{ label: "Size", column: "size", align: "right" },
 	{ label: "Modified", column: "modified" },
 	{ label: "Status", column: null },
-	{ label: "Versions", column: null, align: "right" },
 ];
 
 /** A drag counts as ours, or as files from outside, by the types it declares. */
@@ -98,11 +97,10 @@ function carriesSomething(event: DragEvent): boolean {
 
 /**
  * The content of a folder, as a dense list or a grid of tiles, behaving like
- * the file manager it stands in for: a click selects and opens it in Juno at
- * once, and a double click does the same and nothing more (decision 97).
- * Ctrl and Shift select without opening. The keys work while the list has
- * the focus: arrows move, Space and Enter open, and the rest are handed to
- * the screen.
+ * the file manager it stands in for: a click selects, Ctrl and Shift select
+ * more, and a double click opens it in Juno (decision 107, amending 97). The
+ * keys work while the list has the focus: arrows move, Space and Enter open,
+ * and the rest are handed to the screen.
  *
  * One row has the tab stop at a time (the focused one, or the first), so Tab
  * goes into the list once and out of it once.
@@ -230,10 +228,12 @@ export function ExplorerView({
 					onSelection(clickSelection(selection, keys, item.key, { toggle, range: event.shiftKey }));
 					return;
 				}
-				onSelection(selectOnly(item.key));
-				// One click, a double click and Enter all open it in Juno, at once (decision 97):
-				// its own app is in the preview's header and the right-click menu.
-				if (event.detail <= 1) onActivate(item);
+				if (event.detail <= 1) onSelection(selectOnly(item.key));
+			},
+			// The first click of the pair selected it; the double click opens it (decision 107).
+			onDoubleClick: (event: MouseEvent<HTMLElement>) => {
+				if (event.ctrlKey || event.metaKey || event.shiftKey) return;
+				onActivate(item);
 			},
 			onContextMenu: (event: MouseEvent<HTMLElement>) => {
 				if (!held.has(item.key)) onSelection(selectOnly(item.key));

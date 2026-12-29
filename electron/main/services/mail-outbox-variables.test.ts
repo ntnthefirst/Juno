@@ -183,6 +183,58 @@ describe("sending a draft with variables", () => {
 		expect(sent).toHaveLength(0);
 	});
 
+	it("fills for whoever it goes to now after it was taken back from the queue", async () => {
+		const draft = await draftWithChips([{ name: "Laura Janssens", address: "laura@obet.be" }]);
+		await outbox.requestSend(draft.id, db);
+		const back = await outbox.returnToDraft(draft.id, db);
+		expect(back.bodyText).toContain("{{first_name}}");
+		expect(back.bodyHtml).toContain('data-juno-variable="first_name"');
+
+		await outbox.updateDraft(draft.id, { to: [{ name: "Peter Maes", address: "peter@maes.be" }] }, db);
+		await outbox.requestSend(draft.id, db);
+		await sender.processQueue(db);
+		expect(sent[0]!.text).toContain("Dag Peter,");
+		expect(sent[0]!.html).not.toContain("Laura");
+	});
+
+	it("keeps the chips on a failed send, and the values on a sent one", async () => {
+		const draft = await draftWithChips([{ name: "Laura Janssens", address: "laura@obet.be" }]);
+		await outbox.requestSend(draft.id, db);
+		configureMailTransport(
+			{
+				async verify() {
+					return;
+				},
+				async send() {
+					throw Object.assign(new Error("550 no such user"), { responseCode: 550 });
+				},
+			},
+			async () => undefined,
+		);
+		await sender.processQueue(db);
+		const failed = (await outbox.get(draft.id, db))!;
+		expect(failed.state).toBe("failed");
+		expect(failed.bodyText).toContain("{{first_name}}");
+
+		configureMailTransport(
+			{
+				async verify() {
+					return;
+				},
+				async send(_connection, message) {
+					return { raw: Buffer.from("raw"), accepted: message.to.map((a) => a.address), rejected: [] };
+				},
+			},
+			async () => undefined,
+		);
+		await outbox.retry(draft.id, db);
+		await sender.processQueue(db);
+		const done = (await outbox.get(draft.id, db))!;
+		expect(done.state).toBe("sent");
+		expect(done.bodyText).toContain("Dag Laura,");
+		expect(done.bodyHtml).not.toContain("data-juno-variable");
+	});
+
 	it("takes the client's name when the draft is filed under one", async () => {
 		const client = await clientsService.create({ name: "obet" }, db);
 		const draft = await outbox.createDraft(

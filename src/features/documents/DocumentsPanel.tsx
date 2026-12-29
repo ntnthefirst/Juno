@@ -80,9 +80,9 @@ const plural = (count: number, one: string, many: string) => `${count} ${count =
 /**
  * A client's or a project's Documents tab: the file handling the explorer had,
  * for that record and without a tree (decisions 75 and 81). A list or tiles,
- * sorted by any column. A click opens it in Juno over the content area and
- * closing comes back here; its own app is in the preview's header and the
- * right-click menu (decision 97). Files
+ * sorted by any column. A double click opens it in Juno over the content area
+ * and closing comes back here (decision 107); its own app is in the preview's
+ * header and the right-click menu (decision 97). Files
  * dropped on the tab, or chosen with Add files, are kept for this record, and
  * one that looks like a document already here is shown beside it first.
  *
@@ -544,8 +544,8 @@ export function DocumentsPanel({ scope, name, search = "", onSearch, openDocumen
 						</div>
 					</div>
 				) : (
-					// Clipped for the corners without becoming a scroller, so the column headers stay sticky as the page scrolls.
-					<div className="overflow-clip rounded-[var(--radius-lg)] border border-[var(--line)] bg-[var(--surface)]">
+					// No card around the list (decision 107): the header's own line is the only one.
+					<div>
 						{load.status === "loading" ? (
 							<RowsSkeleton rows={4} label="Loading the documents" />
 						) : (

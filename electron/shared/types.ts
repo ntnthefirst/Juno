@@ -2290,6 +2290,13 @@ export interface FilePreviewOptions {
 	 * and their PDF is used only when a preview already made it (decision 83).
 	 */
 	convert?: boolean;
+	/**
+	 * True for a preview's first question (decision 108): Word or PowerPoint is
+	 * not started, and a file either can still lay out is marked `later`, so
+	 * the window shows what there is and asks again. Everything else is drawn
+	 * in full, which `convert: false` does not do.
+	 */
+	quick?: boolean;
 }
 
 /** What every preview says about the file, whatever it can show of it. */
@@ -2352,11 +2359,15 @@ export interface IworkSection {
  * - `iwork`: a Pages, Numbers or Keynote file as the picture it carries of
  *   itself (`cover`, an `app://preview/` address, null when it has none)
  *   followed by its words, read from the file (decision 83).
+ *
+ * `later` is set on what a Word file or a deck shows when it was asked for
+ * without starting its program and that program can still make its pages:
+ * the window shows this at once and asks again for the PDF.
  */
 export type FilePreview =
 	| { kind: "pdf"; meta: FilePreviewMeta; data: Uint8Array; via?: "word" | "powerpoint" }
 	| { kind: "image"; meta: FilePreviewMeta; url: string }
-	| { kind: "html"; meta: FilePreviewMeta; url: string }
+	| { kind: "html"; meta: FilePreviewMeta; url: string; later?: "word" | "powerpoint" }
 	| { kind: "text"; meta: FilePreviewMeta; text: string; truncated: boolean }
 	/** Markdown, drawn by the window with no raw HTML, no link to follow and no picture to fetch. */
 	| { kind: "markdown"; meta: FilePreviewMeta; text: string; truncated: boolean }
@@ -2369,8 +2380,8 @@ export type FilePreview =
 	| { kind: "model"; meta: FilePreviewMeta; model: ModelPreview }
 	/** A DXF drawing as lines and words by layer. */
 	| { kind: "drawing"; meta: FilePreviewMeta; drawing: DrawingPreview }
-	| { kind: "thumbnail"; meta: FilePreviewMeta; url: string; from: "iwork" | "system" }
-	| { kind: "none"; meta: FilePreviewMeta; reason: string }
+	| { kind: "thumbnail"; meta: FilePreviewMeta; url: string; from: "iwork" | "system"; later?: "word" | "powerpoint" }
+	| { kind: "none"; meta: FilePreviewMeta; reason: string; later?: "word" | "powerpoint" }
 	| {
 			kind: "iwork";
 			meta: FilePreviewMeta;
@@ -3353,6 +3364,8 @@ export interface MailOriginalFile {
 export interface MailOutboxListQuery {
 	accountId?: string;
 	states?: MailOutboxState[];
+	/** Only the messages filed under this client, applied before the limit. */
+	clientId?: string;
 	limit?: number;
 	/**
 	 * False for rows without their bodies, each with a snippet of the text in

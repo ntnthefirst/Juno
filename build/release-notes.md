@@ -2,6 +2,47 @@
 
 Newest first. The rules for writing an entry are in `.claude/rules/release-notes.md`.
 
+## 1.5.3
+Released: 2026-12-29
+
+A Word file shows its text at once and its pages a few seconds sooner. The modes stay open in the title bar, a reminder is edited in a popup, and a long list of faults in mail, the calendar and backups is fixed.
+
+### New
+- A reminder is edited in a popup over the screen you were on, instead of a page of its own.
+- A day in the month view takes a double click or a right click anywhere on it, also when it has events.
+
+### Improvements
+- A Word file shows its text straight away, and its real pages take its place when Word has made them.
+- The pages of a Word file or a deck show about three seconds sooner the first time.
+- All five modes stay on show in the title bar, so the first click on one always counts.
+- A click selects a file and a double click opens it, so you can pick files to move or delete without opening them.
+- The document list has no card around it, and a document with several versions says so beside its name.
+- A popup no longer closes when you click outside it. It blinks and keeps what you typed.
+- Search finds documents in Files and in your own projects, not only those under a client.
+
+### Fixes
+- A styled mail could lose what you had just typed, and its undo history, when you left Mail and came back.
+- Coming back to Mail saved an open draft again, which made Juno refuse a send an agent had asked for.
+- The signing page put the stamp and the name back to their defaults when you looked at another mode.
+- The calendar jumped back to an event opened from elsewhere each time you returned to it.
+- The reminder popup came back each time you returned to Reminders or pressed Show completed.
+- A reminder left open when Juno locked was shown again once you were back in.
+- A mail that failed to send and went to someone else afterwards could carry the first person's name.
+- A mail being sent when Juno closed stayed on "sending" for good. It is marked failed, with a note to check Sent.
+- A mail could be sent twice when the connection dropped at the last moment. Juno asks you to check Sent instead.
+- A mail the server refused for some of its recipients was recorded as sent to all of them.
+- After a mailbox was rebuilt on the server, a new mail could show the text of an old, deleted one.
+- Restoring your oldest backup failed and could leave Juno unable to open its data.
+- Importing a calendar file again took the client and the project off events you had filed.
+- A reminder for the 31st moved to the 28th for good after any edit made in February.
+- Resetting statuses could remove a document status that documents still used.
+- An occurrence moved to before its series began, or after it ended, was missing from the calendar.
+- An event on a project that changed client, or was deleted, could not be edited or moved.
+- Clearing the notes or the location of one occurrence brought the ones of the series back.
+- A cancelled occurrence in a subscribed calendar showed as a normal event.
+- A client's briefing missed mail sent to that client when much was sent to others since.
+- The overview counted at most 200 clients and 500 unread conversations.
+
 ## 1.5.2
 Released: 2026-12-27
 

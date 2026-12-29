@@ -410,24 +410,35 @@ export function ComposePage({
 	// keeping: this fires on the next pause in typing rather than waiting for a
 	// deliberate "save draft" click that a mail client's own compose window
 	// does not ask for either.
-	const firstRunRef = useRef(true);
+	//
+	// What was last settled, opened or handed to a save, is remembered, and
+	// nothing is saved while the message still reads the same. Mail stays built
+	// while another mode is on show and this effect runs again on return: a
+	// save of an unchanged draft then moved its time, which is what an agent's
+	// request to send it is checked against, and the approval was refused.
+	const contentKey = JSON.stringify([to, cc, bcc, subject, bodyText, bodyHtml, documentIds]);
+	const settledKey = useRef<string | null>(null);
 	useEffect(() => {
-		if (firstRunRef.current) {
-			firstRunRef.current = false;
+		if (settledKey.current === null) {
+			settledKey.current = contentKey;
 			return;
 		}
+		if (settledKey.current === contentKey) return;
 		if (busy) return;
 		if (isEmpty) {
 			const timer = window.setTimeout(() => setSaveState("idle"), 0);
 			return () => window.clearTimeout(timer);
 		}
 		const pendingTimer = window.setTimeout(() => setSaveState("pending"), 0);
-		const saveTimer = window.setTimeout(() => void persist(false), 900);
+		const saveTimer = window.setTimeout(() => {
+			settledKey.current = contentKey;
+			void persist(false);
+		}, 900);
 		return () => {
 			window.clearTimeout(pendingTimer);
 			window.clearTimeout(saveTimer);
 		};
-	}, [to, cc, bcc, subject, bodyText, bodyHtml, documentIds, isEmpty, busy, persist]);
+	}, [contentKey, isEmpty, busy, persist]);
 
 	/**
 	 * A file from this computer is copied onto the draft, so the draft has to

@@ -364,6 +364,28 @@ describe("sync", () => {
 		expect(thread.messages.map((m) => m.uid)).toEqual([7]);
 	});
 
+	it("does not show an old message under a uid the server gave to a new one", async () => {
+		box.add("INBOX", { uid: 1, from: "a@x.be", subject: "old", messageId: "<old@x>", date: recent(2), text: "old body" });
+		await sync.syncAccount(accountId, db);
+
+		box.uidValidity.set("INBOX", "2");
+		box.remove("INBOX", 1);
+		box.add("INBOX", { uid: 1, from: "b@x.be", subject: "new", messageId: "<new@x>", date: recent(1), text: "new body" });
+		const result = await sync.syncAccount(accountId, db);
+		expect(result.newMessages).toBe(1);
+
+		const list = await threads.listThreads({ accountId }, db);
+		expect(list.map((t) => t.subject)).toEqual(["new"]);
+		const thread = (await threads.getThread(list[0]!.id, db))!;
+		expect(thread.messages.map((m) => [m.uid, m.subject, m.from?.address])).toEqual([[1, "new", "b@x.be"]]);
+		expect((await threads.getBody(thread.messages[0]!.id, db))!.text).toContain("new body");
+
+		// A second renumbering has to find room beside the rows retired by the first.
+		box.uidValidity.set("INBOX", "3");
+		await sync.syncAccount(accountId, db);
+		expect((await threads.listThreads({ accountId }, db)).map((t) => t.subject)).toEqual(["new"]);
+	});
+
 	it("keeps flags in step", async () => {
 		box.add("INBOX", { uid: 1, from: "a@x.be", subject: "one", messageId: "<1@x>", date: recent(2), text: "1" });
 		await sync.syncAccount(accountId, db);

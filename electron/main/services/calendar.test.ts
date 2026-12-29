@@ -6,6 +6,7 @@ import { createDrizzle, type Db } from "../db";
 import { runMigrations } from "../db/migrate";
 import { openDatabase } from "../db/node-sqlite-shim";
 import { clients, projects } from "../db/schema";
+import { eq } from "drizzle-orm";
 import { create, exportIcs, get, importIcs, listRange, remove, restore, update, upcoming } from "./calendar";
 import * as reminders from "./reminders";
 
@@ -384,5 +385,84 @@ describe("ics", () => {
 		const again = await importIcs(text, other, "UTC");
 		expect(again).toMatchObject({ created: 0, updated: 2 });
 		expect((await listRange({ from: "2026-10-01", to: "2026-11-05", timezone: BRU }, other, "2026-09-21")).length).toBe(5);
+	});
+});
+
+describe("importing a UID that is already here", () => {
+	it("keeps the client and the project the event was given", async () => {
+		const [a] = db.insert(clients).values({ name: "obet", sortName: "obet" }).returning().all();
+		const [p] = db.insert(projects).values({ clientId: a!.id, name: "Site" }).returning().all();
+		const made = await create({ title: "Kickoff", startLocal: "2026-10-05T09:00", timezone: BRU, projectId: p!.id }, db);
+		const text = await exportIcs({ from: "2026-10-01", to: "2026-10-31", timezone: BRU }, db);
+		expect(await importIcs(text, db, BRU)).toMatchObject({ updated: 1 });
+		expect(await get(made.id, db)).toMatchObject({ clientId: a!.id, projectId: p!.id });
+	});
+});
+
+describe("an occurrence moved outside the series' own dates", () => {
+	it("is found before the start and after the end, in the range and in an export", async () => {
+		const made = await create(
+			{ title: "Course", startLocal: "2026-10-06T10:00", timezone: BRU, rrule: "FREQ=WEEKLY;COUNT=3" },
+			db,
+		);
+		await update(made.id, { startLocal: "2026-09-10T10:00" }, { scope: "this", occurrenceStartLocal: "2026-10-06T10:00:00" }, db);
+		await update(made.id, { startLocal: "2026-12-15T10:00" }, { scope: "this", occurrenceStartLocal: "2026-10-20T10:00:00" }, db);
+
+		expect((await events("2026-09-10", "2026-09-10")).map((o) => o.startLocal)).toEqual(["2026-09-10T10:00:00"]);
+		expect((await events("2026-12-15", "2026-12-15")).map((o) => o.startLocal)).toEqual(["2026-12-15T10:00:00"]);
+		expect(await events("2026-11-20", "2026-11-25")).toEqual([]);
+		expect(await exportIcs({ from: "2026-12-15", to: "2026-12-15", timezone: BRU }, db)).toContain("UID:" + made.icalUid);
+	});
+});
+
+describe("an event whose project moved on", () => {
+	it("can still be edited when the project was deleted or changed client", async () => {
+		const [a] = db.insert(clients).values({ name: "obet", sortName: "obet" }).returning().all();
+		const [b] = db.insert(clients).values({ name: "bodhi", sortName: "bodhi" }).returning().all();
+		const [p] = db.insert(projects).values({ clientId: a!.id, name: "Site" }).returning().all();
+		const made = await create({ title: "Kickoff", startLocal: "2026-10-05T09:00", timezone: BRU, projectId: p!.id }, db);
+		const same = { projectId: p!.id, clientId: a!.id };
+
+		db.update(projects).set({ clientId: b!.id }).where(eq(projects.id, p!.id)).run();
+		expect((await update(made.id, { ...same, startLocal: "2026-10-06T09:00" }, { scope: "all" }, db)).startLocal).toBe(
+			"2026-10-06T09:00:00",
+		);
+		db.update(projects).set({ deletedAt: "2026-10-01T00:00:00.000Z" }).where(eq(projects.id, p!.id)).run();
+		expect((await update(made.id, { ...same, title: "Later" }, { scope: "all" }, db)).title).toBe("Later");
+		await expect(update(made.id, { clientId: b!.id }, { scope: "all" }, db)).rejects.toThrow(/No project/);
+	});
+});
+
+describe("clearing a field on one occurrence", () => {
+	it("stays cleared in the range, in an export and after importing that export", async () => {
+		const made = await create(
+			{
+				title: "Weekly call",
+				notes: "Agenda",
+				location: "Office",
+				startLocal: "2026-10-06T10:00",
+				timezone: BRU,
+				rrule: "FREQ=WEEKLY;COUNT=2",
+			},
+			db,
+		);
+		await update(made.id, { notes: null, location: "" }, { scope: "this", occurrenceStartLocal: "2026-10-13T10:00:00" }, db);
+
+		const read = async (from: Db) => {
+			const items = await listRange({ from: "2026-10-01", to: "2026-10-31", timezone: BRU }, from, "2026-09-21");
+			return items.filter((i): i is CalendarOccurrence => i.kind === "event").map((o) => [o.notes, o.location]);
+		};
+		const expected = [
+			["Agenda", "Office"],
+			[null, null],
+		];
+		expect(await read(db)).toEqual(expected);
+		expect((await get(made.id, db))!.exceptions[0]).toMatchObject({ notes: "", location: "" });
+
+		const connection = openDatabase(":memory:");
+		runMigrations(connection, migrations);
+		const other = createDrizzle(connection);
+		await importIcs(await exportIcs({ from: "2026-10-01", to: "2026-10-31", timezone: BRU }, db), other, BRU);
+		expect(await read(other)).toEqual(expected);
 	});
 });

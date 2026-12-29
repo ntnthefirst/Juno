@@ -1,9 +1,9 @@
-import { ReminderForm } from "../reminders/ReminderForm";
 import { EventForm } from "./EventForm";
 import type { ScheduleForm } from "./schedule-form";
 
 type ScheduleFormPageProps = {
-	form: ScheduleForm;
+	/** A date. A reminder is edited in its popup and never reaches this page. */
+	form: Extract<ScheduleForm, { kind: "event" }>;
 	/** Where back goes, in words: "Client" or "Project". */
 	backLabel: string;
 	onClose: () => void;
@@ -11,22 +11,5 @@ type ScheduleFormPageProps = {
 };
 
 export function ScheduleFormPage({ form, backLabel, onClose, onSaved }: ScheduleFormPageProps) {
-	if (form.kind === "event") {
-		return (
-			<EventForm
-				event={form.event}
-				backLabel={backLabel}
-				onClose={onClose}
-				onSaved={onSaved}
-			/>
-		);
-	}
-	return (
-		<ReminderForm
-			reminder={form.reminder}
-			backLabel={backLabel}
-			onClose={onClose}
-			onSaved={onSaved}
-		/>
-	);
+	return <EventForm event={form.event} backLabel={backLabel} onClose={onClose} onSaved={onSaved} />;
 }

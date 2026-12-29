@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createDrizzle, type Db } from "../db";
 import { runMigrations } from "../db/migrate";
 import { openDatabase, type ShimDatabase } from "../db/node-sqlite-shim";
-import { clients, projects, referenceItems } from "../db/schema";
+import { clients, documents, projects, referenceItems } from "../db/schema";
 import * as reference from "./reference";
 import { ensureSeeded, type SeedSource } from "./seed";
 import { SEED_SETS, SEED_VERSION } from "./seed-data";
@@ -279,5 +279,19 @@ describe("items", () => {
 		await expect(
 			reference.createItem({ setId: set!.set.id, label: "Active" }),
 		).rejects.toThrow(/already has an item/);
+	});
+});
+
+describe("a status used by a document", () => {
+	it("is counted, and a reset that removes your own items keeps it", async () => {
+		await ensureSeeded(db);
+		const set = await reference.getSet("document_status");
+		const own = await reference.createItem({ setId: set!.set.id, label: "Waiting for notary" });
+		db.insert(documents).values({ title: "Deed", bodyHtml: "", statusId: own.id }).run();
+
+		expect((await reference.usage(own.id)).inUseBy).toBe(1);
+		const result = await reference.resetSet("document_status", "remove");
+		expect(result).toMatchObject({ userItemsKept: 1, userItemsRemoved: 0 });
+		expect(rowById(own.id)).toMatchObject({ deletedAt: null });
 	});
 });

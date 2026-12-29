@@ -70,6 +70,14 @@ function reportStarted(findFrame: string[]): string[] {
 }
 
 /**
+ * Says the PDF is written, before the file is closed and the program quit.
+ * Closing, quitting and the script ending take about two seconds more, and
+ * whoever asked for the PDF does not have to wait for them (`inTurn`).
+ */
+const REPORT_SAVED = ["  [Console]::Out.WriteLine('JUNO-SAVED')", "  [Console]::Out.Flush()"];
+const SAVED = /^JUNO-SAVED\s*$/m;
+
+/**
  * wdFormatPDF is 17. Documents.Open is asked for read only, with no conversion
  * prompt and no recent-files entry; SaveAs2 writes the PDF; the document is
  * closed without saving whatever happens before.
@@ -119,6 +127,7 @@ export const WORD_SCRIPT = [
 	"  $missing = [System.Type]::Missing",
 	"  $doc = $word.Documents.Open($env:JUNO_WORD_INPUT, $false, $true, $false, $nopass, $nopass, $false, $nopass, $nopass, 0, $missing, $false, $false, $missing, $true)",
 	"  $doc.SaveAs2($env:JUNO_WORD_OUTPUT, 17)",
+	...REPORT_SAVED,
 	"} finally {",
 	// Opened read only and never changed, so closing asks nothing. A number
 	// passed for Close's or Quit's optional by-reference argument fails in
@@ -171,6 +180,7 @@ export const POWERPOINT_SCRIPT = [
 	"  $app.AutomationSecurity = 3",
 	"  $deck = $app.Presentations.Open($env:JUNO_POWERPOINT_INPUT + '::juno-no-password::', -1, 0, 0)",
 	"  $deck.SaveAs($env:JUNO_POWERPOINT_OUTPUT, 32)",
+	...REPORT_SAVED,
 	"} finally {",
 	"  if ($deck -ne $null) { try { $deck.Close() } catch {} ; [void][System.Runtime.InteropServices.Marshal]::ReleaseComObject($deck) }",
 	"  if ($app -ne $null -and $security -ne $null) { try { $app.AutomationSecurity = $security } catch {} }",
@@ -271,6 +281,8 @@ export interface ScriptRun {
 	done: Promise<void>;
 	/** Everything the script has written so far. */
 	output: () => string;
+	/** Calls back each time the script writes something. Left out, nobody is told before it ends. */
+	onOutput?: (listener: () => void) => void;
 	/** Stops the script, and never the program it asked for. */
 	stop: () => void;
 }
@@ -288,6 +300,7 @@ export interface OfficeHost {
 export const windowsHost: OfficeHost = {
 	start: (script, env) => {
 		let output = "";
+		const listeners: (() => void)[] = [];
 		let stop = () => undefined as void;
 		const done = new Promise<void>((resolve, reject) => {
 			const child = execFile(
@@ -298,10 +311,11 @@ export const windowsHost: OfficeHost = {
 			);
 			child.stdout?.on("data", (chunk: Buffer | string) => {
 				output += String(chunk);
+				for (const listener of listeners) listener();
 			});
 			stop = () => void child.kill();
 		});
-		return { done, output: () => output, stop: () => stop() };
+		return { done, output: () => output, onOutput: (listener) => void listeners.push(listener), stop: () => stop() };
 	},
 	exists: processExists,
 	inspect: inspectProcess,
@@ -339,8 +353,12 @@ async function runScript(
 	ownName: string,
 	host: OfficeHost,
 	quitting: Promise<void>,
+	onSaved: () => void,
 ): Promise<void> {
 	const run = host.start(app.script, { [app.inputVariable]: inputPath, [app.outputVariable]: outputPath });
+	run.onOutput?.(() => {
+		if (SAVED.test(run.output())) onSaved();
+	});
 	let ended = false;
 	const settled = run.done
 		.then(
@@ -412,7 +430,7 @@ export function createOfficeConverter(host: OfficeHost): OfficeConverter {
 	 * The program reads a copy with a name no other file has, so a window named
 	 * after it is known to be Juno's and any other is known not to be.
 	 */
-	async function convert(app: OfficeApp, inputPath: string, outputPath: string): Promise<void> {
+	async function convert(app: OfficeApp, inputPath: string, outputPath: string, onSaved: () => void): Promise<void> {
 		if (closing) throw new Error(CLOSING);
 		const folder = await mkdtemp(join(tmpdir(), "juno-convert-"));
 		try {
@@ -421,23 +439,32 @@ export function createOfficeConverter(host: OfficeHost): OfficeConverter {
 			await copyFile(inputPath, copy).catch(() => {
 				throw new Error(failed(app));
 			});
-			await runScript(app, copy, outputPath, ownName, host, quitting);
+			await runScript(app, copy, outputPath, ownName, host, quitting, onSaved);
 		} finally {
 			// A program left running for its person's sake still holds the copy open.
 			await rm(folder, { recursive: true, force: true }).catch(() => undefined);
 		}
 	}
 
-	/** Runs one conversion after the ones already asked for, whatever became of them. */
+	/**
+	 * Runs one conversion after the ones already asked for, whatever became of
+	 * them. Whoever asked is answered as soon as the PDF is written. The run
+	 * itself goes on until the program has quit, and the next one, a quitting
+	 * Juno and `busy` all wait for that.
+	 */
 	function inTurn(app: OfficeApp, inputPath: string, outputPath: string): Promise<void> {
 		pending += 1;
+		let saved = () => undefined as void;
+		const written = new Promise<void>((resolve) => {
+			saved = resolve;
+		});
 		const work = () =>
-			convert(app, inputPath, outputPath).finally(() => {
+			convert(app, inputPath, outputPath, saved).finally(() => {
 				pending -= 1;
 			});
 		const next = queue.then(work, work);
 		queue = next.catch(() => undefined);
-		return next;
+		return Promise.race([written, next]);
 	}
 
 	return {

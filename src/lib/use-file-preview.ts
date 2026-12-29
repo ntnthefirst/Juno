@@ -29,7 +29,9 @@ export function sourceKey(source: FilePreviewSource | null): string | null {
 /**
  * What a file looks like, asked of the main process (decision 76). The answer
  * is tagged with the file it belongs to, so a slow answer for the file before
- * is never shown for the one now on screen. `revision` reads the same file
+ * is never shown for the one now on screen. A Word file or a deck is shown as
+ * it reads without its program first, and as its pages once the program has
+ * made them (decision 108). `revision` reads the same file
  * again, for a document whose newest version just changed.
  */
 export function useFilePreview(source: FilePreviewSource | null, revision = 0): PreviewState {
@@ -48,10 +50,24 @@ export function useFilePreview(source: FilePreviewSource | null, revision = 0): 
 		const current = latest.current;
 		if (!current || want === null) return;
 		let cancelled = false;
+		// Asked first without starting Word or PowerPoint, so a file either
+		// would lay out shows what there is at once. When the answer says the
+		// pages can still be made, they are asked for and take its place. If
+		// that fails, what is showing stays.
 		window.juno.documents
-			.preview(current)
+			.preview(current, { quick: true })
 			.then((preview) => {
-				if (!cancelled) setHeld({ key: want, state: { status: "ready", preview } });
+				if (cancelled) return;
+				setHeld({ key: want, state: { status: "ready", preview } });
+				if (!("later" in preview) || !preview.later) return;
+				void window.juno.documents
+					.preview(current)
+					.then((made) => {
+						if (!cancelled) setHeld({ key: want, state: { status: "ready", preview: made } });
+					})
+					.catch(() => {
+						if (!cancelled) setHeld({ key: want, state: { status: "ready", preview: { ...preview, later: undefined } } });
+					});
 			})
 			.catch((cause: unknown) => {
 				if (!cancelled) setHeld({ key: want, state: { status: "error", message: messageOf(cause) } });

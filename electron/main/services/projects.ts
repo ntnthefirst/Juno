@@ -34,6 +34,7 @@ import {
 	referenceSets,
 } from "../db/schema";
 import { cleanIds, requireAll, reviewOf, type BulkReview } from "./bulk";
+import { carryProjectEvents } from "./calendar";
 import { requireClient } from "./clients";
 import { carryProjectToClient } from "./document-place";
 import {
@@ -45,6 +46,7 @@ import {
 	resolveInside,
 	usage,
 } from "./project-storage";
+import { carryProjectReminders } from "./reminders";
 
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -304,7 +306,7 @@ export async function update(id: string, patch: ProjectPatch, db: Db = getDb()):
 					.get()
 			: undefined;
 
-	// Its documents follow a new client, in the same transaction, or not at all.
+	// Its documents, events and reminders follow a new client, in the same transaction, or not at all.
 	const row = db.transaction((tx) => {
 		const changed = tx
 			.update(projects)
@@ -312,7 +314,11 @@ export async function update(id: string, patch: ProjectPatch, db: Db = getDb()):
 			.where(and(eq(projects.id, id), isNull(projects.deletedAt)))
 			.returning()
 			.get();
-		if (changed && patch.clientId !== undefined && patch.clientId !== priorClientId) carryProjectToClient(id, tx);
+		if (changed && patch.clientId !== undefined && patch.clientId !== priorClientId) {
+			carryProjectToClient(id, tx);
+			carryProjectEvents(id, patch.clientId, tx);
+			carryProjectReminders(id, priorClientId, patch.clientId, tx);
+		}
 		return changed;
 	});
 	if (!row) throw new Error(`No project with id "${id}" to update. It may have been deleted.`);

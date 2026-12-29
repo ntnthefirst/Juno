@@ -23,6 +23,8 @@ import { BreadcrumbProvider } from "./breadcrumb";
 import { useBreadcrumbTrail } from "./breadcrumb-context";
 import { MODES, NEW_ON, SCREEN_LABELS, isMode, lastMode, rememberMode, type ModeId, type ScreenId } from "./screens";
 import { ON_SHOW, SHEET, ScreenSheet } from "./ScreenSheet";
+import { ReminderEditorHost } from "../features/reminders/ReminderEditorHost";
+import { closeReminderEditor } from "../features/reminders/reminder-editor";
 import { ShortcutsDialog } from "./ShortcutsDialog";
 import { StatusBar } from "./StatusBar";
 import { TitleBar } from "./TitleBar";
@@ -59,8 +61,11 @@ function Shell() {
 	// Locking drops what the screens kept to start from, along with the screens
 	// themselves, and nothing is kept again until Juno is unlocked.
 	const takeLock = useCallback((next: LockState) => {
-		if (next.locked) dropWarm();
-		else openWarm();
+		if (next.locked) {
+			dropWarm();
+			// Kept outside the screens, so it has to be dropped by name.
+			closeReminderEditor();
+		} else openWarm();
 		setLock(next);
 	}, []);
 
@@ -510,6 +515,7 @@ function MainShell({ lock, walkthroughOpen, onWalkthroughClosed }: MainShellProp
 		<TitleBarSlotContext.Provider value={slots}>
 			<ContentHostContext.Provider value={cover ? coverHost : contentHost}>
 			<div className="flex h-full flex-col bg-[var(--paper)]">
+				<ReminderEditorHost />
 				<TitleBar
 					mode={mode}
 					onMode={navigate}

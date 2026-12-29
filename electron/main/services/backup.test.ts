@@ -3,13 +3,13 @@
  * its own small migrations folder, so what is pending is exactly what the test
  * says it is.
  */
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { pendingMigrations, runMigrations } from "../db/migrate";
 import { openDatabase, type ShimDatabase } from "../db/node-sqlite-shim";
-import { configureBackups, create, createBeforeMigrations, list, validate } from "./backup";
+import { configureBackups, create, createBeforeMigrations, list, restore, setCloseHook, validate } from "./backup";
 
 let root: string;
 let migrations: string;
@@ -130,5 +130,56 @@ describe("createBeforeMigrations", () => {
 			/could not copy your data/,
 		);
 		expect(pendingMigrations(connection, migrations).pending).toEqual(["0002_b.sql"]);
+	});
+});
+
+describe("restore", () => {
+	/** Ten manual backups, oldest first, each older than anything made during the test. */
+	async function tenBackups(): Promise<string[]> {
+		seedCurrent();
+		const first = await create();
+		const names: string[] = [];
+		for (let day = 1; day <= 10; day++) {
+			const path = join(backups, `juno-2020-01-${String(day).padStart(2, "0")}T00-00-00Z.sqlite`);
+			copyFileSync(first.path, path);
+			const at = new Date(Date.UTC(2020, 0, day));
+			utimesSync(path, at, at);
+			names.push(path);
+		}
+		rmSync(first.path);
+		return names;
+	}
+
+	function things(): unknown[] {
+		const reopened = openDatabase(join(root, "juno.db"));
+		try {
+			return reopened.prepare("SELECT name FROM things").all();
+		} finally {
+			reopened.close();
+		}
+	}
+
+	afterEach(() => setCloseHook(null));
+
+	it("restores the oldest of ten without pruning it for the safety copy", async () => {
+		const [oldest] = await tenBackups();
+		connection.prepare("UPDATE things SET name = ?").run("changed since");
+		setCloseHook(() => connection.close());
+		await restore(oldest!);
+		expect(existsSync(oldest!)).toBe(true);
+		expect(things()).toEqual([{ name: "kept" }]);
+		connection = openDatabase(join(root, "juno.db"));
+	});
+
+	it("has the file's contents in hand before the database is closed", async () => {
+		const [oldest] = await tenBackups();
+		connection.prepare("UPDATE things SET name = ?").run("changed since");
+		setCloseHook(() => {
+			connection.close();
+			rmSync(oldest!);
+		});
+		await restore(oldest!);
+		expect(things()).toEqual([{ name: "kept" }]);
+		connection = openDatabase(join(root, "juno.db"));
 	});
 });

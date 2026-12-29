@@ -4147,3 +4147,62 @@ Customer.io ([a panel instead of syntax](https://docs.customer.io/journeys/liqui
 **What would reverse this:** lines breaking so differently in the mail that the
 canvas misleads, which would ask for the value to be drawn instead of the
 label.
+
+## 107. The modes stay open, a file is selected before it is opened, and a popup holds its ground
+
+Amends decisions 30, 92 and 97, on the owner's word after using 1.5.2 daily.
+
+- **All five modes are always on show.** Decision 92 folded the row to the
+  mode on show and unrolled it under the pointer. In use the unrolled row lay
+  over the screen's own controls beside it (Month, Week and Agenda in
+  Calendar), and whether a press reached a mode depended on where the pointer
+  had been a moment before. The row no longer folds: nothing lies over
+  anything and the first press is always taken. The pill, the rail, the names
+  from 1280px and the drop on Clients and Projects are as they were.
+- **A click selects a file, a double click opens it.** Decision 97 opened the
+  preview on one click, so choosing a file to move, copy or delete it meant
+  opening it first. A click now selects, Ctrl and Shift select more, and a
+  double click, Space or Enter open the preview in Juno. Never in another
+  app: that part of decision 97 stands.
+- **The document list has no card around it.** The column headers and the one
+  line under them are all the framing it has. The Versions column is gone; a
+  document with more than one version says so beside its name.
+- **Editing a reminder is a popup** (`features/reminders/ReminderForm.tsx`,
+  opened with `editReminder` from `reminder-editor.ts` and drawn once by the
+  shell). A reminder is a handful of fields about the screen behind it, and a
+  page took that screen away. Decision 30 stands for everything larger.
+- **A popup does not close on a press outside it.** It blinks (`nudge` in
+  `lib/motion.ts`) and keeps what was typed. Escape and its own buttons close
+  it.
+- **A day in the month takes a double click and a right click anywhere on
+  it.** Only its padding answered before, so a day with something in it
+  could not be added to from its middle.
+
+**What would reverse this:** a title bar too narrow for five modes and a
+screen's own controls at the smallest window Juno supports.
+
+## 108. A Word file shows what Juno can read at once, and its pages when they are made
+
+Amends decision 83, on the owner's word that a Word file took too long to show.
+
+Measured on a 400 paragraph file: Word took about 4.6 seconds to write the
+PDF and the script another 2.7 to close the file, quit Word and end, and the
+preview waited for all 7.3 with nothing but the shape of a page.
+
+- **The window asks twice.** First without starting the program
+  (`quick: true`). A kept PDF comes back at once, as before. Otherwise a
+  Word file comes back as the HTML Juno makes of it, marked `later` when Word
+  can still make its pages, and the window shows that with one line saying the
+  pages are coming, then asks again and puts the PDF in its place. A deck has
+  nothing to show meanwhile and keeps the shape of a page. If the second
+  answer fails, what is showing stays.
+- **Whoever asked for the PDF is answered when it is written**, not when the
+  program has quit. The script says so on its output (`JUNO-SAVED`). The run
+  itself still ends as decision 105 says, and the next conversion, `busy` and
+  a quitting Juno wait for that end, so there is still one Office at a time.
+- **Not done: keeping Word running between files.** It would save the three
+  seconds Word takes to start, and it would leave a hidden Word behind, which
+  decision 105 exists to prevent.
+
+**What would reverse this:** the HTML differing from the pages so much that
+showing it first misleads, which would ask for the shape of a page again.

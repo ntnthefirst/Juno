@@ -15,6 +15,7 @@ import { messageOf } from "../../lib/errors";
 import { useRecentTouch } from "../../lib/use-recent-touch";
 import { ScheduleFormPage } from "../calendar/ScheduleFormPage";
 import { scheduleFormLabel, type ScheduleForm } from "../calendar/schedule-form";
+import { editReminder } from "../reminders/reminder-editor";
 import { DocumentTakeover } from "../documents/DocumentTakeover";
 import { takeoverLabel, type DocumentTakeoverRequest } from "../documents/takeover";
 import { ProjectDetail, type ProjectTab } from "./ProjectDetail";
@@ -91,7 +92,7 @@ export function ProjectsScreen() {
 	useRecentTouch("project", selectedId);
 	const [detailVersion, setDetailVersion] = useState(0);
 	const [editing, setEditing] = useState<Project | null>(null);
-	const [scheduleForm, setScheduleForm] = useState<ScheduleForm | null>(null);
+	const [scheduleForm, setScheduleForm] = useState<Extract<ScheduleForm, { kind: "event" }> | null>(null);
 	// A time entry is a form too: null is closed, an entry of null is a new one.
 	const [timeForm, setTimeForm] = useState<{ entry: TimeEntry | null } | null>(null);
 	// A request from elsewhere may name the Documents tab and a document to preview there.
@@ -371,7 +372,11 @@ export function ProjectsScreen() {
 					onBack={clearSelection}
 					onChanged={refreshList}
 					onEdit={(project) => setEditing(project)}
-					onSchedule={setScheduleForm}
+					onSchedule={(next) => {
+						// A reminder is edited in its popup, over this record; a date takes the page.
+						if (next.kind === "reminder") editReminder(next.reminder, () => setDetailVersion((version) => version + 1));
+						else setScheduleForm(next);
+					}}
 					openDocumentId={openDocumentId}
 					onOpenedDocument={() => setOpenDocumentId(null)}
 					onDocumentTakeover={setDocumentPage}

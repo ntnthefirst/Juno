@@ -6,7 +6,8 @@
  * One attempt claims the row (`queued` to `sending`) before anything touches
  * the network, so two ticks can never send the same message twice. A failure
  * to reach the server is retried a few times on later ticks; a refusal by the
- * server is final until a person presses retry.
+ * server is final until a person presses retry. So is a connection lost at a
+ * point where the server may already have the message.
  */
 import { and, eq, isNull } from "drizzle-orm";
 import { existsSync } from "node:fs";
@@ -71,6 +72,33 @@ function isTransient(error: unknown): boolean {
 	return ["ECONNRESET", "ECONNREFUSED", "ETIMEDOUT", "ETIMEOUT", "EAI_AGAIN", "ENOTFOUND", "ESOCKET", "ECONNECTION"].includes(code ?? "");
 }
 
+/** The SMTP steps that all come before the first byte of the message. */
+const BEFORE_BODY = /^(API|EHLO|HELO|LHLO|STARTTLS|AUTH|MAIL FROM|RCPT TO|RSET)/;
+
+/**
+ * Whether a failed hand-over could still have delivered the message, in which
+ * case sending it again could deliver it twice. An answer from the server is a
+ * plain no. Without one, a connection that broke is only harmless when it
+ * provably never got as far as the message: nodemailer reports a timeout or a
+ * close during the body the same way as one before it.
+ */
+function mayHaveArrived(error: unknown): boolean {
+	const { code, responseCode, command, syscall, message } = error as {
+		code?: string;
+		responseCode?: number;
+		command?: string;
+		syscall?: string;
+		message?: string;
+	};
+	if (responseCode !== undefined) return false;
+	if (command === "DATA") return true;
+	if (command && BEFORE_BODY.test(command)) return false;
+	if (syscall === "connect" || syscall === "getaddrinfo") return false;
+	if (message === "Connection timeout" || message === "Greeting never received") return false;
+	if (message === "Unexpected socket close") return true;
+	return ["ECONNRESET", "ETIMEDOUT", "ESOCKET", "ECONNECTION", "EPIPE"].includes(code ?? "");
+}
+
 /**
  * The file for a document attachment: the document's newest version, which is
  * what sending it means (decision 39), rendered now if it has none. A signed
@@ -116,6 +144,8 @@ async function sendOne(message: outbox.QueuedMessage, db: Db): Promise<void> {
 	await publish(message.id, db);
 
 	let connection: { host: string; username: string } = { host: "", username: "" };
+	// Until the transport has the message, no failure can have delivered it.
+	let handedOver = false;
 	try {
 		const smtp = await accounts.smtpConnectionFor(message.accountId, db);
 		connection = smtp;
@@ -129,7 +159,9 @@ async function sendOne(message: outbox.QueuedMessage, db: Db): Promise<void> {
 			attachments.push(await resolveAttachment(db, attachment));
 		}
 		attachments.push(...outboxFiles.toSend(message.id, db));
+		const body = await outbox.bodyToSend(message.id, db);
 
+		handedOver = true;
 		const result = await sendMessage(smtp, {
 			messageId: message.messageId,
 			from,
@@ -137,8 +169,8 @@ async function sendOne(message: outbox.QueuedMessage, db: Db): Promise<void> {
 			cc: message.cc,
 			bcc: message.bcc,
 			subject: message.subject,
-			text: message.bodyText,
-			html: message.bodyHtml,
+			text: body.bodyText,
+			html: body.bodyHtml,
 			inReplyTo: message.inReplyTo,
 			references: message.references,
 			attachments,
@@ -148,7 +180,9 @@ async function sendOne(message: outbox.QueuedMessage, db: Db): Promise<void> {
 				responseCode: 550,
 			});
 		}
-		outbox.markSent(message.id, db);
+		const refused =
+			result.rejected.length > 0 ? `Sent, but the server refused: ${result.rejected.join(", ")}.` : null;
+		outbox.markSent(message.id, body, refused, db);
 		await publish(message.id, db);
 
 		// Files from this machine are kept now, if they were marked to be, and
@@ -191,12 +225,18 @@ async function sendOne(message: outbox.QueuedMessage, db: Db): Promise<void> {
 		config.onSent?.(message.accountId);
 	} catch (error) {
 		const attempts = message.attempts + 1;
-		const requeue = isTransient(error) && attempts < MAX_AUTOMATIC_ATTEMPTS;
+		const unsure = handedOver && mayHaveArrived(error);
+		const requeue = !unsure && isTransient(error) && attempts < MAX_AUTOMATIC_ATTEMPTS;
 		const text =
 			error instanceof Error && !(error as { code?: string }).code && !(error as { responseCode?: number }).responseCode
 				? error.message
 				: describeMailError(error, connection);
-		outbox.markFailed(message.id, requeue ? `${text} Trying again shortly.` : text, requeue, db);
+		const after = unsure
+			? " The message may have been delivered. Check Sent before sending it again."
+			: requeue
+				? " Trying again shortly."
+				: "";
+		outbox.markFailed(message.id, `${text}${after}`, requeue, db);
 	}
 	await publish(message.id, db);
 }
@@ -222,8 +262,10 @@ export async function processQueue(db: Db = getDb()): Promise<number> {
 let unsubscribe: (() => void) | null = null;
 
 /** A tick every half minute, and a run the moment something is queued. */
-export function startScheduler(): void {
+export function startScheduler(db: Db = getDb()): void {
 	if (timer) return;
+	// Nothing of this run is sending yet, so a `sending` row was left behind.
+	if (!running) outbox.failInterrupted(db);
 	timer = setInterval(() => void processQueue().catch(() => undefined), TICK_MS);
 	timer.unref();
 	unsubscribe = outbox.onQueued(() => {

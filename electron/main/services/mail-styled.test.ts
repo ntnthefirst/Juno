@@ -168,6 +168,8 @@ describe("a copy", () => {
 	it("of a sent mail keeps the variables it was written with, not the values it went out with", async () => {
 		const source = await styledDraft("Offerte opvolging", "Dag {{first_name}}.");
 		await outbox.requestSend(source.id, db);
+		// The values are stored by the sender, once the message has gone out.
+		outbox.markSent(source.id, await outbox.bodyToSend(source.id, db), null, db);
 		markSent(source.id, "2026-11-28T09:00:00.000Z");
 		expect((await outbox.get(source.id, db))!.bodyHtml).toContain("Dag Laura.");
 

@@ -23,7 +23,7 @@
 import { and, count, eq, isNull, sql } from "drizzle-orm";
 import { getDb, type Db } from "../db";
 import { now } from "../db/columns";
-import { clients, projects, referenceItems, referenceSets } from "../db/schema";
+import { clients, documents, projects, referenceItems, referenceSets } from "../db/schema";
 import type {
 	ReferenceItem,
 	ReferenceItemInput,
@@ -129,7 +129,12 @@ function countReferences(db: Db, itemId: string): number {
 		.from(projects)
 		.where(and(eq(projects.statusId, itemId), isNull(projects.deletedAt)))
 		.get();
-	return (clientRow?.value ?? 0) + (projectRow?.value ?? 0);
+	const documentRow = db
+		.select({ value: count() })
+		.from(documents)
+		.where(and(eq(documents.statusId, itemId), isNull(documents.deletedAt)))
+		.get();
+	return (clientRow?.value ?? 0) + (projectRow?.value ?? 0) + (documentRow?.value ?? 0);
 }
 
 export async function listSets(): Promise<ReferenceSetWithItems[]> {

@@ -9,7 +9,7 @@
  * below is pure too, for the same reason: "is this overdue" is the question the
  * whole feature turns on.
  */
-import { and, asc, eq, isNull } from "drizzle-orm";
+import { and, asc, eq, isNull, or } from "drizzle-orm";
 import { getDb, type Db } from "../db";
 import { now } from "../db/columns";
 import { clients, documents, projects, reminderCompletions, reminders } from "../db/schema";
@@ -304,6 +304,13 @@ export async function update(
 		.get();
 	if (!existing) throw new Error("That reminder no longer exists.");
 
+	// A form sends the pattern and date every time. The stored due date may be a
+	// clamped one (28 February for the 31st), so only a real change re-anchors.
+	const reanchor =
+		patch.anchorDay !== undefined ||
+		(patch.pattern !== undefined && patch.pattern !== existing.pattern) ||
+		(patch.dueOn !== undefined && patch.dueOn !== existing.dueOn);
+
 	const [row] = db
 		.update(reminders)
 		.set({
@@ -313,9 +320,9 @@ export async function update(
 			...(patch.dueTime !== undefined ? { dueTime: patch.dueTime } : {}),
 			...(patch.pattern !== undefined ? { pattern: patch.pattern } : {}),
 			...(patch.interval !== undefined ? { interval: patch.interval } : {}),
-			// Recomputed whenever the pattern or the date moves, so an edit cannot
+			// Recomputed when the pattern or the date moves, so an edit cannot
 			// leave a series anchored to a day it no longer starts on.
-			...(patch.anchorDay !== undefined || patch.pattern !== undefined || patch.dueOn !== undefined
+			...(reanchor
 				? {
 						anchorDay: anchorFor(
 							patch.pattern ?? (existing.pattern as RecurrencePattern),
@@ -338,6 +345,29 @@ export async function update(
 		.all();
 	if (!row) throw new Error("That reminder no longer exists.");
 	return toRecord(row, today);
+}
+
+/**
+ * Brings a project's reminders under the client the project has now. One filed
+ * under some other client on purpose stays where it is. Called by the projects
+ * service inside the transaction that changed the client.
+ */
+export function carryProjectReminders(
+	projectId: string,
+	from: string | null,
+	to: string | null,
+	db: Db = getDb(),
+): void {
+	db.update(reminders)
+		.set({ clientId: to, updatedAt: now() })
+		.where(
+			and(
+				eq(reminders.projectId, projectId),
+				isNull(reminders.deletedAt),
+				from ? or(isNull(reminders.clientId), eq(reminders.clientId, from)) : isNull(reminders.clientId),
+			),
+		)
+		.run();
 }
 
 /**

@@ -445,9 +445,9 @@ The animations are utilities, not keyframes written at the call site:
 - **A file's full preview scales in** (`components/FullPreview.tsx`,
   `animate-scale`) over the content area, the tiles of a folder rise one after
   another, and while a preview is read the space holds the shape of a page
-  (`PreviewSkeleton`), so nothing moves when it lands. That includes the few
-  seconds Word or PowerPoint takes to lay out a file the first time
-  (decision 83). A zoom is not animated: the page takes its new size at once,
+  (`PreviewSkeleton`), so nothing moves when it lands. A Word file shows the
+  HTML Juno makes of it while Word lays out its pages, with one line saying
+  so, and a deck holds the shape of a page meanwhile (decisions 83 and 108). A zoom is not animated: the page takes its new size at once,
   and a PDF page keeps its old drawing, stretched, until the sharp one is
   ready, so it never blanks.
 - **A model and a drawing are canvases with the theme's colours** (decision

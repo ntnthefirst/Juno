@@ -14,8 +14,10 @@
  * open, which is the test it has to pass: an answer he can verify by
  * clicking through.
  */
+import { isNull, sql } from "drizzle-orm";
 import type { Briefing, BriefingItem, BriefingSection, OverviewSummary } from "../../shared/types";
 import { getDb, type Db } from "../db";
+import { clients as clientsTable } from "../db/schema";
 import * as actions from "./agent-actions";
 import * as calendar from "./calendar";
 import { addLocalDays, systemTimeZone } from "./calendar-time";
@@ -73,11 +75,13 @@ export async function overview(
 	db: Db = getDb(),
 	date: string = todayIsoDate(),
 ): Promise<OverviewSummary> {
-	const [clientRows, projectRows, documentRows, unread, actionable, waiting] = await Promise.all([
-		clients.list({}, db),
+	// Counted rather than listed: the client list and the mail list hand out a page.
+	const clientCount =
+		db.select({ n: sql<number>`count(*)` }).from(clientsTable).where(isNull(clientsTable.deletedAt)).get()?.n ?? 0;
+	const [projectRows, documentRows, unread, actionable, waiting] = await Promise.all([
 		projects.list({}, db),
 		documents.list({}, db),
-		threads.listThreads({ folderSpecialUse: "inbox", unreadOnly: true, limit: 1000 }, db),
+		threads.listThreadIds({ folderSpecialUse: "inbox", unreadOnly: true }, db),
 		reminders.list({ actionableOnly: true }, db, date),
 		actions.list({ states: ["pending"] }, db),
 	]);
@@ -88,7 +92,7 @@ export async function overview(
 		waitingRequests > 0 ? `${spelled(waitingRequests)} ${waitingRequests === 1 ? "request is" : "requests are"} waiting for you` : "",
 	].filter(Boolean);
 	return {
-		clients: clientRows.length,
+		clients: clientCount,
 		projects: projectRows.length,
 		documents: documentRows.length,
 		unreadMail: unread.length,
@@ -264,8 +268,7 @@ export async function client(
 		(row) => row.bucket !== "done",
 	);
 	const threadCount = await threads.countForClient(clientId, db);
-	const sent = await outbox.list({ states: ["sent"] }, db);
-	const sentToClient = sent.filter((message) => message.clientId === clientId);
+	const sentToClient = await outbox.list({ states: ["sent"], clientId, limit: 10 }, db);
 
 	const sections: BriefingSection[] = [
 		section(
@@ -305,7 +308,7 @@ export async function client(
 		section(
 			"mail",
 			"Mail",
-			sentToClient.slice(0, 10).map((message) => ({
+			sentToClient.map((message) => ({
 				kind: "outbox" as const,
 				id: message.id,
 				title: message.subject || "(no subject)",

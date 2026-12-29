@@ -193,6 +193,21 @@ The file is read only from the code side. These are yours to draw or tidy.
 
 Nothing here needs a decision, only time.
 
+- **A mail the server refused for some recipients says so nowhere a person
+  looks.** Since 1.5.3 the service keeps "Sent, but the server refused: ..."
+  on the sent row, but Mail lists only drafts, queued and failed messages.
+  `MailThreadOutgoing` needs the line and the conversation a place to show it.
+- **A queued or failed mail shows its variables, not their values.** Since
+  1.5.3 they are filled when the mail is handed to the server, so a mail that
+  is retried for someone else is right. Check how the chips read in the Outbox
+  and in the conversation.
+- **A project that changes client takes its documents, events and reminders
+  along, and not its time entries, mail conversations, unsent mail or notes.**
+  Reports by client show the old client for the hours.
+- **A mailbox the server rebuilt before 1.5.3 may still show an old mail's
+  text on a newer one.** The fix stops new mix-ups and repairs none.
+- **Word starts fresh for every file** (decision 108). Three of the five
+  seconds a first look takes are Word starting.
 - **`documents.list` has no page.** It returns every document of the client,
   the project or the whole business, without bodies since 1.4.4. A limit in
   the service would also cut the window's list, which reads all of them, so

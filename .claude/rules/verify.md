@@ -68,6 +68,10 @@ windows on the screen, above everything else, for watching a run; it takes the
 screen and the keyboard, so use it only when the owner asks to see one. The run gives up after fifteen minutes; on a machine busy with something
 else, `JUNO_SMOKE_MINUTES=25` gives the demo walk more room without changing
 what counts as stuck.
+`JUNO_SMOKE_SIZE=760x520` starts the main window at that size, never below
+the smallest it goes, for looking at a screen in a small window. A walk made
+for the usual size may stop on a step there, and its screenshots up to that
+step are still the look.
 `JUNO_SMOKE_ONLY=mail` with the demo run walks only the mailbox and the composer
 before the windows, `JUNO_SMOKE_ONLY=styled` only the styled mail editor, and
 `JUNO_SMOKE_ONLY=settings` only the settings window. They

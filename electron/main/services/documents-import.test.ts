@@ -15,7 +15,7 @@ import { openDatabase } from "../db/node-sqlite-shim";
 import * as clients from "./clients";
 import * as projectsService from "./projects";
 import * as documents from "./documents";
-import { addVersion, analyseImport, importFile, importPath } from "./document-import";
+import { addVersion, addVersionFromContent, analyseImport, importFile, importPath } from "./document-import";
 import * as versions from "./document-versions";
 import { configureDocumentStorage } from "./documents";
 import { configureMailThreads } from "./mail-threads";
@@ -402,5 +402,29 @@ describe("what a document belongs to", () => {
 		).rejects.toThrow(/Juno already has a document named "Brief"/);
 		// Somewhere else, the same title is free.
 		await expect(importPath({ sourcePath: writePdfFixture(sourceDir, "e.pdf"), title: "Brief" }, db)).resolves.toBeTruthy();
+	});
+});
+
+describe("documents.addVersionFromContent", () => {
+	it("adds text or base64 as the next version, with the same checks as a new file", async () => {
+		const db = freshDb();
+		configureDocumentStorage(mkdtempSync(join(tmpdir(), "juno-content-")));
+		const record = await importFile({ source: { kind: "bytes", fileName: "Afspraken.txt", data: new Uint8Array(Buffer.from("een")) } }, db);
+
+		const second = await addVersionFromContent({ documentId: record.id, fileName: "Afspraken.txt", text: "twee" }, db);
+		expect(second).toMatchObject({ number: 2, isLatest: true, source: "agent" });
+		const third = await addVersionFromContent(
+			{ documentId: record.id, fileName: "Afspraken.txt", dataBase64: Buffer.from("drie").toString("base64") },
+			db,
+		);
+		expect(readFileSync(versions.fileOf(third.id, db).path, "utf8")).toBe("drie");
+
+		const add = (input: Record<string, string>) => addVersionFromContent({ documentId: record.id, fileName: "A.txt", ...input }, db);
+		await expect(add({ text: "twee" })).rejects.toThrow(/already version/);
+		await expect(add({})).rejects.toThrow(/one of the two/);
+		await expect(add({ text: "a", dataBase64: "YQ==" })).rejects.toThrow(/one of the two/);
+		await expect(add({ text: "" })).rejects.toThrow(/empty/);
+		await expect(addVersionFromContent({ documentId: record.id, fileName: "A.pdf", text: "not one" }, db)).rejects.toThrow(/not a PDF/);
+		expect(versions.list(record.id, db)).toHaveLength(3);
 	});
 });

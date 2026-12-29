@@ -9,8 +9,8 @@
  * PDF and no signature, and `documents.ts` is where it is listed and removed.
  */
 import { and, eq, isNull } from "drizzle-orm";
-import { IMAGE_PATH, blocksToHtml, cleanBlocks, newBlockId, type Block } from "../../shared/blocks";
-import type { PageDetail, PageInput, PagePatch } from "../../shared/types";
+import { IMAGE_PATH, blocksToHtml, cleanBlocks, escapeHtml, newBlockId, plainText, type Block } from "../../shared/blocks";
+import type { PageDetail, PageInput, PagePatch, PageTextReplaced } from "../../shared/types";
 import { getDb, type Db } from "../db";
 import { now, uuidv7 } from "../db/columns";
 import { documents } from "../db/schema";
@@ -20,6 +20,15 @@ import * as docs from "./documents";
 import * as pictures from "./page-images";
 
 const MAX_TITLE = 300;
+
+export class PageTextError extends Error {
+	readonly code: "NOTHING_TO_FIND" | "NOT_FOUND";
+	constructor(code: PageTextError["code"], message: string) {
+		super(message);
+		this.name = "PageTextError";
+		this.code = code;
+	}
+}
 
 function cleanTitle(value: unknown): string {
 	if (typeof value !== "string") throw new Error("A page title is text.");
@@ -133,6 +142,75 @@ export async function copyPage(
 		throw cause;
 	}
 	return get(copyId, db);
+}
+
+const INLINE_PART = /(<[^>]*>)|([^<]+)/g;
+
+/** Replaces within the words of a line and leaves its marks and link addresses alone. */
+function replaceInline(html: string, find: string, replacement: string, count: () => void): string {
+	return html.replace(INLINE_PART, (whole, tag: string | undefined, words: string | undefined) => {
+		if (tag !== undefined || words === undefined) return whole;
+		const pieces = plainText(words).split(find);
+		if (pieces.length === 1) return whole;
+		for (let index = 1; index < pieces.length; index += 1) count();
+		return escapeHtml(pieces.join(replacement));
+	});
+}
+
+function replaceInBlocks(blocks: Block[], find: string, replacement: string): { blocks: Block[]; replaced: number } {
+	let replaced = 0;
+	const count = () => {
+		replaced += 1;
+	};
+	const plain = (text: string) => {
+		const pieces = text.split(find);
+		for (let index = 1; index < pieces.length; index += 1) count();
+		return pieces.join(replacement);
+	};
+	const next = blocks.map((block): Block => {
+		if (block.type === "table") {
+			return { ...block, header: block.header.map(plain), rows: block.rows.map((row) => row.map(plain)) };
+		}
+		if (block.type === "image") return { ...block, alt: plain(block.alt) };
+		return { ...block, text: replaceInline(block.text, find, replacement, count) };
+	});
+	return { blocks: next, replaced };
+}
+
+async function prepareReplace(id: string, find: string, replacement: string, db: Db) {
+	if (typeof find !== "string" || find.length === 0) throw new PageTextError("NOTHING_TO_FIND", "Give the text to look for.");
+	if (typeof replacement !== "string") throw new PageTextError("NOTHING_TO_FIND", "Give the text to put in its place. It may be empty.");
+	const page = await get(id, db);
+	const result = replaceInBlocks(page.blocks, find, replacement);
+	if (result.replaced === 0) {
+		throw new PageTextError(
+			"NOT_FOUND",
+			`"${find}" is not on this page. The search is exact and does not cross bold, italic or a link. Read it with pages.get.`,
+		);
+	}
+	return { page, ...result };
+}
+
+/** What a person reads before approving a replacement. */
+export async function reviewReplaceText(id: string, find: string, replacement: string, db: Db = getDb()) {
+	const { page, replaced } = await prepareReplace(id, find, replacement, db);
+	const places = `${replaced} ${replaced === 1 ? "place" : "places"}`;
+	return {
+		summary: `Replace text in "${page.document.title}"`,
+		preview: `Replaces in ${places}.\n\nFind:\n${find}\n\nWith:\n${replacement}`,
+	};
+}
+
+/** Every occurrence of a piece of text in a page's blocks, matched exactly. The title is not touched. */
+export async function replaceText(
+	id: string,
+	find: string,
+	replacement: string,
+	db: Db = getDb(),
+): Promise<PageTextReplaced> {
+	const { blocks, replaced } = await prepareReplace(id, find, replacement, db);
+	const page = await update(id, { blocks }, db);
+	return { page, replaced };
 }
 
 /** Fields left out are untouched. Saved as it is typed, so there is no draft. */

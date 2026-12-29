@@ -85,4 +85,25 @@ export const pageTools: ToolDescriptor[] = [
 			return pages.update(args.page_id as string, patch);
 		},
 	},
+	{
+		name: "pages.replace_text",
+		title: "Replace text in a page",
+		description:
+			"Replaces every exact occurrence of a piece of text in a page's blocks, without sending the whole page. " +
+			"A match does not cross bold, italic or a link. The title is not touched; pages.update changes it.",
+		readOnly: false,
+		requiresConfirmation: true,
+		inputSchema: {
+			type: "object",
+			properties: {
+				page_id: PAGE_ID,
+				find: { type: "string", description: "The text to look for, exactly as written, case included." },
+				replace: { type: "string", description: "The text to put in its place. Empty removes it." },
+			},
+			required: ["page_id", "find", "replace"],
+			additionalProperties: false,
+		},
+		handler: (args) => pages.replaceText(String(args.page_id), String(args.find), String(args.replace)),
+		prepare: (args) => pages.reviewReplaceText(String(args.page_id), String(args.find), String(args.replace)),
+	},
 ];

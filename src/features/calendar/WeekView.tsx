@@ -88,9 +88,9 @@ export function WeekView({
 		if (node) node.scrollTop = 7 * HOUR_PX - 12;
 	}, []);
 
-	// Wheeling over the header, the all-day row or the hour gutter pages the
-	// week. Wheeling inside the hour grid scrolls the hours first, and only
-	// pages once that scroller is already against its top or bottom.
+	// A sideways swipe pages the week, and so does a wheel over the header or
+	// the all-day row, where nothing scrolls. Wheeling inside the hour grid
+	// scrolls the hours and never pages, also at midnight.
 	//
 	// Both decisions are made in this one native listener rather than in a
 	// second handler on the scroller itself. React dispatches onWheel from its
@@ -109,13 +109,10 @@ export function WeekView({
 				page(event.deltaX);
 				return;
 			}
+			// Up and down over the hours scrolls the day and nothing else: reaching
+			// midnight does not turn the week, which is what sideways is for.
 			const hours = scroller.current;
-			if (hours && event.target instanceof Node && hours.contains(event.target)) {
-				const atTop = hours.scrollTop <= 0;
-				const atBottom = hours.scrollTop + hours.clientHeight >= hours.scrollHeight - 1;
-				const pastTheEdge = (event.deltaY < 0 && atTop) || (event.deltaY > 0 && atBottom);
-				if (!pastTheEdge) return;
-			}
+			if (hours && event.target instanceof Node && hours.contains(event.target)) return;
 			page(event.deltaY);
 		}
 		node.addEventListener("wheel", onWheel, { passive: true });

@@ -2063,6 +2063,46 @@ export type PasteResult =
 	| { kind: "empty" };
 
 /** A file an agent has the contents of, kept as a document. Text or base64 bytes, not both. */
+/** A version from contents rather than from a file: give `text` or `dataBase64`, not both. */
+export interface AddContentVersionInput {
+	documentId: string;
+	/** The name with its extension, which says what kind of file the version is. */
+	fileName: string;
+	text?: string;
+	dataBase64?: string;
+}
+
+/** The `{{name}}` places of a document's newest Word file. */
+export interface DocumentPlaceholders {
+	documentId: string;
+	versionId: string;
+	placeholders: string[];
+}
+
+export interface FillDocumentResult {
+	document: DocumentRecord;
+	/** The new version the filled file was kept as. */
+	version: DocumentVersion;
+	filled: string[];
+	/** Places the file has that no value was given for. They stay as they were. */
+	unfilled: string[];
+}
+
+export interface SignatureSuggestionInput {
+	documentId: string;
+	note?: string;
+	/** A hint for the owner, who places the stamp. */
+	page?: number;
+	position?: string;
+}
+
+export interface SignatureSuggestionResult {
+	id: string;
+	title: string;
+	signed: false;
+	message: string;
+}
+
 export interface CreateFileInput {
 	fileName: string;
 	text?: string;
@@ -4134,6 +4174,12 @@ export interface ClaudeDesktopSetup {
 export interface PageDetail {
 	document: DocumentRecord;
 	blocks: import("./blocks").Block[];
+}
+
+export interface PageTextReplaced {
+	page: PageDetail;
+	/** How many places were changed. */
+	replaced: number;
 }
 
 export interface PageInput {

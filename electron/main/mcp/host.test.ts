@@ -963,3 +963,45 @@ describe("one yes that covers more than one request (decision 96)", () => {
 		expect((await actions.list({ states: ["executed"] })).filter((action) => action.toolName === "mail.rules.create")).toEqual([]);
 	});
 });
+
+describe("signing stays with a person", () => {
+	it("has no tool that signs, only one that asks", () => {
+		const names = listTools().map((tool) => tool.name);
+		expect(names.filter((name) => /sign/.test(name)).sort()).toEqual(["documents.signatures", "documents.suggest_signature"]);
+		expect(permissions.rowOf("documents.suggest_signature")).toBe("send");
+		expect(permissions.isLockedTool("documents.suggest_signature")).toBe(true);
+	});
+
+	it("parks a suggestion, from a person's agent or an automation, and approving it signs nothing", async () => {
+		const documents = await import("../services/documents");
+		const { importFile } = await import("../services/document-import");
+		const { signatures } = await import("../services/document-actions");
+		const { textPdf } = await import("../services/file-fixtures");
+		const { mkdtempSync } = await import("node:fs");
+		documents.configureDocumentStorage(mkdtempSync(join(tmpdir(), "juno-host-sign-")));
+		const data = new Uint8Array(await textPdf(["Contract"]));
+		const record = await importFile({ source: { kind: "bytes", fileName: "Contract.pdf", data } });
+		forceSettings({ read: "allow", change: "allow", drafts: "allow", send: "allow", delete: "allow" });
+
+		const scheduled = (await callTool(
+			"documents.suggest_signature",
+			{ document_id: record.id },
+			{ source: "automation", automationRunId: "r" },
+		)) as { status: string };
+		expect(scheduled.status).toBe("pending");
+
+		const parked = (await callTool("documents.suggest_signature", { document_id: record.id, note: "Voor vrijdag" })) as {
+			status: string;
+			actionId: string;
+			summary: string;
+		};
+		expect(parked.status).toBe("pending");
+		expect(parked.summary).toBe('Sign "Contract"');
+
+		const done = await actions.approve(parked.actionId);
+		expect(done.state).toBe("executed");
+		expect(done.result).toMatchObject({ signed: false });
+		expect(await signatures(record.id)).toEqual([]);
+		expect((await documents.get(record.id))!.versionCount).toBe(1);
+	});
+});

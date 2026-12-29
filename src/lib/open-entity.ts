@@ -15,7 +15,8 @@ export type OpenTarget =
 	 * to write in), which closing goes back to. It is on its client's or
 	 * project's Documents tab too.
 	 */
-	| { kind: "document"; id: string; name: string }
+	/** `intent: "sign"` goes straight on to its signing page. */
+	| { kind: "document"; id: string; name: string; intent?: "sign" }
 	| { kind: "thread"; id: string; messageId: string | null }
 	/**
 	 * An event, shown in its panel on the calendar. `date` (YYYY-MM-DD) is the

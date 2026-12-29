@@ -575,6 +575,12 @@ export function CalendarScreen() {
 	}
 
 	const overflowItems: MenuItem[] = [
+		...VIEW_OPTIONS.map((option) => ({
+			id: `view-${option.kind}`,
+			label: `${option.label} view`,
+			disabled: option.kind === view,
+			onSelect: () => showView(option.kind),
+		})),
 		{ id: "import", label: "Import", icon: "import", onSelect: () => void importIcs() },
 		{
 			id: "export",
@@ -614,7 +620,7 @@ export function CalendarScreen() {
 		<div className="flex h-full min-h-0 flex-col">
 			<TitleBarSlot side="left">
 				<span aria-hidden className="mx-1 h-4 w-px flex-none bg-[var(--line)]" />
-				<h1 className="mx-2 min-w-0 shrink-0 whitespace-nowrap text-dense font-[var(--weight-semibold)] text-[var(--ink)]">
+				<h1 className="mx-2 min-w-0 truncate whitespace-nowrap text-dense font-[var(--weight-semibold)] text-[var(--ink)]">
 					{heading}
 				</h1>
 				<IconButton icon="chevron-left" label="Previous" onClick={() => step(-1)} />
@@ -630,14 +636,18 @@ export function CalendarScreen() {
 					Today
 				</button>
 				<IconButton icon="chevron-right" label="Next" onClick={() => step(1)} />
-				<span className="ml-2" />
-				<Segmented
-					size="compact"
-					label="View"
-					value={view}
-					onChange={showView}
-					options={VIEW_OPTIONS.map((option) => ({ id: option.kind, label: option.label, name: option.label }))}
-				/>
+				{/* Below this width the bar has no room for the switch beside the
+				    modes, search and New, and it lay over them. The three views
+				    are in the "..." menu at every width. */}
+				<span className="ml-2 hidden items-center min-[1040px]:flex">
+					<Segmented
+						size="compact"
+						label="View"
+						value={view}
+						onChange={showView}
+						options={VIEW_OPTIONS.map((option) => ({ id: option.kind, label: option.label, name: option.label }))}
+					/>
+				</span>
 			</TitleBarSlot>
 			<TitleBarSlot side="overflow">
 				<MenuButton items={overflowItems} ariaLabel="More" icon="more" />

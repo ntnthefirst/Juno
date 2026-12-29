@@ -149,6 +149,8 @@ function nounOf(toolName: string): string | null {
 function special(toolName: string, args: Record<string, unknown>, db: Db): string | null {
 	const named = nameOfRecord(toolName, args, db);
 	switch (toolName) {
+		case "documents.suggest_signature":
+			return named ? `Sign "${clip(named)}"` : "Sign a document";
 		case "mail.draft":
 			return typeof args.subject === "string" && args.subject ? `Write the draft "${clip(args.subject)}"` : "Write a mail draft";
 		case "mail.reply":

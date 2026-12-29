@@ -211,7 +211,7 @@ function MainShell({ lock, walkthroughOpen, onWalkthroughClosed }: MainShellProp
 	// screen kept underneath, so closing the preview goes back to the same tab,
 	// scroll and row. `visit` mounts the cover fresh for each request. The
 	// modes and New still belong to the screen underneath.
-	const [cover, setCover] = useState<(CameFrom<HTMLElement> & { visit: number; documentId: string }) | null>(null);
+	const [cover, setCover] = useState<(CameFrom<HTMLElement> & { visit: number; documentId: string; intent?: "sign" }) | null>(null);
 	const [coverHost, setCoverHost] = useState<HTMLElement | null>(null);
 	const shown: ScreenId = cover ? cover.screen : screen;
 	const coverRef = useRef(cover);
@@ -446,7 +446,9 @@ function MainShell({ lock, walkthroughOpen, onWalkthroughClosed }: MainShellProp
 				if (target.kind === "compose" && screenRef.current === "mail") return;
 				// Another document from inside a preview keeps the screen the first came from.
 				if (target.kind === "document" && coverRef.current) {
-					setCover((current) => (current ? { ...current, visit: current.visit + 1, documentId: target.id } : current));
+					setCover((current) =>
+						current ? { ...current, visit: current.visit + 1, documentId: target.id, intent: target.intent } : current,
+					);
 					return;
 				}
 				const origin = coverOrigin(target, screenRef.current);
@@ -456,6 +458,7 @@ function MainShell({ lock, walkthroughOpen, onWalkthroughClosed }: MainShellProp
 					setCover({
 						visit: 0,
 						documentId: target.id,
+						intent: target.intent,
 						screen: origin,
 						label: trailRef.current[trailRef.current.length - 1]?.label || SCREEN_LABELS[origin],
 						focus: focusToReturn(active, lastFocus.current, (element) => host.contains(element)),
@@ -557,7 +560,7 @@ function MainShell({ lock, walkthroughOpen, onWalkthroughClosed }: MainShellProp
 
 					{cover ? (
 						<main ref={setCoverHost} key={`cover:${cover.visit}`} data-shown="" className={`${SHEET} ${ON_SHOW}`}>
-							<DocumentCover documentId={cover.documentId} label={cover.label} onReturn={returnFromCover} />
+							<DocumentCover documentId={cover.documentId} intent={cover.intent} label={cover.label} onReturn={returnFromCover} />
 						</main>
 					) : null}
 				</div>

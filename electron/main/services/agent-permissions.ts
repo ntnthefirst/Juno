@@ -296,6 +296,7 @@ export const TOOL_ROWS: Record<AgentPermissionKind, string[]> = {
 		"calendar.subscriptions.preview",
 		"calendar.subscriptions.refresh",
 		"calendar.subscriptions.update",
+		"documents.suggest_signature",
 		"mail.file.archive",
 		"mail.file.archive_messages",
 		"mail.file.junk",

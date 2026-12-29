@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { DocumentRecord } from "@shared/types";
 import { usePublishBreadcrumb, type Crumb } from "../../app/breadcrumb-context";
 import { Button } from "../../components/Button";
@@ -16,6 +16,8 @@ import { takeoverLabel, type DocumentTakeoverRequest } from "./takeover";
 
 type DocumentCoverProps = {
 	documentId: string;
+	/** "sign" goes on to the signing page as soon as the document is read. */
+	intent?: "sign";
 	/** What the way back is called: the record or the screen the preview was asked for from. */
 	label: string;
 	/** Back to that screen, as it was. */
@@ -32,7 +34,7 @@ type Load = { status: "loading" } | { status: "ready"; record: DocumentRecord } 
  * record's. Closing, Escape and the way back in the title bar return to the
  * screen it was asked for from, with its tab, its scroll and its row.
  */
-export function DocumentCover({ documentId, label, onReturn }: DocumentCoverProps) {
+export function DocumentCover({ documentId, intent, label, onReturn }: DocumentCoverProps) {
 	const [load, setLoad] = useState<Load>({ status: "loading" });
 	const [title, setTitle] = useState<string | null>(null);
 	const [takeover, setTakeover] = useState<DocumentTakeoverRequest | null>(null);
@@ -43,6 +45,20 @@ export function DocumentCover({ documentId, label, onReturn }: DocumentCoverProp
 	const [gone, setGone] = useState<DocumentRecord | null>(null);
 
 	useRecentTouch("document", documentId);
+
+	const signFrom = useCallback(async (record: DocumentRecord) => {
+		if (!needsConversion(record)) {
+			setTakeover({ kind: "sign", record });
+			return;
+		}
+		try {
+			const done = await convertToPdf(record);
+			setNotice(done.notice);
+			setTakeover({ kind: "sign", record: done.record });
+		} catch (cause: unknown) {
+			setNotice(messageOf(cause));
+		}
+	}, []);
 
 	useEffect(() => {
 		let cancelled = false;
@@ -57,6 +73,7 @@ export function DocumentCover({ documentId, label, onReturn }: DocumentCoverProp
 				setLoad({ status: "ready", record });
 				setTitle(record.title);
 				if (record.sourceKind === "page") setTakeover({ kind: "page", record });
+				else if (intent === "sign") void signFrom(record);
 			})
 			.catch((cause: unknown) => {
 				if (!cancelled) setLoad({ status: "error", message: messageOf(cause) });
@@ -64,7 +81,7 @@ export function DocumentCover({ documentId, label, onReturn }: DocumentCoverProp
 		return () => {
 			cancelled = true;
 		};
-	}, [documentId]);
+	}, [documentId, intent, signFrom]);
 
 	// An edit saved in another app comes back as a version, and the preview reads it again.
 	useEffect(
@@ -83,20 +100,6 @@ export function DocumentCover({ documentId, label, onReturn }: DocumentCoverProp
 		crumbs.push({ label: title ?? "Document" });
 	}
 	usePublishBreadcrumb(crumbs);
-
-	async function signFrom(record: DocumentRecord) {
-		if (!needsConversion(record)) {
-			setTakeover({ kind: "sign", record });
-			return;
-		}
-		try {
-			const done = await convertToPdf(record);
-			setNotice(done.notice);
-			setTakeover({ kind: "sign", record: done.record });
-		} catch (cause: unknown) {
-			setNotice(messageOf(cause));
-		}
-	}
 
 	async function copyOrMove(mode: "copy" | "move", record: DocumentRecord, target: { clientId: string | null; projectId: string | null; name: string }) {
 		setPicker(null);

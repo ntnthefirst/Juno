@@ -41,7 +41,7 @@ export type GrantRefusal = keyof typeof NEVER_GRANTED;
  * permanent delete, an emptied folder and a removed account one at a time.
  */
 export function grantRefusal(toolName: string, row: AgentPermissionKind): GrantRefusal | null {
-	if (/(^|[._])sign([._]|$)/.test(toolName)) return "sign";
+	if (/(^|[._])sign(ature)?([._]|$)/.test(toolName)) return "sign";
 	if (toolName.startsWith("mail.rules.")) return "rules";
 	if (toolName.startsWith("calendar.subscriptions.")) return "subscriptions";
 	if (row === "delete") return "delete";

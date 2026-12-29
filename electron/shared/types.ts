@@ -2088,6 +2088,21 @@ export interface FillDocumentResult {
 	unfilled: string[];
 }
 
+export interface SignatureSuggestionInput {
+	documentId: string;
+	note?: string;
+	/** A hint for the owner, who places the stamp. */
+	page?: number;
+	position?: string;
+}
+
+export interface SignatureSuggestionResult {
+	id: string;
+	title: string;
+	signed: false;
+	message: string;
+}
+
 export interface CreateFileInput {
 	fileName: string;
 	text?: string;

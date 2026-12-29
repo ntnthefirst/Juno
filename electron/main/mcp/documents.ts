@@ -1,4 +1,4 @@
-import type { ImportDocumentInput } from "../../shared/types";
+import type { ImportDocumentInput, SignatureSuggestionInput } from "../../shared/types";
 import * as actions from "../services/document-actions";
 import * as fill from "../services/document-fill";
 import * as imports from "../services/document-import";
@@ -6,6 +6,7 @@ import * as timeline from "../services/document-timeline";
 import * as versions from "../services/document-versions";
 import * as working from "../services/document-working";
 import * as documents from "../services/documents";
+import * as signatureSuggestions from "../services/signature-suggestions";
 import type { ToolDescriptor } from "./types";
 
 /**
@@ -15,11 +16,21 @@ import type { ToolDescriptor } from "./types";
  * the signing certificate exist in the interface only. The service refuses a
  * specimen regardless, but signing is a person's act: placing the stamp and
  * typing the certificate passphrase are things somebody at the keyboard does.
+ * `documents.suggest_signature` only asks the owner to open the signing page.
  */
 
 const OWNER_RULE =
 	"A document belongs to a client, a project, both, or neither. A project that has a client brings " +
 	"that client along; naming a different client is refused.";
+
+function suggestionOf(args: Record<string, unknown>): SignatureSuggestionInput {
+	return {
+		documentId: String(args.document_id),
+		...(args.note !== undefined ? { note: String(args.note) } : {}),
+		...(args.page !== undefined ? { page: Number(args.page) } : {}),
+		...(args.position !== undefined ? { position: String(args.position) } : {}),
+	};
+}
 
 export const documentTools: ToolDescriptor[] = [
 	{
@@ -296,6 +307,29 @@ export const documentTools: ToolDescriptor[] = [
 		handler: async (args) => fill.fillDocument(String(args.document_id), args.values),
 		prepare: async (args) => fill.reviewFill(String(args.document_id), args.values),
 		verify: async (args, seal) => fill.verifyFill(String(args.document_id), seal),
+	},
+	{
+		name: "documents.suggest_signature",
+		title: "Suggest a signature",
+		description:
+			"Asks the owner to sign a document. Only the owner signs, on the signing page in Juno: this signs " +
+			"nothing. The request waits under Agent with your note; page and position are hints the owner reads, " +
+			"they place the stamp themselves. Check documents.signatures to learn whether it was signed.",
+		readOnly: false,
+		requiresConfirmation: true,
+		inputSchema: {
+			type: "object",
+			properties: {
+				document_id: { type: "string", description: "Document id." },
+				note: { type: "string", description: "Why it needs signing, in a sentence the owner reads." },
+				page: { type: "integer", minimum: 1, description: "The page the signature belongs on." },
+				position: { type: "string", description: "Where on the page, in words, such as bottom right." },
+			},
+			required: ["document_id"],
+			additionalProperties: false,
+		},
+		handler: async (args) => signatureSuggestions.openForSigning(suggestionOf(args)),
+		prepare: async (args) => signatureSuggestions.reviewSignature(suggestionOf(args)),
 	},
 	{
 		name: "documents.render_pdf",

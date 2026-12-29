@@ -61,6 +61,25 @@ export function FilePreviewView({ state, onOpen, caption, source }: FilePreviewV
 	}
 
 	const { preview } = state;
+	// Word or PowerPoint is making the pages: what there is shows meanwhile,
+	// with a line saying more is coming, and a deck with nothing to show yet
+	// keeps the shape of a page.
+	const later = "later" in preview ? preview.later : undefined;
+	if (later && preview.kind === "none") return <PreviewSkeleton />;
+	if (later && (preview.kind === "html" || preview.kind === "thumbnail")) {
+		return (
+			<div className="relative h-full">
+				<FilePreviewView state={{ status: "ready", preview: { ...preview, later: undefined } }} onOpen={onOpen} caption={caption} source={source} />
+				<p
+					role="status"
+					className="animate-fade pointer-events-none absolute bottom-4 left-1/2 -translate-x-1/2 rounded-[var(--radius-md)] border border-[var(--line)] bg-[var(--surface)] px-3 py-1.5 text-sm whitespace-nowrap text-[var(--ink-muted)]"
+					style={{ boxShadow: "var(--shadow-popover)" }}
+				>
+					{later === "word" ? "Word is laying out the pages" : "PowerPoint is laying out the slides"}
+				</p>
+			</div>
+		);
+	}
 	switch (preview.kind) {
 		case "pdf":
 			return <PdfBytesViewer name={preview.meta.name} data={preview.data} caption={caption} />;

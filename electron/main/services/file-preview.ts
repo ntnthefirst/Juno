@@ -82,7 +82,7 @@ import { XLS_PROTECTED, XLS_TOO_OLD } from "./xls-read";
 import { MAX_IMPORT_BYTES } from "./document-import";
 import { get as getDocument } from "./documents";
 import { attachmentPath } from "./mail-threads";
-import { officePdf } from "./office-preview";
+import { officePdf, officePending } from "./office-preview";
 import * as previewCache from "./preview-cache";
 import * as projectAssets from "./project-assets";
 
@@ -543,6 +543,24 @@ async function fallback(file: SourceFile, meta: FilePreviewMeta, reason: string)
 	return { kind: "none", meta, reason };
 }
 
+/** A Word file or a deck as Juno shows it with no help from its own program: Word as HTML, a deck as the picture Windows draws. */
+async function withoutOffice(file: SourceFile, meta: FilePreviewMeta, family: FileFamily): Promise<FilePreview> {
+	if (family === "presentation") return fallback(file, meta, "Juno shows a deck's slides through PowerPoint. Open it to see them.");
+	if (family === "legacy-word") return fallback(file, meta, "Juno has no preview for this kind of file. Open it to see it.");
+	if (file.size > MAX_WORD_BYTES) return fallback(file, meta, "This Word file is too large to preview. Open it to see it.");
+	const word = bytesOf(file);
+	if (isZipBytes(word) && !zipWithin(word, ZIP_LIMITS.word)) {
+		return fallback(file, meta, "This Word file is too large to preview. Open it to see it.");
+	}
+	try {
+		const html = await wordToHtml(word, file.name, { transfer: ownBytes(file) });
+		const token = issue({ contentType: "text/html; charset=utf-8", csp: HTML_CSP, body: Buffer.from(html, "utf8") });
+		return { kind: "html", meta, url: urlFor(token) };
+	} catch (error) {
+		return fallback(file, meta, reasonFor(error, "This Word file could not be read. Open it in Word to see it."));
+	}
+}
+
 async function previewOf(file: SourceFile, family: FileFamily, options: FilePreviewOptions = {}): Promise<FilePreview> {
 	const meta = metaOf(file);
 	if (file.size > MAX_PREVIEW_BYTES) {
@@ -580,23 +598,17 @@ async function previewOf(file: SourceFile, family: FileFamily, options: FilePrev
 			// Word or PowerPoint lays it out as it prints, when installed (decision 83).
 			const office = await officePdf(
 				{ name: file.name, path: file.path, bytes: file.bytes, versionId: file.versionId },
-				{ convert: options.convert !== false },
+				{ convert: options.convert !== false && options.quick !== true },
 			);
 			if (office) return { kind: "pdf", meta, data: new Uint8Array(office.pdf), via: office.via };
-			if (family === "presentation") return fallback(file, meta, "Juno shows a deck's slides through PowerPoint. Open it to see them.");
-			if (family === "legacy-word") return fallback(file, meta, "Juno has no preview for this kind of file. Open it to see it.");
-			if (file.size > MAX_WORD_BYTES) return fallback(file, meta, "This Word file is too large to preview. Open it to see it.");
-			const word = bytesOf(file);
-			if (isZipBytes(word) && !zipWithin(word, ZIP_LIMITS.word)) {
-				return fallback(file, meta, "This Word file is too large to preview. Open it to see it.");
-			}
-			try {
-				const html = await wordToHtml(word, file.name, { transfer: ownBytes(file) });
-				const token = issue({ contentType: "text/html; charset=utf-8", csp: HTML_CSP, body: Buffer.from(html, "utf8") });
-				return { kind: "html", meta, url: urlFor(token) };
-			} catch (error) {
-				return fallback(file, meta, reasonFor(error, "This Word file could not be read. Open it in Word to see it."));
-			}
+			// Asked without starting the program: what there is to show at once,
+			// marked when the pages can still be made, so the window asks again.
+			const later =
+				options.quick === true
+					? await officePending({ name: file.name, path: file.path, bytes: file.bytes, versionId: file.versionId })
+					: null;
+			const shown = await withoutOffice(file, meta, family);
+			return later && (shown.kind === "html" || shown.kind === "thumbnail" || shown.kind === "none") ? { ...shown, later } : shown;
 		}
 		case "sheet":
 		case "legacy-sheet":

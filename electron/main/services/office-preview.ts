@@ -113,6 +113,26 @@ async function convert(source: OfficeSource, route: OfficeRoute, configured: Hoo
 }
 
 /**
+ * Which program would draw this file if it were asked now, or null: when none
+ * here draws it, when its PDF is already kept, and when the program failed on
+ * it. It starts nothing. The window asks, so it can show what it has at once
+ * and the pages when they are made.
+ */
+export async function officePending(source: OfficeSource): Promise<OfficeRoute | null> {
+	const configured = hooks;
+	const route = officeRouteFor(source.name);
+	if (!configured || !route) return null;
+	if (!source.path && !source.bytes) return null;
+	const available = await (route === "word" ? configured.wordAvailable() : configured.powerpointAvailable()).catch(() => false);
+	if (!available) return null;
+	const subject = await subjectOf(source);
+	const key = cache.cacheKey(subject);
+	if (!key || failed.has(key)) return null;
+	const kept = cache.read(subject);
+	return kept && isPdfBytes(kept) ? null : route;
+}
+
+/**
  * The PDF the file's own program makes of it, from the cache when it was made
  * before, or null when no program here draws it or the program failed. With
  * `convert: false` (a tile's picture) only the cache is read.

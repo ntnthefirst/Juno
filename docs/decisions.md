@@ -4180,3 +4180,29 @@ Amends decisions 30, 92 and 97, on the owner's word after using 1.5.2 daily.
 
 **What would reverse this:** a title bar too narrow for five modes and a
 screen's own controls at the smallest window Juno supports.
+
+## 108. A Word file shows what Juno can read at once, and its pages when they are made
+
+Amends decision 83, on the owner's word that a Word file took too long to show.
+
+Measured on a 400 paragraph file: Word took about 4.6 seconds to write the
+PDF and the script another 2.7 to close the file, quit Word and end, and the
+preview waited for all 7.3 with nothing but the shape of a page.
+
+- **The window asks twice.** First without starting the program
+  (`quick: true`). A kept PDF comes back at once, as before. Otherwise a
+  Word file comes back as the HTML Juno makes of it, marked `later` when Word
+  can still make its pages, and the window shows that with one line saying the
+  pages are coming, then asks again and puts the PDF in its place. A deck has
+  nothing to show meanwhile and keeps the shape of a page. If the second
+  answer fails, what is showing stays.
+- **Whoever asked for the PDF is answered when it is written**, not when the
+  program has quit. The script says so on its output (`JUNO-SAVED`). The run
+  itself still ends as decision 105 says, and the next conversion, `busy` and
+  a quitting Juno wait for that end, so there is still one Office at a time.
+- **Not done: keeping Word running between files.** It would save the three
+  seconds Word takes to start, and it would leave a hidden Word behind, which
+  decision 105 exists to prevent.
+
+**What would reverse this:** the HTML differing from the pages so much that
+showing it first misleads, which would ask for the shape of a page again.

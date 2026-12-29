@@ -97,7 +97,7 @@ describe("the Word script", () => {
 });
 
 /** A stand-in for Windows: one script that behaves as told, and the processes it can see. */
-function fakeHost(script: "works" | "fails" | "hangs", options: { report?: string; seen?: (own: string) => SeenProcess | null } = {}) {
+function fakeHost(script: "works" | "fails" | "hangs", options: { report?: string; saved?: boolean; seen?: (own: string) => SeenProcess | null } = {}) {
 	const calls = { ended: [] as number[], left: [] as number[], inspected: [] as number[], stopped: 0, started: 0, input: "" };
 	const alive = new Set([4321]);
 	let expire = () => undefined as void;
@@ -115,7 +115,8 @@ function fakeHost(script: "works" | "fails" | "hangs", options: { report?: strin
 				if (script === "works") resolve();
 				if (script === "fails") reject(new Error("failed"));
 			});
-			return { done, output: () => options.report ?? REPORT, stop: () => stop() };
+			const output = () => (options.report ?? REPORT) + (options.saved ? "JUNO-SAVED\r\n" : "");
+			return { done, output, onOutput: (listener) => queueMicrotask(listener), stop: () => stop() };
 		},
 		exists: (pid) => alive.has(pid),
 		inspect: async (pid) => {
@@ -218,6 +219,25 @@ describe("a conversion that does not end well", () => {
 		expect(basename(calls.input)).toMatch(/^juno-[0-9a-f]{16}\.docx$/);
 		expect(existsSync(dirname(calls.input))).toBe(false);
 		expect(existsSync(input)).toBe(true);
+	});
+
+	it("answers once the PDF is written, while the program is still closing", async () => {
+		const { host, calls } = fakeHost("hangs", { saved: true });
+		const converter = createOfficeConverter(host);
+		await converter.word(input, join(folder, "out.pdf"));
+		// The run is not over: the next one and a quitting Juno still wait for it.
+		expect(converter.busy()).toBe(true);
+		expect(calls).toMatchObject({ started: 1, stopped: 0 });
+		await converter.close();
+		expect(converter.busy()).toBe(false);
+	});
+
+	it("says the PDF is written straight after saving it, before closing the file", () => {
+		for (const script of [WORD_SCRIPT, POWERPOINT_SCRIPT]) {
+			const saved = script.indexOf("JUNO-SAVED");
+			expect(saved).toBeGreaterThan(script.search(/SaveAs2?\(/));
+			expect(saved).toBeLessThan(script.indexOf(".Close("));
+		}
 	});
 
 	it("ends it when Juno quits, and starts nothing that was waiting", async () => {

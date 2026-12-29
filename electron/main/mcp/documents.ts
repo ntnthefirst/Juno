@@ -1,10 +1,12 @@
-import type { ImportDocumentInput } from "../../shared/types";
+import type { ImportDocumentInput, SignatureSuggestionInput } from "../../shared/types";
 import * as actions from "../services/document-actions";
+import * as fill from "../services/document-fill";
 import * as imports from "../services/document-import";
 import * as timeline from "../services/document-timeline";
 import * as versions from "../services/document-versions";
 import * as working from "../services/document-working";
 import * as documents from "../services/documents";
+import * as signatureSuggestions from "../services/signature-suggestions";
 import type { ToolDescriptor } from "./types";
 
 /**
@@ -14,11 +16,21 @@ import type { ToolDescriptor } from "./types";
  * the signing certificate exist in the interface only. The service refuses a
  * specimen regardless, but signing is a person's act: placing the stamp and
  * typing the certificate passphrase are things somebody at the keyboard does.
+ * `documents.suggest_signature` only asks the owner to open the signing page.
  */
 
 const OWNER_RULE =
 	"A document belongs to a client, a project, both, or neither. A project that has a client brings " +
 	"that client along; naming a different client is refused.";
+
+function suggestionOf(args: Record<string, unknown>): SignatureSuggestionInput {
+	return {
+		documentId: String(args.document_id),
+		...(args.note !== undefined ? { note: String(args.note) } : {}),
+		...(args.page !== undefined ? { page: Number(args.page) } : {}),
+		...(args.position !== undefined ? { position: String(args.position) } : {}),
+	};
+}
 
 export const documentTools: ToolDescriptor[] = [
 	{
@@ -227,6 +239,97 @@ export const documentTools: ToolDescriptor[] = [
 				documentId: String(args.document_id),
 				sourcePath: String(args.source_path),
 			}),
+	},
+	{
+		name: "documents.add_version_from_content",
+		title: "Add text or bytes as a version of a document",
+		description:
+			"Keeps contents you have, not a file on this machine, as a new version of an existing document: text, " +
+			"or any file's bytes in base64. Refused when the same contents are already one of its versions.",
+		readOnly: false,
+		requiresConfirmation: true,
+		inputSchema: {
+			type: "object",
+			properties: {
+				document_id: { type: "string", description: "The document the contents are a version of." },
+				file_name: { type: "string", description: "The name with its extension, such as Afspraken.txt or Contract.pdf." },
+				text: { type: "string", description: "The contents as text. Give this or data_base64." },
+				data_base64: { type: "string", description: "The contents as base64 bytes. Give this or text." },
+			},
+			required: ["document_id", "file_name"],
+			additionalProperties: false,
+		},
+		handler: async (args) =>
+			imports.addVersionFromContent({
+				documentId: String(args.document_id),
+				fileName: String(args.file_name),
+				...(args.text !== undefined ? { text: String(args.text) } : {}),
+				...(args.data_base64 !== undefined ? { dataBase64: String(args.data_base64) } : {}),
+			}),
+	},
+	{
+		name: "documents.list_placeholders",
+		title: "List the places to fill in a Word file",
+		description:
+			"The {{name}} places in the newest version of a document, when it is a .docx: an invoice or a contract " +
+			"written with blanks. Fill them with documents.fill.",
+		readOnly: true,
+		requiresConfirmation: false,
+		inputSchema: {
+			type: "object",
+			properties: { document_id: { type: "string", description: "Document id." } },
+			required: ["document_id"],
+			additionalProperties: false,
+		},
+		handler: async (args) => fill.listPlaceholders(String(args.document_id)),
+	},
+	{
+		name: "documents.fill",
+		title: "Fill in a Word file",
+		description:
+			"Replaces {{name}} places in the newest .docx version of a document and keeps the result as a new " +
+			"version; the earlier file stays. Returns what was filled and which places had no value. It does not sign.",
+		readOnly: false,
+		requiresConfirmation: true,
+		inputSchema: {
+			type: "object",
+			properties: {
+				document_id: { type: "string", description: "Document id." },
+				values: {
+					type: "object",
+					description: "Each place's name, without braces, with the text to put there. Names come from documents.list_placeholders.",
+					additionalProperties: { type: "string" },
+				},
+			},
+			required: ["document_id", "values"],
+			additionalProperties: false,
+		},
+		handler: async (args) => fill.fillDocument(String(args.document_id), args.values),
+		prepare: async (args) => fill.reviewFill(String(args.document_id), args.values),
+		verify: async (args, seal) => fill.verifyFill(String(args.document_id), seal),
+	},
+	{
+		name: "documents.suggest_signature",
+		title: "Suggest a signature",
+		description:
+			"Asks the owner to sign a document. Only the owner signs, on the signing page in Juno: this signs " +
+			"nothing. The request waits under Agent with your note; page and position are hints the owner reads, " +
+			"they place the stamp themselves. Check documents.signatures to learn whether it was signed.",
+		readOnly: false,
+		requiresConfirmation: true,
+		inputSchema: {
+			type: "object",
+			properties: {
+				document_id: { type: "string", description: "Document id." },
+				note: { type: "string", description: "Why it needs signing, in a sentence the owner reads." },
+				page: { type: "integer", minimum: 1, description: "The page the signature belongs on." },
+				position: { type: "string", description: "Where on the page, in words, such as bottom right." },
+			},
+			required: ["document_id"],
+			additionalProperties: false,
+		},
+		handler: async (args) => signatureSuggestions.openForSigning(suggestionOf(args)),
+		prepare: async (args) => signatureSuggestions.reviewSignature(suggestionOf(args)),
 	},
 	{
 		name: "documents.render_pdf",

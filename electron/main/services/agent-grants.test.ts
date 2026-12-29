@@ -192,6 +192,7 @@ describe("what a yes covers, in words", () => {
 	it("says a signature is approved one at a time", () => {
 		expect(grantRefusal("documents.sign", "send")).toBe("sign");
 		expect(grantRefusal("documents.sign_many", "send")).toBe("sign");
+		expect(grantRefusal("documents.suggest_signature", "send")).toBe("sign");
 	});
 
 	it("offers only this one for a request an automation made", async () => {
@@ -371,7 +372,13 @@ describe("a call that arrives under a live grant", () => {
 
 	it("is never honoured for a tool on the never-list, even inside the same row and client", async () => {
 		await granted("conversation");
-		for (const name of ["mail.rules.create", "calendar.subscriptions.create", "mail.file.delete", "clients.delete"]) {
+		for (const name of [
+			"mail.rules.create",
+			"calendar.subscriptions.create",
+			"mail.file.delete",
+			"clients.delete",
+			"documents.suggest_signature",
+		]) {
 			const covered = await permissions.grantCovering({ name, args: {}, source: "mcp", connectionId: "c1" });
 			expect(covered, name).toBeNull();
 		}

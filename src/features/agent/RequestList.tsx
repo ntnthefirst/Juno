@@ -5,6 +5,7 @@ import { Button } from "../../components/Button";
 import { ContextMenu, type MenuItem } from "../../components/Menu";
 import { Icon } from "../../components/Icon";
 import { messageOf } from "../../lib/errors";
+import { requestOpen } from "../../lib/open-entity";
 import { useContextMenu } from "../../lib/use-context-menu";
 import { EntityChip } from "./EntityChip";
 import { GrantCard } from "./GrantCard";
@@ -22,6 +23,8 @@ type RequestListProps = {
 	onChanged: () => void;
 	onNotice: (message: string) => void;
 };
+
+const SIGNATURE_TOOL = "documents.suggest_signature";
 
 /** The words for every request on screen, fetched together and kept by id. */
 function useViews(actions: AgentAction[] | null): Map<string, AgentActionView> {
@@ -332,7 +335,9 @@ function RequestCard({ action, view, now, onChanged, onNotice }: CardProps & { n
 
 	const wide = offered !== null && offered.options.length > 1;
 	const chosen = offered?.options.find((option) => option.scope === scope) ?? null;
-	const approveLabel = busy ? "Working" : wide && scope !== "one" ? `Approve ${ceiling}` : "Approve";
+	// A suggested signature is never signed by approving: the button takes the owner to the signing page.
+	const signs = action.toolName === SIGNATURE_TOOL;
+	const approveLabel = busy ? "Working" : signs ? "Open to sign" : wide && scope !== "one" ? `Approve ${ceiling}` : "Approve";
 
 	async function answer(approve: boolean) {
 		if (busy) return;
@@ -342,6 +347,11 @@ function RequestCard({ action, view, now, onChanged, onNotice }: CardProps & { n
 			else if (wide && scope !== "one") await window.juno.agent.actions.approve(action.id, { scope, ceiling, minutes });
 			else await window.juno.agent.actions.approve(action.id);
 			onChanged();
+			if (approve && signs) {
+				const id = String(action.args.document_id);
+				const name = view?.entities.find((entity) => entity.id === id)?.label ?? "Document";
+				requestOpen({ kind: "document", id, name, intent: "sign" });
+			}
 		} catch (cause: unknown) {
 			onNotice(messageOf(cause));
 			onChanged();
@@ -351,7 +361,7 @@ function RequestCard({ action, view, now, onChanged, onNotice }: CardProps & { n
 	}
 
 	const items: MenuItem[] = [
-		{ id: "approve", label: "Approve", icon: "check", disabled: busy, onSelect: () => void answer(true) },
+		{ id: "approve", label: signs ? "Open to sign" : "Approve", icon: "check", disabled: busy, onSelect: () => void answer(true) },
 		{ id: "reject", label: "Reject", icon: "close", disabled: busy, onSelect: () => void answer(false) },
 	];
 	const buttons = (
@@ -460,7 +470,7 @@ function answeredLine(action: AgentAction): string {
 		case "failed":
 			return `You approved it at ${at}, and it failed`;
 		default:
-			return `You approved it at ${at}`;
+			return action.toolName === SIGNATURE_TOOL ? `You opened it to sign at ${at}` : `You approved it at ${at}`;
 	}
 }
 

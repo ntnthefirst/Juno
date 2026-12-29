@@ -19,6 +19,7 @@ import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { extensionOf } from "../../shared/mime";
 import type {
+	AddContentVersionInput,
 	AddVersionInput,
 	AnalyseImportInput,
 	DocumentVersion,
@@ -35,6 +36,7 @@ import type {
 import { getDb, type Db } from "../db";
 import { documents, mailAttachments, mailMessages, mailThreads } from "../db/schema";
 import { todayIsoDate } from "./document-context";
+import { announce } from "./document-events";
 import { resolveOwner } from "./document-owner";
 import { assertTitleFree, availableTitle, documentTitled, resolvePlace } from "./document-place";
 import * as versions from "./document-versions";
@@ -324,19 +326,27 @@ export async function importFile(input: ImportFileInput, db: Db = getDb()): Prom
 	return (await createDocument(resolveSource(input.source, db), input, db)).record;
 }
 
-/**
- * A new document from contents an agent has rather than a file on this
- * machine: text, or bytes in base64. The same import as a paste of text or a
- * picture in the window, which reaches it through Add files.
- */
-export async function createFile(input: CreateFileInput, db: Db = getDb()): Promise<DocumentRecord> {
-	const fileName = String(input.fileName ?? "").trim();
+/** Contents an agent has rather than a file on this machine: text, or bytes in base64, one of the two. */
+function contentOf(input: { fileName?: string; text?: string; dataBase64?: string }): {
+	fileName: string;
+	data: Uint8Array<ArrayBuffer>;
+} {
+	const fileName = basename(String(input.fileName ?? "")).trim();
 	if (!fileName) throw new Error("A file needs a name with its extension, such as Notities.txt.");
 	const hasText = typeof input.text === "string";
 	const hasBytes = typeof input.dataBase64 === "string";
 	if (hasText === hasBytes) throw new Error("Give the file's text or its bytes in base64, one of the two.");
 	const data = hasText ? new Uint8Array(Buffer.from(input.text!, "utf8")) : new Uint8Array(Buffer.from(input.dataBase64!, "base64"));
 	if (data.byteLength === 0) throw new Error(`"${fileName}" is empty. Give it some contents first.`);
+	return { fileName, data };
+}
+
+/**
+ * A new document from contents an agent has. The same import as a paste of text
+ * or a picture in the window, which reaches it through Add files.
+ */
+export async function createFile(input: CreateFileInput, db: Db = getDb()): Promise<DocumentRecord> {
+	const { fileName, data } = contentOf(input);
 	return importFile(
 		{ source: { kind: "bytes", fileName, data }, clientId: input.clientId ?? null, projectId: input.projectId ?? null },
 		db,
@@ -378,6 +388,43 @@ export async function addVersionFromPath(
 	db: Db = getDb(),
 ): Promise<DocumentVersion> {
 	return appendVersion(input.documentId, resolvePath(input.sourcePath), db);
+}
+
+/**
+ * Bytes made in the main process or sent by an agent, as the next version of a
+ * document. The same checks as any other file that comes in.
+ */
+export async function addVersionFromBytes(
+	documentId: string,
+	fileName: string,
+	bytes: Buffer,
+	db: Db = getDb(),
+): Promise<DocumentVersion> {
+	checkFile(bytes, fileName);
+	return appendVersion(
+		documentId,
+		{
+			bytes,
+			fileName,
+			fileDate: new Date().toISOString(),
+			mediaType: mediaTypeFor(fileName),
+			source: "agent",
+			mailAttachmentId: null,
+			threadClientId: null,
+		},
+		db,
+	);
+}
+
+/** A version from text or base64, for an agent that has the contents and no file. */
+export async function addVersionFromContent(
+	input: AddContentVersionInput,
+	db: Db = getDb(),
+): Promise<DocumentVersion> {
+	const { fileName, data } = contentOf(input);
+	const version = await addVersionFromBytes(input.documentId, fileName, Buffer.from(data), db);
+	announce([input.documentId]);
+	return version;
 }
 
 /**

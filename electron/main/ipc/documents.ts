@@ -6,6 +6,7 @@ import { basename } from "node:path";
 import { app, BrowserWindow, ipcMain } from "electron";
 import type {
 	CompareTextInput,
+	AddContentVersionInput,
 	AddVersionInput,
 	AnalyseImportInput,
 	DocumentMoveInput,
@@ -25,6 +26,7 @@ import * as compare from "../services/document-compare";
 import * as convert from "../services/document-convert";
 import * as drag from "../services/document-drag";
 import { onDocumentsChanged } from "../services/document-events";
+import * as fill from "../services/document-fill";
 import * as imports from "../services/document-import";
 import * as fromMail from "../services/document-mail";
 import * as organise from "../services/document-organise";
@@ -91,6 +93,13 @@ export function registerDocumentsIpc(): void {
 	ipcMain.handle("documents.compareText", (_event, input: CompareTextInput) => compare.compareText(input));
 	ipcMain.handle("documents.importFile", (_event, input: ImportFileInput) => imports.importFile(input));
 	ipcMain.handle("documents.addVersion", (_event, input: AddVersionInput) => imports.addVersion(input));
+	ipcMain.handle("documents.addVersionFromContent", (_event, input: AddContentVersionInput) =>
+		imports.addVersionFromContent(input),
+	);
+	ipcMain.handle("documents.listPlaceholders", (_event, documentId: string) => fill.listPlaceholders(documentId));
+	ipcMain.handle("documents.fill", (_event, documentId: string, values: Record<string, string>) =>
+		fill.fillDocument(documentId, values),
+	);
 	ipcMain.handle("documents.versions", (_event, documentId: string) => versions.list(documentId));
 	ipcMain.handle("documents.openVersion", (_event, versionId: string) => actions.openVersion(versionId));
 	ipcMain.handle("documents.openCertificate", (_event, versionId: string) => actions.openCertificate(versionId));

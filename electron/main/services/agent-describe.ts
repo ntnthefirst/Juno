@@ -80,6 +80,8 @@ const KEY_KINDS: Record<string, AgentEntityKind> = {
 	reply_to_message_id: "mailMessage",
 	document_id: "document",
 	document_ids: "document",
+	// A page is a document of kind page.
+	page_id: "document",
 };
 
 /** What a bare `id` means, by the tool it is passed to. The most specific prefix wins. */

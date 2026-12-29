@@ -44,6 +44,7 @@ import type {
 	AgentGrantOptions,
 	AppInfo,
 	PageDetail,
+	PageTextReplaced,
 	PageInput,
 	PagePatch,
 	AppSettings,
@@ -461,6 +462,8 @@ export interface JunoApi {
 		get(id: string): Promise<PageDetail>;
 		create(input?: PageInput): Promise<PageDetail>;
 		update(id: string, patch: PagePatch): Promise<PageDetail>;
+		/** Replaces every exact occurrence of a piece of text in the page's blocks. */
+		replaceText(id: string, find: string, replacement: string): Promise<PageTextReplaced>;
 		/** Asks for a picture and keeps it with the page. Null when cancelled. */
 		chooseImage(id: string): Promise<import("./blocks").ImageBlock | null>;
 		/** Opens an https or mail link in the system. Anything else is refused. */

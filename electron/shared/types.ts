@@ -4136,6 +4136,12 @@ export interface PageDetail {
 	blocks: import("./blocks").Block[];
 }
 
+export interface PageTextReplaced {
+	page: PageDetail;
+	/** How many places were changed. */
+	replaced: number;
+}
+
 export interface PageInput {
 	title?: string;
 	clientId?: string | null;

@@ -78,6 +78,7 @@ const VERBS: Record<string, string> = {
 	import_ics: "Import",
 	link: "Link",
 	add_version: "Add a version to",
+	replace_text: "Replace text in",
 	render_pdf: "Make a PDF of",
 	set_status: "Change the status of",
 	set_primary: "Make primary",

@@ -237,6 +237,7 @@ export const TOOL_ROWS: Record<AgentPermissionKind, string[]> = {
 		"mail.threads.unlink_client",
 		"mail.threads.unlink_project",
 		"pages.create",
+		"pages.replace_text",
 		"pages.update",
 		"projects.add_file_from_mail",
 		"projects.archive",

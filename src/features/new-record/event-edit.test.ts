@@ -14,6 +14,8 @@ const event = {
 	timezone: machineTimeZone(),
 	rrule: "FREQ=WEEKLY;BYDAY=TU",
 	location: null,
+	meetingUrl: null,
+	sequence: 0,
 	notes: null,
 	clientId: "client-1",
 	projectId: null,

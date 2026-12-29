@@ -62,6 +62,9 @@ export async function composeMessage(
 			path: a.path,
 			contentType: a.contentType,
 		})),
+		...(message.calendar
+			? { icalEvent: { method: message.calendar.method, content: message.calendar.content } }
+			: {}),
 		// Juno never asks for a receipt, and never will. Read receipts are out
 		// of scope.
 		headers: { "X-Mailer": "Juno" },

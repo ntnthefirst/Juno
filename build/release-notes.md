@@ -2,6 +2,21 @@
 
 Newest first. The rules for writing an entry are in `.claude/rules/release-notes.md`.
 
+## 1.5.7
+Released: 2026-12-29
+
+An event can carry a meeting link and guests, and the guests are invited by mail.
+
+### New
+- An event has a Meeting link field. Paste a Teams, Meet or Zoom link and the event shows a Join button.
+- An event has Guests. Save and invite mails them an invitation their own calendar understands.
+- When a guest answers, the event shows Accepted, Declined or Maybe beside their name.
+- Deleting an event with invited guests asks whether to tell them.
+- An agent can add guests and ask to invite them. The invitation waits for your yes.
+
+### Improvements
+- A meeting link in a calendar you import or subscribe to is picked up, and shows Join.
+
 ## 1.5.6
 Released: 2026-12-29
 

@@ -9,6 +9,7 @@ import type { ToolSummary } from "../../shared/types";
 import { accountantTools } from "./accountant";
 import { agentTools } from "./agent";
 import { calendarTools } from "./calendar";
+import { calendarInvitationTools } from "./calendar-invitations";
 import { calendarSubscriptionTools } from "./calendar-subscriptions";
 import { clientAddressTools } from "./client-addresses";
 import { clientEmailTools } from "./client-emails";
@@ -67,6 +68,7 @@ const lists: ToolDescriptor[][] = [
 	mailOutboxTools,
 	suggestionTools,
 	calendarTools,
+	calendarInvitationTools,
 	calendarSubscriptionTools,
 	geocodingTools,
 	agentTools,

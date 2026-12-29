@@ -174,6 +174,7 @@ async function sendOne(message: outbox.QueuedMessage, db: Db): Promise<void> {
 			inReplyTo: message.inReplyTo,
 			references: message.references,
 			attachments,
+			calendar: message.calendar,
 		});
 		if (result.rejected.length > 0 && result.accepted.length === 0) {
 			throw Object.assign(new Error(`The server refused every recipient: ${result.rejected.join(", ")}.`), {

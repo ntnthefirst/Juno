@@ -1,5 +1,11 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import type { CalendarEventInput, NewRecordPrefill, RecurrencePattern, ReminderInput } from "@shared/types";
+import type {
+	CalendarEventInput,
+	MailAddress,
+	NewRecordPrefill,
+	RecurrencePattern,
+	ReminderInput,
+} from "@shared/types";
 import { Combobox, type ComboboxOption } from "../../components/Combobox";
 import { Icon } from "../../components/Icon";
 import { MarkdownEditor } from "../../components/MarkdownEditor";
@@ -16,12 +22,14 @@ import {
 	timeOf,
 	todayIso,
 } from "../calendar/dates";
+import { RecipientField } from "../mail/RecipientField";
 import { LocationField } from "../calendar/LocationField";
 import { DEFAULT_STATE, type Frequency } from "../calendar/recurrence";
 import { RecurrenceEditor, type RecurrenceValue } from "../calendar/RecurrenceEditor";
 import { DateField } from "./DateField";
 import { ruleOf, saveEventEdit, type EditedEvent } from "./event-edit";
 import { LabelledRow } from "./LabelledRow";
+import { MeetingLinkField } from "./MeetingLinkField";
 import { RecordWindow } from "./RecordWindow";
 import { RepeatSelect } from "./RepeatSelect";
 import { TimeField } from "./TimeField";
@@ -111,10 +119,19 @@ export function NewEventWindow({ kind: initialKind, prefill, edited }: NewEventW
 	const titleRef = useRef<HTMLInputElement>(null);
 	const clientInputId = useId();
 	const notesId = useId();
+	const guestsId = useId();
 	const [kind, setKind] = useState<Kind>(initialKind);
 	const [initial] = useState<Times>(() => edited?.values ?? initialTimes(prefill));
 	const [title, setTitle] = useState(edited?.values.title ?? "");
 	const [location, setLocation] = useState(edited?.values.location ?? "");
+	const [meetingUrl, setMeetingUrl] = useState(edited?.values.meetingUrl ?? "");
+	const [guests, setGuests] = useState<MailAddress[]>(
+		() => edited?.guests?.map((guest) => ({ name: guest.name, address: guest.email })) ?? [],
+	);
+	// Null until the accounts are read, so the field is not switched off for a moment.
+	const [hasAccount, setHasAccount] = useState<boolean | null>(null);
+	// The events that are saved and whose invitation did not go, so a second press only mails.
+	const [unsent, setUnsent] = useState<string[] | null>(null);
 	const [times, setTimes] = useState<Times>(initial);
 	const [dueTime, setDueTime] = useState("");
 	const [recurrence, setRecurrence] = useState<RecurrenceValue>(edited?.values.recurrence ?? { mode: "none" });
@@ -136,6 +153,19 @@ export function NewEventWindow({ kind: initialKind, prefill, edited }: NewEventW
 
 	useEffect(() => {
 		titleRef.current?.focus();
+	}, []);
+
+	useEffect(() => {
+		let cancelled = false;
+		window.juno.mail.accounts
+			.list()
+			.then((accounts) => {
+				if (!cancelled) setHasAccount(accounts.length > 0);
+			})
+			.catch(() => undefined);
+		return () => {
+			cancelled = true;
+		};
 	}, []);
 
 	const prefillClientId =
@@ -217,6 +247,70 @@ export function NewEventWindow({ kind: initialKind, prefill, edited }: NewEventW
 		});
 	}
 
+	/** Whether what guests are told about differs from the event as it was read. */
+	function toldChanged(): boolean {
+		if (!edited) return true;
+		const before = edited.values;
+		const rule = (values: RecurrenceValue) => ruleOf(values, `${times.startDate}T${times.startTime}`, times.allDay);
+		return (
+			// A split always makes a new series, which nobody has been sent.
+			(edited.scope === "following" && edited.event.rrule !== null) ||
+			// Saving moves it into this computer's zone.
+			(!singleOccurrence && !times.allDay && edited.event.timezone !== machineTimeZone()) ||
+			title.trim() !== before.title ||
+			location.trim() !== before.location ||
+			meetingUrl.trim() !== before.meetingUrl ||
+			times.allDay !== before.allDay ||
+			times.startDate !== before.startDate ||
+			times.endDate !== before.endDate ||
+			(!times.allDay && (times.startTime !== before.startTime || times.endTime !== before.endTime)) ||
+			rule(recurrence) !== rule(before.recurrence)
+		);
+	}
+
+	/** True when a guest has not been sent the version that saving would leave. */
+	const needsInvite =
+		hasAccount === true &&
+		guests.length > 0 &&
+		(toldChanged() ||
+			guests.some(
+				(guest) =>
+					!edited?.guests?.some(
+						(known) =>
+							known.email === guest.address &&
+							known.invitedSequence !== null &&
+							known.invitedSequence >= edited.event.sequence,
+					),
+			));
+
+	/** Sets the guests of the first event, then mails every one of them that has somebody behind. */
+	async function sendInvitations(ids: string[]) {
+		try {
+			await storeGuests(ids[0]!);
+			for (const id of ids) {
+				const stored = await window.juno.calendar.get(id);
+				const list = await window.juno.calendar.attendees.list(id);
+				const behind = list.some(
+					(guest) => guest.invitedSequence === null || guest.invitedSequence < (stored?.sequence ?? 0),
+				);
+				if (behind) await window.juno.calendar.invite(id);
+			}
+			await window.juno.window.closeNewRecord(true);
+		} catch (cause: unknown) {
+			setUnsent(ids);
+			setError(`The event is saved, but the invitation did not go. ${messageOf(cause)}`);
+			setBusy(false);
+		}
+	}
+
+	async function storeGuests(eventId: string) {
+		if (singleOccurrence) return;
+		await window.juno.calendar.attendees.set(
+			eventId,
+			guests.map((guest) => ({ email: guest.address, name: guest.name })),
+		);
+	}
+
 	async function saveEvent(trimmed: string) {
 		const { startDate, startTime, endDate, endTime, allDay } = times;
 		if (!allDay && (startTime.length === 0 || endTime.length === 0)) {
@@ -233,9 +327,15 @@ export function NewEventWindow({ kind: initialKind, prefill, edited }: NewEventW
 		setTimeError(null);
 		setBusy(true);
 		if (edited) {
-			const values = { ...times, title: trimmed, recurrence, location, notes, clientId, projectId };
+			const values = { ...times, title: trimmed, recurrence, location, meetingUrl, notes, clientId, projectId };
 			try {
-				await saveEventEdit(edited, values, startLocal, endLocal);
+				const saved = await saveEventEdit(edited, values, startLocal, endLocal);
+				if (needsInvite) {
+					// A split leaves the old series shorter, which its guests are told too.
+					await sendInvitations(saved.id === edited.event.id ? [saved.id] : [saved.id, edited.event.id]);
+					return;
+				}
+				await storeGuests(saved.id);
 				await window.juno.window.closeNewRecord(true);
 			} catch (cause: unknown) {
 				setError(`Could not save this event. ${messageOf(cause)}`);
@@ -251,12 +351,17 @@ export function NewEventWindow({ kind: initialKind, prefill, edited }: NewEventW
 			timezone: machineTimeZone(),
 			rrule: ruleOf(recurrence, startLocal, allDay),
 			location: location.trim() || null,
+			meetingUrl: meetingUrl.trim() || null,
 			notes: notes.trim() || null,
 			clientId,
 			projectId,
 		};
 		try {
-			await window.juno.calendar.create(input);
+			const saved = await window.juno.calendar.create(input);
+			if (needsInvite) {
+				await sendInvitations([saved.id]);
+				return;
+			}
 			await window.juno.window.closeNewRecord(true);
 		} catch (cause: unknown) {
 			setError(`Could not save this event. ${messageOf(cause)}`);
@@ -289,6 +394,12 @@ export function NewEventWindow({ kind: initialKind, prefill, edited }: NewEventW
 	}
 
 	async function save() {
+		if (unsent) {
+			setError(null);
+			setBusy(true);
+			await sendInvitations(unsent);
+			return;
+		}
 		const trimmed = title.trim();
 		if (trimmed.length === 0) {
 			setTitleError(kind === "event" ? "Enter a title." : "Enter what to be reminded of.");
@@ -327,10 +438,20 @@ export function NewEventWindow({ kind: initialKind, prefill, edited }: NewEventW
 	return (
 		<RecordWindow
 			title={editingTitle ?? (event ? "New event" : "New reminder")}
-			saveLabel={edited ? "Save" : event ? "Save event" : "Save reminder"}
+			saveLabel={
+				unsent
+					? "Send invitation"
+					: event && needsInvite
+						? "Save and invite"
+						: edited
+							? "Save"
+							: event
+								? "Save event"
+								: "Save reminder"
+			}
 			busy={busy}
 			error={error ?? lists.error}
-			madeAlongside={madeClients.length > 0 || madeProjects.length > 0}
+			madeAlongside={unsent !== null || madeClients.length > 0 || madeProjects.length > 0}
 			onSubmit={() => void save()}
 		>
 			<div className="flex flex-col gap-6">
@@ -350,6 +471,9 @@ export function NewEventWindow({ kind: initialKind, prefill, edited }: NewEventW
 					</div>
 					{titleError ? <p className="text-sm text-[var(--risk)]">{titleError}</p> : null}
 					{event ? <LocationField value={location} onChange={setLocation} /> : null}
+					{event ? (
+						<MeetingLinkField value={meetingUrl} onChange={setMeetingUrl} disabled={singleOccurrence} />
+					) : null}
 				</div>
 
 				<div className="flex flex-col gap-2">
@@ -490,6 +614,28 @@ export function NewEventWindow({ kind: initialKind, prefill, edited }: NewEventW
 				<LabelledRow label="Notes" htmlFor={notesId}>
 					<MarkdownEditor id={notesId} value={notes} onChange={setNotes} rows={3} toolbar />
 				</LabelledRow>
+
+				{event ? (
+					<LabelledRow label="Guests" htmlFor={guestsId}>
+						<div className="min-w-0 flex-1">
+							<RecipientField
+								id={guestsId}
+								label="Guests"
+								hideLabel
+								value={guests}
+								onChange={setGuests}
+								disabled={singleOccurrence || hasAccount === false}
+								help={
+									hasAccount === false
+										? "Add a mail account to invite guests."
+										: singleOccurrence
+											? "Guests belong to the whole series."
+											: "They get an invitation by mail when you save, with the notes in it."
+								}
+							/>
+						</div>
+					</LabelledRow>
+				) : null}
 			</div>
 		</RecordWindow>
 	);

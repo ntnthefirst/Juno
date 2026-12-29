@@ -267,6 +267,7 @@ function storeEvents(subscriptionId: string, events: FeedEvent[], db: Db, stamp:
 			title: event.title,
 			notes: event.notes,
 			location: event.location,
+			meetingUrl: event.meetingUrl ?? null,
 			allDay: event.allDay,
 			startLocal: event.startLocal,
 			endLocal: event.endLocal,
@@ -384,6 +385,7 @@ export function itemsInRange(fromUtc: string, toUtc: string, db: Db = getDb()): 
 			eventId: event.id,
 			allDay: event.allDay,
 			timezone: event.timezone,
+			meetingUrl: event.meetingUrl,
 			isRecurring: event.rrule !== null,
 			recurrenceLabel: describeRule(event.rrule),
 		};

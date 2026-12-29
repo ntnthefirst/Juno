@@ -20,6 +20,7 @@ import { now } from "../db/columns";
 import { eq } from "drizzle-orm";
 import { mailFolders } from "../db/schema";
 import * as accounts from "./mail-accounts";
+import * as invitations from "./calendar-invitations";
 import { MAX_SOURCE_BYTES, parseMessage } from "./mail-parse";
 import { describeMailError, openMailbox, type MailboxSource } from "./mail-source";
 import * as store from "./mail-store";
@@ -245,6 +246,8 @@ async function syncFolder(
 			}
 			const parsed = await parseMessage(raw);
 			store.storeBody(db, message.id, parsed, mailDir());
+			// An answer to an invitation changes the guest's row and nothing else.
+			invitations.readReplies(parsed, db);
 			progress.fetchedBodies += 1;
 		} catch (error) {
 			// One unparseable message must not stop the rest, and must not be

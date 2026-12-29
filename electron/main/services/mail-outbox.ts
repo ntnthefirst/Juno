@@ -68,6 +68,11 @@ import { VARIABLE_NAMES } from "../../shared/mail-variables";
 
 export type Actor = "user" | "agent";
 
+export interface CalendarPart {
+	method: "REQUEST" | "CANCEL";
+	content: string;
+}
+
 /** Written for a person and for an agent, so both adapters can show `message` as it is. */
 export class MailBodyError extends Error {
 	readonly code = "invalid-body";
@@ -1055,7 +1060,11 @@ export async function reviewForSend(id: string, db: Db = getDb()): Promise<SendR
 			cc: record.cc,
 			bcc: record.bcc,
 			subject: record.subject,
-			attachments: [...record.attachments.map((a) => a.filename), ...record.files.map((f) => f.fileName)],
+			attachments: [
+				...record.attachments.map((a) => a.filename),
+				...record.files.map((f) => f.fileName),
+				...(row.calendarContent ? ["invite.ics"] : []),
+			],
 			bodyText: filled.bodyText,
 		}),
 		seal: row.updatedAt,
@@ -1411,6 +1420,21 @@ export async function replySeedForOutgoing(
 
 export interface QueuedMessage extends MailOutboxMessage {
 	references: string[];
+	/** The invitation or cancellation the message carries, when it is one. */
+	calendar: CalendarPart | null;
+}
+
+/**
+ * Gives a draft the calendar part it goes out with (decision 112). No adapter
+ * reaches this: services/calendar-invitations.ts is the one caller, and the
+ * message still leaves only through `requestSend`.
+ */
+export function attachCalendar(id: string, part: CalendarPart, db: Db = getDb()): void {
+	requireEditable(id, db);
+	db.update(mailOutbox)
+		.set({ calendarMethod: part.method, calendarContent: part.content, updatedAt: now() })
+		.where(eq(mailOutbox.id, id))
+		.run();
 }
 
 /** The oldest queued messages, for the sender. Nothing else reads the queue. */
@@ -1436,6 +1460,10 @@ export async function nextQueued(limit: number, db: Db = getDb()): Promise<Queue
 			files.get(r.outbox.id) ?? [],
 		),
 		references: parseReferences(r.outbox.referencesJson),
+		calendar:
+			r.outbox.calendarContent && r.outbox.calendarMethod
+				? { method: r.outbox.calendarMethod as CalendarPart["method"], content: r.outbox.calendarContent }
+				: null,
 	}));
 }
 

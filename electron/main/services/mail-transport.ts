@@ -39,6 +39,8 @@ export interface OutgoingMessage {
 	inReplyTo: string | null;
 	references: string[];
 	attachments: OutgoingAttachment[];
+	/** Sent as a text/calendar alternative and as invite.ics. */
+	calendar?: { method: "REQUEST" | "CANCEL"; content: string } | null;
 }
 
 export interface SendResult {

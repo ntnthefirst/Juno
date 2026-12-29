@@ -40,6 +40,9 @@ import { chooseAccountPicture } from "../services/mail-account-picture-actions";
 import * as accountPictures from "../services/mail-account-pictures";
 import * as signIns from "../services/mail-sign-in";
 import * as blocks from "../services/mail-blocks";
+import * as followups from "../services/mail-followup-events";
+import * as snoozes from "../services/mail-snooze";
+import * as watches from "../services/mail-watches";
 import * as writing from "../services/mail-writing";
 import * as folders from "../services/mail-folders";
 import * as fonts from "../services/mail-fonts";
@@ -135,6 +138,12 @@ export function registerMailIpc(): void {
 	ipcMain.handle("mail.threads.countForClient",(_event, clientId: string) =>
 		threads.countForClient(clientId),
 	);
+
+	ipcMain.handle("mail.threads.snooze", (_event, id: string, until: string) => snoozes.snooze(id, until));
+	ipcMain.handle("mail.threads.wake", (_event, id: string) => snoozes.wake(id));
+	ipcMain.handle("mail.threads.seenReturn", (_event, id: string) => snoozes.markReturnSeen(id));
+	ipcMain.handle("mail.watches.list", () => watches.list());
+	ipcMain.handle("mail.watches.stop", (_event, id: string) => watches.stop(id));
 
 	// Filing. Each of these reaches the server before it touches a local row,
 	// so nothing here is quietly undone by the next sync. The window confirms
@@ -275,7 +284,10 @@ export function registerMailIpc(): void {
 	// A person pressed Send. This channel is only reachable from the window, and
 	// an agent has no tool that reaches the queue at all (../mcp/mail-outbox.ts
 	// writes drafts and nothing else).
-	ipcMain.handle("mail.outbox.send", (_event, id: string) => outbox.requestSend(id));
+	ipcMain.handle("mail.outbox.send", (_event, id: string, sendAfter?: string | null) =>
+		outbox.requestSend(id, undefined, sendAfter ?? null),
+	);
+	ipcMain.handle("mail.outbox.sendNow", (_event, id: string) => outbox.sendNow(id));
 	ipcMain.handle("mail.outbox.returnToDraft", (_event, id: string) => outbox.returnToDraft(id));
 	ipcMain.handle("mail.outbox.retry", (_event, id: string) => outbox.retry(id));
 	ipcMain.handle("mail.outbox.remove", (_event, id: string) => outbox.remove(id));
@@ -324,6 +336,12 @@ export function registerMailIpc(): void {
 	// A draft autosaved, edited, returned to a draft, retried or removed: the sender never
 	// touches these, so without this an open outbox list never learned about
 	// them.
+	// Something was snoozed, woke, or is no longer waited on, whoever did it.
+	followups.onChange(() => {
+		for (const window of BrowserWindow.getAllWindows()) {
+			if (!window.isDestroyed()) window.webContents.send("mail.followupsChanged");
+		}
+	});
 	outbox.onChange((message) => {
 		for (const window of BrowserWindow.getAllWindows()) {
 			if (!window.isDestroyed()) window.webContents.send("mail.outboxChanged", message);

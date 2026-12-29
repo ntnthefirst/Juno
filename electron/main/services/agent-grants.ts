@@ -238,6 +238,14 @@ export interface CreateInput {
 }
 
 /** Why a request cannot be covered by more than one yes, or null when it can. */
+/**
+ * A grant is a short yes. A send timed for later would go out after it ended,
+ * so it waits for a yes of its own (decision 117).
+ */
+function isTimedSend(toolName: string, args: Record<string, unknown>): boolean {
+	return toolName === "mail.send" && typeof args.send_after === "string";
+}
+
 export async function refusalFor(input: {
 	toolName: string;
 	row: AgentPermissionKind;
@@ -248,6 +256,9 @@ export async function refusalFor(input: {
 	if (input.source === "automation") return { code: "automation", message: NEVER_GRANTED.automation };
 	const refused = grantRefusal(input.toolName, input.row);
 	if (refused) return { code: refused, message: NEVER_GRANTED[refused] };
+	if (isTimedSend(input.toolName, input.args)) {
+		return { code: "unsupported", message: "A send at a later time is approved one at a time." };
+	}
 	if (input.source !== "mcp" || !input.connectionId) {
 		return {
 			code: "NO_CONNECTION",
@@ -369,7 +380,7 @@ export interface MatchInput {
  */
 export async function match(input: MatchInput, only?: string): Promise<AgentGrant | null> {
 	if (input.source !== "mcp" || !input.connectionId) return null;
-	if (grantRefusal(input.toolName, input.row)) return null;
+	if (grantRefusal(input.toolName, input.row) || isTimedSend(input.toolName, input.args)) return null;
 	prune();
 
 	const candidates = [...grants.values()].filter(

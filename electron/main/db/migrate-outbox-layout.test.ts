@@ -97,9 +97,15 @@ describe("migration 0037", () => {
 
 		const after = connection.prepare("SELECT * FROM mail_outbox ORDER BY id").all() as Record<string, unknown>[];
 		// Later migrations add columns of their own, null on every existing row.
-		expect(after).toEqual(
-			before.map((row) => ({ ...row, layout_json: null, calendar_method: null, calendar_content: null })),
-		);
+		const added = {
+			layout_json: null,
+			calendar_method: null,
+			calendar_content: null,
+			send_after: null,
+			reply_watch_days: null,
+			reply_watch_until: null,
+		};
+		expect(after).toEqual(before.map((row) => ({ ...row, ...added })));
 		expect(after.find((row) => row.id === "message-template")).toMatchObject({ template_id: "template-1", state: "sent" });
 		expect(after.find((row) => row.id === "message-deleted")).toMatchObject({ deleted_at: STAMP });
 		expect(connection.prepare("PRAGMA foreign_key_check").all()).toEqual([]);

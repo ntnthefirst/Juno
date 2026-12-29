@@ -92,6 +92,14 @@ export const mailOutbox = sqliteTable(
 		 * An invitation or cancellation the message carries as a calendar part
 		 * (decision 112). Set only by `attachCalendar` in services/mail-outbox.ts.
 		 */
+		/**
+		 * The earliest moment a queued message goes (decision 117). Null sends at
+		 * once. It says when, never whether: only a queued row is ever picked up.
+		 */
+		sendAfter: text("send_after"),
+		/** "Remind me if no reply": so many days after it goes, or at a chosen moment. One or neither. */
+		replyWatchDays: integer("reply_watch_days"),
+		replyWatchUntil: text("reply_watch_until"),
 		calendarMethod: text("calendar_method"),
 		calendarContent: text("calendar_content"),
 		/** Generated once at creation, so a retry never sends under a new id. */

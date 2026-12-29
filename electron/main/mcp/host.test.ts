@@ -913,6 +913,24 @@ describe("one yes that covers more than one request (decision 96)", () => {
 		expect(permissions.classifiedTools().filter((name) => /grant/i.test(name))).toEqual([]);
 	});
 
+	it("never covers a send for a later time, and leaves it a draft until approved", async () => {
+		const { draft, outbox } = await setup();
+		const first = (await callTool("mail.send", { id: await draft("info@noir.be") }, { connectionId: "c1" })) as Parked;
+		await actions.approveWith(first.actionId, { scope: "batch" });
+
+		const id = await draft("info@noir.be");
+		const timed = (await callTool(
+			"mail.send",
+			{ id, send_after: "2099-01-04T08:00:00+01:00" },
+			{ connectionId: "c1" },
+		)) as Parked;
+		expect(timed.status).toBe("pending");
+		expect((await outbox.get(id))?.state).toBe("draft");
+
+		await actions.approve(timed.actionId);
+		expect(await outbox.get(id)).toMatchObject({ state: "queued", sendAfter: "2099-01-04T07:00:00.000Z" });
+	});
+
 	it("runs a later send to the same client without parking it, and still parks everything else", async () => {
 		const { grants, draft, outbox } = await setup();
 		const first = (await callTool("mail.send", { id: await draft("info@noir.be") }, { connectionId: "c1" })) as Parked;

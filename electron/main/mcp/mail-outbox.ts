@@ -58,13 +58,20 @@ const ADDRESS_LIST = {
  * carry it four times. The conversion is in services/mail-markdown.ts.
  */
 const MARKDOWN_SUBSET =
-	"Markdown, this subset only: paragraphs split by a blank line, a single line break inside a " +
-	"paragraph, **bold**, *italic*, <u>underline</u> (the only HTML accepted), lists with `- ` or " +
-	"`1. ` at the start of a line (indent a line by two spaces for one nested level), links as " +
-	"[text](url) where url is https: or mailto: (any other address is written as plain text), and " +
-	"quote lines starting with `> `. Everything else is literal text, escaped: no raw HTML, no " +
-	"images, no headings. Write `\\*` for a star that must stay a star. {{client_name}}, " +
-	"{{first_name}}, {{project}}, {{date}} and {{my_name}} are filled in when the message is sent.";
+	"Markdown, this subset only: paragraphs split by a blank line, single line breaks, **bold**, " +
+	"*italic*, <u>underline</u> (the only HTML), `- ` or `1. ` lists (two spaces nest one level), " +
+	"[text](url) links with https: or mailto:, and `> ` quotes. All else is literal text: no " +
+	"images or headings. `\\*` keeps a star. {{client_name}}, {{first_name}}, {{project}}, " +
+	"{{date}} and {{my_name}} fill in at send.";
+
+function sendAfterOf(args: Record<string, unknown>): string | null {
+	return typeof args.send_after === "string" ? args.send_after : null;
+}
+
+const REMIND_ARG = {
+	type: "integer",
+	description: "Remind the owner after this many days without an answer.",
+};
 
 const SIGNATURE_ARG = { type: "boolean" };
 
@@ -95,7 +102,7 @@ function addresses(value: unknown): MailAddress[] {
 const LAYOUT_SCHEMA = {
 	type: "object",
 	description:
-		"The whole canvas, a tree. Read one first and change that (layout on mail.outbox.get, or mail.styled.get), which shows every field. { version: 2, width, widthMode: fill or fixed, minHeight, fill, fonts, customCss, children, breakpoints }. children nest: a container { kind: container, id, tag: section, div, header, footer, main, article, aside or nav, layout: flex or grid, box, children }, a columns table { kind: columns, id, gap, box, rows: [{ id, cells: [{ id, width, verticalAlign, box, children }] }] } (the only side by side layout Outlook on Windows keeps), or a block with a kind (text, heading, button, image, divider, spacer, html) and a tag for text (p, blockquote, pre, address, span, ul, ol) or heading (h1 to h6). No positioning; such custom CSS is dropped. box: fill, stroke, radius, opacity, effects, padding, margin, width, minHeight, clip. actions on any element: one click ({ id, trigger: click, kind: link, mail or call, target }) and hover ({ id, trigger: hover, change: fill, color, underline or opacity }); a button has href instead, and links do not nest. fonts: [{ family, source: google or link, href, weights, italic, fallback }]. breakpoints: [{ id, name, maxWidth, sections, blocks }], keyed by element id, only what changes at that width and narrower. Colours are hex (#rrggbbaa for opacity), pictures and links https (links also mailto or tel). Version 1 is still read. {{client_name}}, {{first_name}}, {{project}}, {{date}}, {{my_name}} fill in at send; other {{...}} is refused.",
+		"The whole canvas, a tree. Read one first and change that (layout on mail.outbox.get, or mail.styled.get), which shows all fields. { version: 2, width, widthMode: fill or fixed, minHeight, fill, fonts, customCss, children, breakpoints }. children nest: a container { kind: container, id, tag: section, div, header, footer, main, article, aside or nav, layout: flex or grid, box, children }, a columns table { kind: columns, id, gap, box, rows: [{ id, cells: [{ id, width, verticalAlign, box, children }] }] } (the only side by side layout Windows Outlook keeps), or a block with a kind (text, heading, button, image, divider, spacer, html) and a tag for text (p, blockquote, pre, address, span, ul, ol) or heading (h1 to h6). Positioning CSS is dropped. box: fill, stroke, radius, opacity, effects, padding, margin, width, minHeight, clip. actions on any element: one click ({ id, trigger: click, kind: link, mail or call, target }) and hover ({ id, trigger: hover, change: fill, color, underline or opacity }); a button has href instead, and links do not nest. fonts: [{ family, source: google or link, href, weights, italic, fallback }]. breakpoints: [{ id, name, maxWidth, sections, blocks }], by element id, only what changes at that width and below. Colours are hex (#rrggbbaa for opacity), pictures and links https (links also mailto, tel). {{client_name}}, {{first_name}}, {{project}}, {{date}}, {{my_name}} fill in at send; other {{...}} is refused.",
 };
 
 export const mailOutboxTools: ToolDescriptor[] = [
@@ -224,7 +231,7 @@ export const mailOutboxTools: ToolDescriptor[] = [
 		name: "mail.draft",
 		title: "Write a draft",
 		description:
-			"Writes a new draft and opens it in the editor; nothing is sent (ask with mail.send). One of body_text or body_markdown (bold, italic, underline, lists, links, quotes). To answer a received message use mail.reply; reply_to_message_id only threads a draft you addressed. For a canvas mail use mail.styled.create. document_ids attach documents. The account's signature is added unless signature is false.",
+			"Writes a new draft and opens it in the editor; sends nothing (ask with mail.send). One of body_text or body_markdown. To answer a message use mail.reply; reply_to_message_id only threads a draft you addressed. For a canvas mail use mail.styled.create. document_ids attach documents. The account signature is added unless signature is false.",
 		readOnly: false,
 		requiresConfirmation: false,
 		inputSchema: {
@@ -245,6 +252,7 @@ export const mailOutboxTools: ToolDescriptor[] = [
 				project_id: { type: ["string", "null"] },
 				document_ids: { type: "array", items: { type: "string" } },
 				signature: SIGNATURE_ARG,
+				remind_if_no_reply_days: REMIND_ARG,
 			},
 			required: ["account_id", "to", "subject"],
 			additionalProperties: false,
@@ -264,6 +272,7 @@ export const mailOutboxTools: ToolDescriptor[] = [
 				documentIds: Array.isArray(args.document_ids) ? args.document_ids.map(String) : [],
 				actor: "agent",
 				...(args.signature !== undefined ? { signature: Boolean(args.signature) } : {}),
+				...(args.remind_if_no_reply_days !== undefined ? { replyWatchDays: Number(args.remind_if_no_reply_days) } : {}),
 			};
 			return outbox.createDraft(input);
 		},
@@ -272,7 +281,7 @@ export const mailOutboxTools: ToolDescriptor[] = [
 		name: "mail.reply",
 		title: "Reply to a message",
 		description:
-			"Writes a reply draft from your new text only; Juno sets the recipients (sender or Reply-To), Re: subject, threading, client and quotes the original. Read the thread first (mail.threads.get, mail.messages.body) and pass the message's id. One of body_text or body_markdown, no HTML, no quote of your own. reply_all keeps everyone; forward needs to and drops attachments (mail.forward keeps them). Nothing is sent: ask with mail.send. A reply is plain, never styled.",
+			"Writes a reply draft from your new text; Juno sets recipients, Re: subject, threading, client and quote. Read the thread first and pass the message's id. One of body_text or body_markdown, no HTML or quote of your own. reply_all keeps everyone; forward needs to and drops attachments (mail.forward keeps them). Sends nothing: ask with mail.send. A reply is plain, never styled.",
 		readOnly: false,
 		requiresConfirmation: false,
 		inputSchema: {
@@ -296,6 +305,7 @@ export const mailOutboxTools: ToolDescriptor[] = [
 				include_quote: { type: "boolean", description: "Default true." },
 				document_ids: { type: "array", items: { type: "string" } },
 				signature: SIGNATURE_ARG,
+				remind_if_no_reply_days: REMIND_ARG,
 			},
 			required: ["message_id"],
 			additionalProperties: false,
@@ -314,6 +324,7 @@ export const mailOutboxTools: ToolDescriptor[] = [
 				...(args.include_quote !== undefined ? { includeQuote: Boolean(args.include_quote) } : {}),
 				documentIds: Array.isArray(args.document_ids) ? args.document_ids.map(String) : [],
 				...(args.signature !== undefined ? { signature: Boolean(args.signature) } : {}),
+				...(args.remind_if_no_reply_days !== undefined ? { replyWatchDays: Number(args.remind_if_no_reply_days) } : {}),
 				actor: "agent",
 			}),
 	},
@@ -367,19 +378,26 @@ export const mailOutboxTools: ToolDescriptor[] = [
 		requiresConfirmation: true,
 		inputSchema: {
 			type: "object",
-			properties: { id: { type: "string", description: "A draft's id, from mail.draft or mail.outbox.list." } },
+			properties: {
+				id: { type: "string", description: "A draft's id, from mail.draft or mail.outbox.list." },
+				send_after: {
+					type: "string",
+					description:
+						"ISO 8601 with zone. Sends then, or when Juno is next open.",
+				},
+			},
 			required: ["id"],
 			additionalProperties: false,
 		},
-		prepare: (args) => outbox.reviewForSend(String(args.id)),
+		prepare: (args) => outbox.reviewForSend(String(args.id), undefined, sendAfterOf(args)),
 		verify: (args, seal) => outbox.verifyDraftUnchanged(String(args.id), seal),
-		handler: async (args) => outbox.requestSend(String(args.id)),
+		handler: async (args) => outbox.requestSend(String(args.id), undefined, sendAfterOf(args)),
 	},
 	{
 		name: "mail.outbox.update",
 		title: "Edit a draft",
 		description:
-			"Changes an unsent draft. Only the fields you pass change; a list replaces the whole list. A plain mail takes one of body_text or body_markdown (the current one is bodyMarkdown on mail.outbox.get), replacing the whole body. A styled mail takes layout, the whole canvas from mail.outbox.get, never a body. A plain draft, reply or forward takes no layout. Drafts, pending and failed messages can change (pending becomes a draft again, so ask with mail.send once more); queued, sending or sent ones cannot. Nothing is sent. Ids from mail.outbox.list.",
+			"Changes an unsent draft. Only the fields you pass change; a list replaces the whole list. A plain mail takes body_text or body_markdown (current: bodyMarkdown on mail.outbox.get) for the whole body, never a layout. A styled mail takes layout, the whole canvas from mail.outbox.get, never a body. Drafts, pending and failed messages can change (pending becomes a draft, so ask with mail.send again); queued, sending or sent ones cannot. Sends nothing.",
 		readOnly: false,
 		requiresConfirmation: true,
 		inputSchema: {

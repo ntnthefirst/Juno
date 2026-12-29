@@ -21,6 +21,8 @@ import {
 	mailOutbox,
 	mailOutboxAttachments,
 	mailOutboxClients,
+	mailSnoozes,
+	mailWatches,
 	mailThreads,
 } from "../db/schema";
 import * as accountPictures from "./mail-account-pictures";
@@ -164,6 +166,9 @@ export function purge(id: string, confirmEmail: string, db: Db = getDb()): MailP
 			.where(and(ne(mailOutbox.accountId, id), inArray(mailOutbox.threadId, accountThreads)))
 			.run();
 
+		// Snoozes and reply watches point at these conversations and messages.
+		tx.delete(mailSnoozes).where(eq(mailSnoozes.accountId, id)).run();
+		tx.delete(mailWatches).where(eq(mailWatches.accountId, id)).run();
 		tx.delete(mailOutboxClients).where(inArray(mailOutboxClients.outboxId, accountOutbox)).run();
 		tx.delete(mailOutboxAttachments).where(inArray(mailOutboxAttachments.outboxId, accountOutbox)).run();
 		tx.delete(mailOutbox).where(eq(mailOutbox.accountId, id)).run();

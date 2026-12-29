@@ -6,6 +6,8 @@ type RecordWindowProps = {
 	title: string;
 	saveLabel: string;
 	busy: boolean;
+	/** Nothing to save yet, while the record being edited is still being read. */
+	saveDisabled?: boolean;
 	/** What went wrong with the save, in the two clauses `writing.md` asks for. */
 	error: string | null;
 	onSubmit: () => void;
@@ -24,12 +26,21 @@ export function cancelNewRecord(madeAlongside = false): void {
 }
 
 /**
- * The frame every new-record window shares: a title bar, the fields, and a
+ * The frame every new-record window shares, editing or making: a title bar, the fields, and a
  * footer with Cancel and the save button (design frames 58:4449, 90:9301,
  * 90:9368 and 90:9426). The window is modal and fixed, so the form scrolls
  * inside it rather than the window growing.
  */
-export function RecordWindow({ title, saveLabel, busy, error, onSubmit, madeAlongside = false, children }: RecordWindowProps) {
+export function RecordWindow({
+	title,
+	saveLabel,
+	busy,
+	saveDisabled = false,
+	error,
+	onSubmit,
+	madeAlongside = false,
+	children,
+}: RecordWindowProps) {
 	// Escape closes a modal window, and this one is one. Not while a save is on
 	// its way: the record is being written, and closing as a cancel would tell
 	// the screen behind that nothing was made, so it would not read again.
@@ -43,7 +54,7 @@ export function RecordWindow({ title, saveLabel, busy, error, onSubmit, madeAlon
 
 	function submit(event: FormEvent) {
 		event.preventDefault();
-		if (!busy) onSubmit();
+		if (!busy && !saveDisabled) onSubmit();
 	}
 
 	return (
@@ -76,7 +87,7 @@ export function RecordWindow({ title, saveLabel, busy, error, onSubmit, madeAlon
 				<Button disabled={busy} onClick={() => cancelNewRecord(madeAlongside)}>
 					Cancel
 				</Button>
-				<Button type="submit" variant="primary" disabled={busy}>
+				<Button type="submit" variant="primary" disabled={busy || saveDisabled}>
 					{busy ? "Saving" : saveLabel}
 				</Button>
 			</footer>

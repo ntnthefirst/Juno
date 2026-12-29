@@ -349,12 +349,13 @@ of taste.
   turn the row into a field: Enter keeps it, Escape or leaving the field
   gives it up. One name is not a form, and a file manager does the same. It
   does not spread to anything with a second field.
-- **One exception, from the design (decision 60): a new event, client, project
-  or reminder is a small modal window**, not a page (`features/new-record/`,
-  entered by `#/new/<kind>`). It is 720 by 640, follows the one-modal-child
-  rule and tells the screen behind it to refresh when it saves. It does not
-  spread: a fifth record, or any form with steps or a table, is a page, and
-  editing one of the four is a page too.
+- **One exception, from the design (decisions 60 and 109): a new event, client,
+  project or reminder is a small modal window**, not a page
+  (`features/new-record/`, entered by `#/new/<kind>`), and editing an event, a
+  client or a project is that same window with other words. It is 720 by 640,
+  follows the one-modal-child rule and tells the screen behind it to refresh
+  when it saves. It does not spread: a fifth record, or any form with steps or
+  a table, is a page.
 - The settings **window** is still modal, for the reason in decision 26. Reading
   a row changes nothing; changing a setting changes what every screen shows.
 

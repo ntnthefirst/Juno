@@ -214,12 +214,13 @@ A new event, client, project or reminder is the third modal child (decision 60):
 a 720 by 640 window at `#/new/<kind>`, built in `src/features/new-record/`, opened
 by the New menu, the palette, Ctrl N, the calendar grid and the quick adds on a
 client or project record, which pass a prefill in the address
-(`shared/new-record.ts`). `window.childClosed` carries `{ created }`, and
-`useRecordsChanged` (`src/lib/new-record.ts`) is how a screen reads again.
-Editing one of the four is still a page. Event and reminder are one window with
+(`shared/new-record.ts`). `window.childClosed` carries `{ created, changed }`,
+and `useRecordsChanged` (`src/lib/new-record.ts`) is how a screen reads again.
+Editing an event, a client or a project opens the same window (decision 109,
+`EditRecordWindow.tsx`); a reminder is edited in its popup. Event and reminder are one window with
 an Event | Reminder switch (`NewEventWindow.tsx`): `#/new/event` and
 `#/new/reminder` only pick the side it opens on. A new event always takes the
-computer's time zone, and the event edit page has no zone field either.
+computer's time zone, and editing one has no zone field either.
 
 `onboarding` lives in `settings.json`, not the database, so replacing the
 database does not replay setup and `npm run dev:clean` does.

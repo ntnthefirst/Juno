@@ -693,7 +693,8 @@ export type NewRecordKind = "event" | "client" | "project" | "reminder";
 /**
  * What a new-record window starts from. Every field is optional and checked on
  * both sides of the window boundary (shared/new-record.ts), because it travels
- * in the window's address.
+ * in the window's address. The window that edits a record (decision 109) is
+ * the same one, given only the id: it reads the record itself.
  */
 export interface NewRecordPrefill {
 	clientId?: string;
@@ -704,11 +705,21 @@ export interface NewRecordPrefill {
 	startLocal?: string;
 	endLocal?: string;
 	allDay?: boolean;
+	/** The id of the event, client or project being edited. */
+	editId?: string;
+	/** Editing a repeating event: the answer to which occurrences change. */
+	scope?: CalendarScope;
+	/** Editing a repeating event: the occurrence asked about, as its `occurrenceStartLocal`. */
+	occurrence?: string;
 }
 
-/** What `window.childClosed` carries: which record the closed window saved, if any. */
+/**
+ * What `window.childClosed` carries: which kind of record the closed window
+ * made or changed, if any.
+ */
 export interface ChildClosedInfo {
 	created: NewRecordKind | null;
+	changed: NewRecordKind | null;
 }
 
 /**

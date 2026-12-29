@@ -1967,6 +1967,9 @@ read only, in the words Enter uses (`shared/opened.ts`). A screen that lists no
 
 ## 60. Making an event, client, project or reminder happens in a small window
 
+**Amended by decision 109**, which edits an event, client or project in the
+same window.
+
 Amends decision 30. The design draws New event, New client, New project and New
 reminder as small windows (frames `58:4449`, `90:9301`, `90:9368`, `90:9426`),
 and the Figma file wins over an older rule.
@@ -4206,6 +4209,36 @@ preview waited for all 7.3 with nothing but the shape of a page.
 
 **What would reverse this:** the HTML differing from the pages so much that
 showing it first misleads, which would ask for the shape of a page again.
+
+## 109. Editing an event, client or project happens in the window that makes it
+
+Amends decision 60, which said that editing one that exists is still a page. The
+owner asked for editing an event to be a window of its own, as making one is.
+
+- **The same window with other words.** Edit event, Edit client and Edit
+  project are the new-record windows, 720 by 640, filled with the record, with
+  Save in the footer. The pages they replace are gone.
+- **The address carries the id and nothing the record says.** `editId`, and for
+  a repeating event the chosen scope and the occurrence, pass the same checked
+  prefill on both sides. The window reads the record through the bridge, so it
+  always starts from what is stored.
+- **The repeating question comes first.** Calendar asks which occurrences
+  before the window opens, because that is a question with two or three answers
+  (decision 30). A date opened from a client or a project edits the whole
+  series, as it did.
+- **Nothing the pages could do is lost.** The event window shows the whole
+  repeat rule under its select when editing, and both event windows suggest
+  places under the location field. A client's window adds the status and the
+  website; a project's adds the status, start date, agreed value and estimate.
+  A record's email addresses, phones, files and notes are still changed on the
+  record.
+- **What closes the window says what it did.** `window.childClosed` carries
+  `{ created, changed }`, and either makes the screens behind it read again.
+- **A reminder stays a popup** (decision 107), and a contact and a time entry
+  stay pages.
+
+**What would reverse this:** one of the three gaining steps or a table, which
+takes its edit back to a page.
 
 ## 110. An agent fills in a document and suggests a signature, and only the owner signs
 

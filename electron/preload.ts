@@ -71,7 +71,7 @@ const api: JunoApi = {
 		},
 		onChildClosed: (listener) => {
 			const handler = (_event: Electron.IpcRendererEvent, info?: ChildClosedInfo) =>
-				listener(info ?? { created: null });
+				listener(info ?? { created: null, changed: null });
 			ipcRenderer.on("window.childClosed", handler);
 			return () => {
 				ipcRenderer.off("window.childClosed", handler);

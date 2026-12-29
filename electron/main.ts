@@ -1258,6 +1258,30 @@ if (!app.requestSingleInstanceLock()) {
 								target.show();
 								target.focus();
 							};
+
+							/** The small window a step opened, once it has drawn what it was opened on. */
+							const openedRecordWindow = async (what: string) => {
+								const { getNewRecordWindow } = await import("./main/windows");
+								let child = getNewRecordWindow();
+								for (let waited = 0; waited < 10000 && !child; waited += 250) {
+									await new Promise((resolve) => setTimeout(resolve, 250));
+									child = getNewRecordWindow();
+								}
+								if (!child) throw new Error(`Smoke: the ${what} window did not open`);
+								const contents = child.webContents;
+								contents.on("console-message", (event) => {
+									if (event.level === "warning" || event.level === "error") {
+										console.error(`renderer: ${event.message}`);
+									}
+								});
+								if (contents.isLoading()) {
+									await new Promise<void>((resolve) => contents.once("did-finish-load", () => resolve()));
+								}
+								await new Promise((resolve) => setTimeout(resolve, 900));
+								front(child);
+								newRecordUrls.length = 0;
+								return child;
+							};
 							front(window);
 							// A machine nobody is sitting at also turns its display off, and an
 							// unlit display composites nothing either, so a front run keeps it on.
@@ -1460,7 +1484,6 @@ if (!app.requestSingleInstanceLock()) {
 										"Project record",
 										"Calendar",
 										"Week",
-										"Event form",
 										"Mail",
 										"Drafts",
 										"Client documents",
@@ -1477,8 +1500,7 @@ if (!app.requestSingleInstanceLock()) {
 								await window.webContents.executeJavaScript(
 									`document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`,
 								);
-								// Drafts is a view inside Mail; Week and the event form live inside
-								// Calendar. Reminders are reached from the bell in the title bar, Styled
+								// Drafts is a view inside Mail; Week lives inside Calendar. Reminders are reached from the bell in the title bar, Styled
 								// mail from Mail's New menu, and a client's documents and a page from a
 								// client's Documents tab (decision 81). None of them is a mode; Files is.
 								const sidebarEntry =
@@ -1490,7 +1512,7 @@ if (!app.requestSingleInstanceLock()) {
 											? "Projects"
 											: screen === "Drafts" || screen === "Styled mail"
 												? "Mail"
-												: screen === "Week" || screen === "Event form"
+												: screen === "Week"
 													? "Calendar"
 													: screen === "Agent log"
 														? "Agent"
@@ -2269,7 +2291,7 @@ if (!app.requestSingleInstanceLock()) {
 								if (screen === "Clients") {
 									// A notes field is CodeMirror now, not a textarea, and the only
 									// way to know typing into one still reaches the document is to
-									// type into one. The client form is the simplest place that has it.
+									// type into one. The window that edits a client has one.
 									// The client's "..." is the platform's menu (decision 59), which a page
 									// cannot click, so Menu.popup is stood in for and chooses Edit.
 									const realClientPopup = Menu.prototype.popup;
@@ -2277,36 +2299,40 @@ if (!app.requestSingleInstanceLock()) {
 										this.items.find((item) => item.label === "Edit")?.click();
 										options?.callback?.();
 									};
-									let noted: string;
+									let editor: Electron.BrowserWindow;
 									try {
-									noted = (await window.webContents.executeJavaScript(
+										const reached = (await window.webContents.executeJavaScript(
+											`(async () => {
+												const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+												// A client of its own, so a bare install has one to open and a
+												// demo run keeps its seeded four. It is removed again below.
+												const made = await window.juno.clients.create({ name: "Notes smoke" });
+												window.__notesSmokeClient = made.id;
+												document.querySelector("nav button[data-nav=clients]").click();
+												// The list reads again when it is shown, which a busy machine takes a while over.
+												let row = null;
+												for (let waited = 0; waited < 8000 && !row; waited += 250) {
+													row = [...document.querySelectorAll("main[data-shown] table tbody tr[data-list-row]")].find((el) => el.textContent.includes("Notes smoke"));
+													if (!row) await wait(250);
+												}
+												if (!row) return "no client row";
+												row.click();
+												await wait(700);
+												const actions = document.querySelector("button[aria-label$=' actions']");
+												if (!actions) return "no client actions menu";
+												actions.click();
+												return "ok";
+											})()`,
+										)) as string;
+										if (reached !== "ok") throw new Error(`Smoke: notes editor ${reached}`);
+										editor = await openedRecordWindow("edit client");
+									} finally {
+										Menu.prototype.popup = realClientPopup;
+									}
+
+									const noted = (await editor.webContents.executeJavaScript(
 										`(async () => {
 											const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-											// New client is a window now (decision 60), so the field is
-											// reached through the edit page of a client that exists.
-											// A client of its own, so a bare install has one to open and a
-											// demo run keeps its seeded four. It is removed again below.
-											const made = await window.juno.clients.create({ name: "Notes smoke" });
-											window.__notesSmokeClient = made.id;
-											document.querySelector("nav button[data-nav=clients]").click();
-											// The list reads again when it is shown, which a busy machine takes a while over.
-											let row = null;
-											for (let waited = 0; waited < 8000 && !row; waited += 250) {
-												row = [...document.querySelectorAll("main[data-shown] table tbody tr[data-list-row]")].find((el) => el.textContent.includes("Notes smoke"));
-												if (!row) await wait(250);
-											}
-											if (!row) return "no client row";
-											row.click();
-											await wait(700);
-											const actions = document.querySelector("button[aria-label$=' actions']");
-											if (!actions) return "no client actions menu";
-											actions.click();
-											await wait(900);
-											const addNotes = [...document.querySelectorAll("button")].find((el) => el.textContent.trim() === "Add notes");
-											if (addNotes) {
-												addNotes.click();
-												await wait(300);
-											}
 											const label = [...document.querySelectorAll("label")].find((el) => el.textContent.trim() === "Notes");
 											if (!label) return "no notes label";
 											const content = document.getElementById(label.htmlFor);
@@ -2336,24 +2362,15 @@ if (!app.requestSingleInstanceLock()) {
 											return "ok";
 										})()`,
 									)) as string;
-									} finally {
-										Menu.prototype.popup = realClientPopup;
-									}
 									if (noted !== "ok") throw new Error(`Smoke: notes editor ${noted}`);
 
-									const notesImage = await capture(window.webContents);
+									const notesImage = await capture(editor.webContents);
 									writeFileSync(joinPath(shotDir, `notes-editor.png`), notesImage.toPNG());
 
 									// Leaves without saving: the client list this screen is about to
 									// be photographed against has to stay exactly the seeded four. The
 									// rail entry brings the list back from the client that was open.
-									await window.webContents.executeJavaScript(
-										`(() => {
-											const cancel = [...document.querySelectorAll("button")].find((el) => el.textContent.trim() === "Cancel");
-											if (cancel) cancel.click();
-											document.querySelector("nav button[data-nav=clients]").click();
-										})()`,
-									);
+									(await import("./main/windows")).closeNewRecordWindow(false);
 									await new Promise((r) => setTimeout(r, 600));
 									await window.webContents.executeJavaScript(
 										`window.juno.clients.remove(window.__notesSmokeClient)`,
@@ -4335,16 +4352,14 @@ if (!app.requestSingleInstanceLock()) {
 								}
 								if (screen === "Calendar") {
 									// Opens a recurring occurrence, asks to edit it, answers the
-									// recurrence question, and checks the form came up for the whole
-									// series. Proves the detail, the scope dialog and the form chain
-									// through the real bridge before the grid is photographed.
+									// recurrence question, and checks the small window came up for
+									// the whole series. Proves the detail, the scope dialog and the
+									// window chain through the real bridge before the grid is
+									// photographed.
 									//
-									// Three different shapes, and the assertions name each one
-									// (decision 30): the detail is a side panel, the recurrence
-									// question is the one genuine modal, and the form is a page that
-									// replaces the screen. Asserting a dialog for all three is what
-									// this check used to do, and it went stale the moment the panel
-									// stopped being modal.
+									// Three different shapes: the detail is a side panel, the
+									// recurrence question a dialog (decision 30), and the form a
+									// window of its own (decision 109).
 									const walked = await window.webContents.executeJavaScript(
 										`(async () => {
 											const chip = [...document.querySelectorAll("button[draggable=true]")].find((el) => el.textContent.includes("Weekly call"));
@@ -4372,57 +4387,11 @@ if (!app.requestSingleInstanceLock()) {
 											const ask = document.querySelector("[role=dialog]");
 											if (!ask || !ask.textContent.includes("This and following occurrences")) return "no scope question";
 											[...ask.querySelectorAll("button")].find((el) => el.textContent.trim() === "All occurrences").click();
-											await new Promise((r) => setTimeout(r, 600));
-											const main = document.querySelector("main[data-shown]");
-											if (!main || !main.textContent.includes("Edit all occurrences")) return "no series form";
-											document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-											await new Promise((r) => setTimeout(r, 400));
-											const stillOpen = document.querySelector("main[data-shown]").textContent.includes("Edit all occurrences");
-											return stillOpen ? "the form did not close" : "ok";
+											return "ok";
 										})()`,
 									);
 									if (walked !== "ok") throw new Error(`Smoke: calendar ${walked}`);
-								}
-								if (screen === "Event form") {
-									// A new event is a window now (decision 60), so the page with the
-									// recurrence editor is the one for an existing series: the weekly
-									// call, edited as a whole, switched to the weekday picker.
-									const opened = await window.webContents.executeJavaScript(
-										`(async () => {
-											const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-											const month = document.querySelector("button[aria-label='Month']");
-											if (month) month.click();
-											await wait(400);
-											const chip = [...document.querySelectorAll("button[draggable=true]")].find((el) => el.textContent.includes("Weekly call"));
-											if (!chip) return "no recurring chip";
-											chip.click();
-											await wait(400);
-											const detail = document.querySelector("aside[aria-label]");
-											const edit = detail && [...detail.querySelectorAll("button")].find((el) => el.getAttribute("aria-label") === "Edit");
-											if (!edit) return "no edit on the side panel";
-											edit.click();
-											await wait(500);
-											const ask = document.querySelector("[role=dialog]");
-											if (!ask) return "no scope question";
-											[...ask.querySelectorAll("button")].find((el) => el.textContent.trim() === "All occurrences").click();
-											await wait(600);
-											const form = document.querySelector("main[data-shown]");
-											if (!form || !form.textContent.includes("Edit all occurrences")) return "no series form";
-											// The form is a sequence, and repetition is on the second step.
-											const next = [...form.querySelectorAll("button")].find((el) => el.textContent.trim() === "Next");
-											if (!next) return "no next";
-											next.click();
-											await wait(500);
-											const repeats = [...form.querySelectorAll("select")].find((el) => [...el.options].some((o) => o.value === "WEEKLY"));
-											if (!repeats) return "no repeat select";
-											const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set;
-											setter.call(repeats, "WEEKLY");
-											repeats.dispatchEvent(new Event("change", { bubbles: true }));
-											await wait(400);
-											return form.querySelector("[role=group][aria-label=Weekdays]") ? "ok" : "no weekday picker";
-										})()`,
-									);
-									if (opened !== "ok") throw new Error(`Smoke: event form ${opened}`);
+									await expectNewRecordWindow("event", "editing a series", "scope=all");
 								}
 								if (screen === "Calendar") {
 									// A reminder on the grid is not read-only: its panel offers the
@@ -5856,23 +5825,8 @@ if (!app.requestSingleInstanceLock()) {
 								for (const walk of walks) {
 									const before = (await inMain(`window.__recordsChanged`)) as number;
 									await inMain(`window.juno.window.openNewRecord(${JSON.stringify(walk.kind)}, ${walk.prefill})`);
-									let child = getNewRecordWindow();
-									for (let waited = 0; waited < 5000 && !child; waited += 250) {
-										await pause(250);
-										child = getNewRecordWindow();
-									}
-									if (!child) throw new Error(`Smoke: the new ${walk.kind} window did not open`);
+									const child = await openedRecordWindow(`new ${walk.kind}`);
 									const contents = child.webContents;
-									contents.on("console-message", (event) => {
-										if (event.level === "warning" || event.level === "error") {
-											console.error(`renderer: ${event.message}`);
-										}
-									});
-									if (contents.isLoading()) {
-										await new Promise<void>((resolve) => contents.once("did-finish-load", () => resolve()));
-									}
-									await pause(900);
-									front(child);
 
 									for (const theme of ["light", "dark"] as const) {
 										nativeTheme.themeSource = theme;
@@ -5899,6 +5853,106 @@ if (!app.requestSingleInstanceLock()) {
 									const after = (await inMain(`window.__recordsChanged`)) as number;
 									if (after <= before) throw new Error(`Smoke: saving a new ${walk.kind} did not tell the screen behind it`);
 									console.log(`SMOKE_DEMO new-${walk.kind}=ok`);
+								}
+
+								// The same window editing (decision 109): opened on what the walks
+								// above made, photographed, changed and saved, and read back.
+								const idOf = async (code: string) => (await inMain(code)) as string;
+								const day = (offset: number) => new Date(Date.now() + offset * 86400000).toISOString().slice(0, 10);
+								const series = `window.juno.calendar.list({ from: ${JSON.stringify(day(-2))}, to: ${JSON.stringify(day(20))}, includeReminders: false, includeDeadlines: false }).then((items) => items.filter((item) => item.title.startsWith("Smoke workshop")))`;
+								const eventId = await idOf(`${series}.then((items) => items[0].eventId)`);
+								const second = await idOf(`${series}.then((items) => items[1].occurrenceStartLocal)`);
+								const clientToEdit = await idOf(`window.juno.clients.list({ search: "Smoke client" }).then((rows) => rows[0].id)`);
+								const projectToEdit = await idOf(`window.juno.projects.list().then((rows) => rows.find((row) => row.name === "Smoke table").id)`);
+								const named = `
+									const named = (name) => document.querySelector("[aria-label=" + JSON.stringify(name) + "]");
+									const set = (el, value) => {
+										if (!el) throw new Error("no field");
+										Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(el, value);
+										el.dispatchEvent(new Event("input", { bubbles: true }));
+									};
+									const heading = () => document.querySelector("header h1").textContent;
+								`;
+								type Edit = { name: string; kind: string; prefill: Record<string, string>; fill: string; check: string };
+								const edits: Edit[] = [
+									{
+										name: "event",
+										kind: "event",
+										prefill: { editId: eventId, scope: "all" },
+										fill: `
+											if (heading() !== "Edit all occurrences") return "the heading is " + heading();
+											if (named("Kind")) return "editing offers the switch to a reminder";
+											if (named("Title").value !== "Smoke workshop") return "the title was not filled in";
+											if (named("Location").value !== "Kerkstraat 1, 9000 Gent") return "the location was not filled in";
+											if (!named("Weekdays")) return "no weekday picker";
+											set(named("Title"), "Smoke workshop, edited");
+										`,
+										check: `window.juno.calendar.get(${JSON.stringify(eventId)}).then((event) => event.title === "Smoke workshop, edited" && event.rrule.includes("WEEKLY") && event.location === "Kerkstraat 1, 9000 Gent" ? "ok" : "the series was not saved as edited")`,
+									},
+									{
+										name: "occurrence",
+										kind: "event",
+										prefill: { editId: eventId, scope: "this", occurrence: second },
+										fill: `
+											if (heading() !== "Edit this occurrence") return "the heading is " + heading();
+											if (!named("Repeat").disabled) return "one occurrence can change the repeat";
+											set(named("Title"), "Smoke workshop, one day");
+										`,
+										check: `${series}.then((items) => items.filter((item) => item.title === "Smoke workshop, one day").length === 1 && items[0].title === "Smoke workshop, edited" ? "ok" : "one occurrence was not edited alone")`,
+									},
+									{
+										name: "client",
+										kind: "client",
+										prefill: { editId: clientToEdit },
+										fill: `
+											if (heading() !== "Edit client") return "the heading is " + heading();
+											if (control("Name").value !== "Smoke client") return "the name was not filled in";
+											put("Website", "https://client.test");
+										`,
+										check: `window.juno.clients.get(${JSON.stringify(clientToEdit)}).then((client) => client.website === "https://client.test" && client.vatNumber === "BE0123456789" && client.notes === "Prefers email." ? "ok" : "the client was not saved as edited")`,
+									},
+									{
+										name: "project",
+										kind: "project",
+										prefill: { editId: projectToEdit },
+										fill: `
+											if (heading() !== "Edit project") return "the heading is " + heading();
+											if (control("Due date").value !== "2026-11-14") return "the due date was not filled in";
+											put("Agreed value", "1250,50");
+											put("Estimated hours", "14");
+										`,
+										check: `window.juno.projects.get(${JSON.stringify(projectToEdit)}).then((project) => project.agreedValueCents === 125050 && project.estimatedMinutes === 840 && project.dueOn === "2026-11-14" ? "ok" : "the project was not saved as edited")`,
+									},
+								];
+
+								for (const edit of edits) {
+									const before = (await inMain(`window.__recordsChanged`)) as number;
+									await inMain(`window.juno.window.openNewRecord(${JSON.stringify(edit.kind)}, ${JSON.stringify(edit.prefill)})`);
+									const child = await openedRecordWindow(`edit ${edit.name}`);
+									const contents = child.webContents;
+									const filled = (await contents.executeJavaScript(
+										`(async () => { ${fillHelpers} ${named} ${edit.fill} return "ok"; })()`,
+									)) as string;
+									if (filled !== "ok") throw new Error(`Smoke: edit ${edit.name} window: ${filled}`);
+									await pause(200);
+									for (const theme of ["light", "dark"] as const) {
+										nativeTheme.themeSource = theme;
+										await contents.executeJavaScript(
+											`document.documentElement.setAttribute("data-theme", ${JSON.stringify(theme)})`,
+										);
+										await pause(350);
+										writeFileSync(joinPath(shotDir, `edit-${edit.name}-${theme}.png`), (await capture(contents)).toPNG());
+									}
+									await contents.executeJavaScript(`(() => { ${fillHelpers} press("Save"); })()`);
+									for (let waited = 0; waited < 6000 && getNewRecordWindow(); waited += 250) await pause(250);
+									if (getNewRecordWindow()) throw new Error(`Smoke: the edit ${edit.name} window did not close after saving`);
+									await pause(300);
+									const checked = (await inMain(edit.check)) as string;
+									if (checked !== "ok") throw new Error(`Smoke: edit ${edit.name} window: ${checked}`);
+									if (((await inMain(`window.__recordsChanged`)) as number) <= before) {
+										throw new Error(`Smoke: saving an edited ${edit.name} did not tell the screen behind it`);
+									}
+									console.log(`SMOKE_DEMO edit-${edit.name}=ok`);
 								}
 								nativeTheme.themeSource = "system";
 							}

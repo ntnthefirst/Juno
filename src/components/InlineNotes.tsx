@@ -3,7 +3,11 @@ import { MarkdownEditor } from "./MarkdownEditor";
 import { messageOf } from "../lib/errors";
 
 type InlineNotesProps = {
-	/** What is stored now. Read once, when the editor mounts; key the component by record to start over. */
+	/**
+	 * What is stored now. A change made elsewhere, such as in the edit window,
+	 * is taken in while nothing typed here is waiting. Key the component by
+	 * record to start over.
+	 */
 	notes: string | null;
 	/** Writes the notes through the record's own service. Null clears them. */
 	save: (notes: string | null) => Promise<unknown>;
@@ -48,6 +52,14 @@ export function InlineNotes({ notes, save, ariaLabel, placeholder, rows = 14, to
 	useLayoutEffect(() => {
 		saveRef.current = save;
 	});
+
+	// The record was edited somewhere else and read again.
+	useEffect(() => {
+		const next = notes ?? "";
+		if (next === storedRef.current || pendingRef.current !== null) return;
+		storedRef.current = next;
+		setText(next);
+	}, [notes]);
 
 	useEffect(() => {
 		function flush() {

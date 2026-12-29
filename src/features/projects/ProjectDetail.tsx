@@ -26,8 +26,8 @@ import { RecordLink } from "../../components/RecordLink";
 import { requestOpenClient } from "../../lib/open-client";
 import { COMBOS, matchesCombo } from "../../lib/shortcuts";
 import { addDays, todayIso } from "../calendar/dates";
-import { openNewRecord } from "../../lib/new-record";
-import { editScheduleForm, type ScheduleForm } from "../calendar/schedule-form";
+import { openEditRecord, openNewRecord } from "../../lib/new-record";
+import { editScheduled } from "../calendar/schedule-edit";
 import { scheduleRows, type ScheduleRow } from "../calendar/schedule-rows";
 import { DocumentsPanel } from "../documents/DocumentsPanel";
 import type { DocumentTakeoverRequest } from "../documents/DocumentTakeover";
@@ -61,9 +61,6 @@ type ProjectDetailProps = {
 	onBack: () => void;
 	/** The list behind this has to read again: a name, a status or a cover changed. */
 	onChanged: () => void;
-	onEdit: (project: Project) => void;
-	/** A date or a reminder is a form, so the screen draws it as a page. */
-	onSchedule: (form: ScheduleForm) => void;
 	/** A document asked for from elsewhere, previewed on the Documents tab once it is in. */
 	openDocumentId?: string | null;
 	onOpenedDocument?: () => void;
@@ -119,8 +116,6 @@ export function ProjectDetail({
 	onTabChange,
 	onBack,
 	onChanged,
-	onEdit,
-	onSchedule,
 	openDocumentId = null,
 	onOpenedDocument,
 	onDocumentTakeover,
@@ -263,10 +258,9 @@ export function ProjectDetail({
 		void opening.catch((cause: unknown) => setNotice(messageOf(cause)));
 	}
 
-	/** An event linked to the project opens in the same form page its Calendar tab uses. */
+	/** An event linked to the project opens the same window its Calendar tab does. */
 	function openEvent(id: string) {
-		editScheduleForm({ kind: "event", id })
-			.then(onSchedule)
+		editScheduled({ kind: "event", id })
 			.catch((cause: unknown) => setNotice(messageOf(cause)));
 	}
 
@@ -533,7 +527,6 @@ export function ProjectDetail({
 						projectId={current.id}
 						version={tick}
 						onAddEvent={addEvent}
-						onOpenForm={onSchedule}
 					/>
 				) : (
 					<>
@@ -553,7 +546,7 @@ export function ProjectDetail({
 										type="button"
 										aria-label="Edit project details"
 										title="Edit project details"
-										onClick={() => onEdit(current)}
+										onClick={() => openEditRecord("project", current.id)}
 										className="flex h-8 w-8 items-center justify-center rounded-[var(--radius-md)] text-[var(--ink-muted)] transition-[color,background-color,transform] duration-[var(--duration-fast)] ease-[var(--ease)] active:scale-90 hover:bg-[var(--hover)] hover:text-[var(--ink)]"
 									>
 										<Icon name="edit" size={16} />

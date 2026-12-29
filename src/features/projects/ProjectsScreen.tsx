@@ -13,13 +13,9 @@ import { useListSelection } from "../../lib/use-list-selection";
 import { clearPending, peekPending } from "../../lib/open-entity";
 import { messageOf } from "../../lib/errors";
 import { useRecentTouch } from "../../lib/use-recent-touch";
-import { ScheduleFormPage } from "../calendar/ScheduleFormPage";
-import { scheduleFormLabel, type ScheduleForm } from "../calendar/schedule-form";
-import { editReminder } from "../reminders/reminder-editor";
 import { DocumentTakeover } from "../documents/DocumentTakeover";
 import { takeoverLabel, type DocumentTakeoverRequest } from "../documents/takeover";
 import { ProjectDetail, type ProjectTab } from "./ProjectDetail";
-import { ProjectForm } from "./ProjectForm";
 import { ProjectGrid } from "./ProjectGrid";
 import { ProjectTable } from "./ProjectTable";
 import { TimeEntryFormPage } from "./TimeEntryFormPage";
@@ -91,8 +87,6 @@ export function ProjectsScreen() {
 	}, []);
 	useRecentTouch("project", selectedId);
 	const [detailVersion, setDetailVersion] = useState(0);
-	const [editing, setEditing] = useState<Project | null>(null);
-	const [scheduleForm, setScheduleForm] = useState<Extract<ScheduleForm, { kind: "event" }> | null>(null);
 	// A time entry is a form too: null is closed, an entry of null is a new one.
 	const [timeForm, setTimeForm] = useState<{ entry: TimeEntry | null } | null>(null);
 	// A request from elsewhere may name the Documents tab and a document to preview there.
@@ -185,19 +179,11 @@ export function ProjectsScreen() {
 		}
 	}
 
-	function saved(project: Project) {
-		setEditing(null);
-		setSelectedId(project.id);
-		setSelectedName(project.name);
-		setDetailVersion((version) => version + 1);
-		refreshList();
-	}
-
 	// Escape backs out of the open record, same as a FormPage, but only when
 	// nothing floats above it: a dialog on top handles Escape itself, and
 	// without this guard both would fire.
 	useEffect(() => {
-		if (selectedId === null || editing !== null || scheduleForm !== null || timeForm !== null || documentPage) return;
+		if (selectedId === null || timeForm !== null || documentPage) return;
 		function onKey(event: KeyboardEvent) {
 			if (event.key !== "Escape" || event.defaultPrevented) return;
 			// A side panel or a file preview inside the record closes first. Their
@@ -207,7 +193,7 @@ export function ProjectsScreen() {
 		}
 		window.addEventListener("keydown", onKey);
 		return () => window.removeEventListener("keydown", onKey);
-	}, [selectedId, editing, scheduleForm, timeForm, documentPage, clearSelection]);
+	}, [selectedId, timeForm, documentPage, clearSelection]);
 
 	const rows = load.status === "ready" ? load.rows : null;
 	const needle = term.trim().toLowerCase();
@@ -273,43 +259,22 @@ export function ProjectsScreen() {
 	}
 
 	usePublishBreadcrumb(
-		editing !== null
+		selectedId !== null && documentPage !== null
 			? [
-					{ label: "Projects", onSelect: () => setEditing(null) },
-					{ label: "Edit project" },
+					{ label: "Projects", onSelect: clearSelection },
+					{ label: selectedName ?? "Project", onSelect: () => setDocumentPage(null) },
+					{ label: takeoverLabel(documentPage) },
 				]
-			: selectedId !== null && documentPage !== null
-				? [
-						{ label: "Projects", onSelect: clearSelection },
-						{ label: selectedName ?? "Project", onSelect: () => setDocumentPage(null) },
-						{ label: takeoverLabel(documentPage) },
-					]
-				: selectedId !== null && timeForm !== null
+			: selectedId !== null && timeForm !== null
 				? [
 						{ label: "Projects", onSelect: clearSelection },
 						{ label: selectedName ?? "Project", onSelect: () => setTimeForm(null) },
 						{ label: timeForm.entry ? "Edit time entry" : "Add time entry" },
 					]
-				: selectedId !== null && scheduleForm !== null
-				? [
-						{ label: "Projects", onSelect: clearSelection },
-						{ label: selectedName ?? "Project", onSelect: () => setScheduleForm(null) },
-						{ label: scheduleFormLabel(scheduleForm) },
-					]
 				: selectedId !== null
 					? [{ label: "Projects", onSelect: clearSelection }, { label: selectedName ?? "Project" }]
 					: [],
 	);
-
-	if (editing !== null) {
-		return (
-			<ProjectForm
-				project={editing}
-				onClose={() => setEditing(null)}
-				onSaved={saved}
-			/>
-		);
-	}
 
 	if (selectedId !== null && documentPage) {
 		return (
@@ -345,21 +310,6 @@ export function ProjectsScreen() {
 		);
 	}
 
-	if (selectedId !== null && scheduleForm !== null) {
-		return (
-			<ScheduleFormPage
-				form={scheduleForm}
-				backLabel="Project"
-				onClose={() => setScheduleForm(null)}
-				onSaved={() => {
-					setScheduleForm(null);
-					setTab("calendar");
-					setDetailVersion((version) => version + 1);
-				}}
-			/>
-		);
-	}
-
 	if (selectedId !== null) {
 		return (
 			<>
@@ -371,12 +321,6 @@ export function ProjectsScreen() {
 					onTabChange={setTab}
 					onBack={clearSelection}
 					onChanged={refreshList}
-					onEdit={(project) => setEditing(project)}
-					onSchedule={(next) => {
-						// A reminder is edited in its popup, over this record; a date takes the page.
-						if (next.kind === "reminder") editReminder(next.reminder, () => setDetailVersion((version) => version + 1));
-						else setScheduleForm(next);
-					}}
 					openDocumentId={openDocumentId}
 					onOpenedDocument={() => setOpenDocumentId(null)}
 					onDocumentTakeover={setDocumentPage}

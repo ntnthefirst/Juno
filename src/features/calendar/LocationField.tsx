@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { AddressCandidate, LocationSuggestion } from "@shared/types";
+import { Icon } from "../../components/Icon";
 import { messageOf } from "../../lib/errors";
 
 type LocationFieldProps = {
@@ -13,9 +14,6 @@ const SOURCE_LABEL: Record<LocationSuggestion["source"], string> = {
 	client: "Client",
 	recent: "Used before",
 };
-
-const CONTROL =
-	"h-10 w-full rounded-[var(--radius-sm)] border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-base text-[var(--ink)] placeholder:text-[var(--ink-faint)] focus:border-[var(--focus)] focus:shadow-[inset_0_0_0_1px_var(--focus)]";
 
 const OPTION =
 	"flex w-full items-center gap-2 rounded-[var(--radius-sm)] px-2 py-1.5 text-left text-dense transition-colors duration-[var(--duration-fast)] ease-[var(--ease)] hover:bg-[var(--accent-soft)]";
@@ -104,6 +102,10 @@ export function LocationField({ value, onChange }: LocationFieldProps) {
 		<div
 			ref={containerRef}
 			className="relative"
+			onBlur={(event) => {
+				// Tabbing on to the date leaves the card behind, or it covers the fields below.
+				if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+			}}
 			onKeyDown={(event) => {
 				// Escape closes the suggestions and nothing else. Left alone, the page
 				// around the field reads it as leaving the form.
@@ -112,24 +114,28 @@ export function LocationField({ value, onChange }: LocationFieldProps) {
 				setOpen(false);
 			}}
 		>
-			<label htmlFor={id} className="mb-1.5 block text-sm font-[var(--weight-medium)] text-[var(--ink)]">
-				Location
+			<label
+				htmlFor={id}
+				className="flex h-9 items-center gap-2 rounded-[var(--radius-sm)] border border-[var(--line-strong)] bg-[var(--surface)] pr-2.5 pl-3 focus-within:border-[var(--focus)] focus-within:shadow-[inset_0_0_0_1px_var(--focus)]"
+			>
+				<Icon name="address" className="flex-none" />
+				<input
+					id={id}
+					type="text"
+					aria-label="Location"
+					value={value}
+					onFocus={() => setOpen(true)}
+					onChange={(event) => {
+						setText(event.target.value);
+						setOpen(true);
+					}}
+					placeholder="Add a location"
+					className="min-w-0 flex-1 bg-transparent text-base text-[var(--ink)] outline-none placeholder:text-[var(--ink-faint)]"
+					role="combobox"
+					aria-expanded={showCard}
+					aria-autocomplete="list"
+				/>
 			</label>
-			<input
-				id={id}
-				type="text"
-				value={value}
-				onFocus={() => setOpen(true)}
-				onChange={(event) => {
-					setText(event.target.value);
-					setOpen(true);
-				}}
-				placeholder="An address, or wherever this actually happens"
-				className={CONTROL}
-				role="combobox"
-				aria-expanded={showCard}
-				aria-autocomplete="list"
-			/>
 
 			{showCard ? (
 				<div

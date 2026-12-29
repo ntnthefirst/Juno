@@ -10,11 +10,10 @@ import type {
 	ClientSummary,
 	Contact,
 	DocumentRecord,
-	Project,
 } from "@shared/types";
 import type { Crumb } from "../../app/breadcrumb-context";
 import { usePublishBreadcrumb } from "../../app/breadcrumb-context";
-import { openNewRecord, useRecordsChanged } from "../../lib/new-record";
+import { openEditRecord, openNewRecord, useRecordsChanged } from "../../lib/new-record";
 import { ListSearchBar } from "../../components/ListSearchBar";
 import { ClientFilters } from "./ClientFilters";
 import { StatusSwitch } from "./StatusSwitch";
@@ -32,9 +31,6 @@ import { contextMenuFor } from "../../lib/native-menu";
 import { ComposePage, type ComposeSeed } from "../mail/ComposePage";
 import { ClientAddressPanel } from "./ClientAddressPanel";
 import { StatusBadge } from "../../components/StatusBadge";
-import { ScheduleFormPage } from "../calendar/ScheduleFormPage";
-import { scheduleFormLabel, type ScheduleForm } from "../calendar/schedule-form";
-import { editReminder } from "../reminders/reminder-editor";
 import { ClientDetail, type TabId } from "./ClientDetail";
 import {
 	applyView,
@@ -53,12 +49,10 @@ import { CheckList, RangeField } from "./ColumnFilters";
 import { DocumentTakeover } from "../documents/DocumentTakeover";
 import { takeoverLabel, type DocumentTakeoverRequest } from "../documents/takeover";
 import { ClientEmailPanel } from "./ClientEmailPanel";
-import { ClientForm } from "./ClientForm";
 import { ClientNotePanel } from "./ClientNotePanel";
 import { ClientLinkPanel } from "./ClientLinkPanel";
 import { ClientPhonePanel } from "./ClientPhonePanel";
 import { ContactForm } from "./ContactForm";
-import { ProjectForm } from "../projects/ProjectForm";
 import { useRecentTouch } from "../../lib/use-recent-touch";
 import { clientRows, readClientRows } from "./client-rows";
 import { useGradualCount } from "../../lib/use-gradual-count";
@@ -83,9 +77,8 @@ export function ClientsScreen() {
 	// request, and is cleared once this screen has taken it.
 	const [selectedId, setSelectedId] = useState<string | null>(() => peekPendingClient()?.id ?? null);
 	// Held alongside the id so the title bar has a name to show the moment a row
-	// is clicked, with no fetch and no flash of a stale label. A save that
-	// renames the client corrects it through `saved`, which is the only other
-	// place the full row comes back from the main process.
+	// is clicked, with no fetch and no flash of a stale label. A rename in the
+	// edit window is read back with the list.
 	const [selectedName, setSelectedName] = useState<string | null>(() => peekPendingClient()?.name ?? null);
 	// Taken once it is read: left waiting, it opened again when the screen
 	// was brought up afresh from the rail.
@@ -96,13 +89,10 @@ export function ClientsScreen() {
 	useRecentTouch("client", selectedId);
 	const [detailVersion, setDetailVersion] = useState(0);
 	const bumpDetail = () => setDetailVersion((current) => current + 1);
-	const [form, setForm] = useState<{ client: Client } | null>(null);
 	// Contacts and projects belong to the open client, and they are filled in on
 	// a page of their own, so the state sits here rather than in the detail pane
 	// that is too narrow to hold one.
 	const [contactForm, setContactForm] = useState<{ contact: Contact | null } | null>(null);
-	const [projectForm, setProjectForm] = useState<{ project: Project } | null>(null);
-	const [scheduleForm, setScheduleForm] = useState<Extract<ScheduleForm, { kind: "event" }> | null>(null);
 	// Signing, sending or writing a page takes the screen. Coming back from it
 	// lands on the Documents tab, where it was started from.
 	const [documentPage, setDocumentPage] = useState<DocumentTakeoverRequest | null>(null);
@@ -180,10 +170,17 @@ export function ClientsScreen() {
 			.catch((error: unknown) => setLoad({ status: "error", message: messageOf(error) }));
 	}, [fetchRows]);
 
-	// A new-record window saved something: the list and the open client read again.
+	// A small window saved something: the list and the open client read again.
 	useRecordsChanged(() => {
 		refreshList();
 		bumpDetail();
+		if (selectedId === null) return;
+		window.juno.clients
+			.get(selectedId)
+			.then((client) => {
+				if (client) setSelectedName(client.name);
+			})
+			.catch(() => undefined);
 	});
 
 	const dismissUndo = useCallback(() => setDeleted(null), []);
@@ -202,17 +199,6 @@ export function ClientsScreen() {
 		setSelectedName(null);
 	}
 
-	function saved(client: Client) {
-		setForm(null);
-		setSelectedId(client.id);
-		// A save is the other place a name can change, so the title bar picks up
-		// a rename here rather than waiting on the detail pane to report one.
-		setSelectedName(client.name);
-		// Remounts the detail pane, which is how it picks up an edit made here.
-		setDetailVersion((version) => version + 1);
-		refreshList();
-	}
-
 	async function remove(client: Client) {
 		try {
 			const removed = await window.juno.clients.remove(client.id);
@@ -224,18 +210,9 @@ export function ClientsScreen() {
 		}
 	}
 
-	// The list's own context menu offers Edit and Delete straight off a row,
-	// without opening the client first, so both fetch the full record on demand:
-	// a ClientSummary row has none of the fields the form or the toast need.
-	async function editRow(row: ClientSummary) {
-		try {
-			const client = await window.juno.clients.get(row.id);
-			if (client) setForm({ client });
-		} catch (error: unknown) {
-			setLoad({ status: "error", message: messageOf(error) });
-		}
-	}
-
+	// The list's own context menu offers Delete straight off a row, without
+	// opening the client first, so it fetches the full record on demand: a
+	// ClientSummary row has none of the fields the toast needs.
 	async function deleteRow(row: ClientSummary) {
 		try {
 			const client = await window.juno.clients.get(row.id);
@@ -336,29 +313,11 @@ export function ClientsScreen() {
 	const clientCrumb: Crumb = { label: "Clients", onSelect: backToList };
 
 	let trail: Crumb[] = [];
-	if (form) {
-		trail = [
-			clientCrumb,
-			{ label: selectedName ?? form.client.name, onSelect: () => setForm(null) },
-			{ label: "Edit client" },
-		];
-	} else if (contactForm && selectedId) {
+	if (contactForm && selectedId) {
 		trail = [
 			clientCrumb,
 			{ label: selectedName ?? "Client", onSelect: () => setContactForm(null) },
 			{ label: contactForm.contact ? "Edit contact" : "New contact" },
-		];
-	} else if (projectForm && selectedId) {
-		trail = [
-			clientCrumb,
-			{ label: selectedName ?? "Client", onSelect: () => setProjectForm(null) },
-			{ label: "Edit project" },
-		];
-	} else if (scheduleForm && selectedId) {
-		trail = [
-			clientCrumb,
-			{ label: selectedName ?? "Client", onSelect: () => setScheduleForm(null) },
-			{ label: scheduleFormLabel(scheduleForm) },
 		];
 	} else if (documentPage && selectedId) {
 		trail = [
@@ -380,7 +339,7 @@ export function ClientsScreen() {
 		function onKey(event: KeyboardEvent) {
 			if (event.key !== "Escape" || event.defaultPrevented) return;
 			if (selectedId === null) return;
-			if (form || contactForm || projectForm || scheduleForm || documentPage) return;
+			if (contactForm || documentPage) return;
 			if (emailPanel || phonePanel || linkPanel || addressPanel || notePanel) return;
 			// A file preview or the add files flow on the Documents tab closes first.
 			if (findShown("[role='dialog'], [data-full-preview], [data-add-files]")) return;
@@ -388,7 +347,7 @@ export function ClientsScreen() {
 		}
 		window.addEventListener("keydown", onKey);
 		return () => window.removeEventListener("keydown", onKey);
-	}, [selectedId, form, contactForm, projectForm, scheduleForm, documentPage, emailPanel, phonePanel, linkPanel, addressPanel, notePanel]);
+	}, [selectedId, contactForm, documentPage, emailPanel, phonePanel, linkPanel, addressPanel, notePanel]);
 
 	if (compose) {
 		return (
@@ -407,12 +366,6 @@ export function ClientsScreen() {
 		);
 	}
 
-	// The form takes the screen rather than covering it. Nothing in the list
-	// behind it is worth reading while a client is being filled in.
-	if (form) {
-		return <ClientForm client={form.client} onClose={() => setForm(null)} onSaved={saved} />;
-	}
-
 	if (contactForm && selectedId) {
 		return (
 			<ContactForm
@@ -421,35 +374,6 @@ export function ClientsScreen() {
 				onClose={() => setContactForm(null)}
 				onSaved={() => {
 					setContactForm(null);
-					bumpDetail();
-				}}
-			/>
-		);
-	}
-
-	if (scheduleForm && selectedId) {
-		return (
-			<ScheduleFormPage
-				form={scheduleForm}
-				backLabel="Client"
-				onClose={() => setScheduleForm(null)}
-				onSaved={() => {
-					setScheduleForm(null);
-					bumpDetail();
-				}}
-			/>
-		);
-	}
-
-	if (projectForm && selectedId) {
-		return (
-			<ProjectForm
-				lockedClientId={selectedId}
-				backLabel="Client"
-				project={projectForm.project}
-				onClose={() => setProjectForm(null)}
-				onSaved={() => {
-					setProjectForm(null);
 					bumpDetail();
 				}}
 			/>
@@ -486,7 +410,6 @@ export function ClientsScreen() {
 							key={selectedId}
 							version={detailVersion}
 							clientId={selectedId}
-							onEdit={(client) => setForm({ client })}
 							onDelete={(client) => void remove(client)}
 							onSendMail={(client) => void startMail(client.id)}
 							onMailTo={(address) => setCompose({ clientId: selectedId, to: [{ name: null, address }] })}
@@ -496,12 +419,6 @@ export function ClientsScreen() {
 								bumpDetail();
 							}}
 							onEditContact={(contact) => setContactForm({ contact })}
-							onEditProject={(project) => setProjectForm({ project })}
-							onSchedule={(next) => {
-								// A reminder is edited in its popup, over this record; a date takes the page.
-								if (next.kind === "reminder") editReminder(next.reminder, bumpDetail);
-								else setScheduleForm(next);
-							}}
 							onEditEmail={(email) => setEmailPanel({ email })}
 							onEditPhone={(phone) => setPhonePanel({ phone })}
 							onEditLink={(link) => setLinkPanel({ link })}
@@ -643,7 +560,7 @@ export function ClientsScreen() {
 						view={view}
 						onView={setView}
 						onSelect={selectRow}
-						onEdit={(row) => void editRow(row)}
+						onEdit={(row) => openEditRecord("client", row.id)}
 						onAddNote={(row) => setNotePanel({ clientId: row.id, note: null })}
 						onDelete={(row) => void deleteRow(row)}
 						onNewProject={(row) => openNewRecord("project", { clientId: row.id })}

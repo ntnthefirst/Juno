@@ -2,14 +2,12 @@ import { TitleBarSlot } from "../../app/TitleBarSlot";
 import { Segmented } from "../../components/Segmented";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type {
-	CalendarEvent,
 	CalendarItem,
 	CalendarOccurrence,
 	CalendarReminderItem,
 	CalendarScope,
 	CalendarSubscription,
 	NewRecordPrefill,
-	Project,
 	Reminder,
 } from "@shared/types";
 import { Button } from "../../components/Button";
@@ -18,10 +16,9 @@ import { IconButton } from "../../components/IconButton";
 import { MenuButton, type MenuItem } from "../../components/Menu";
 import { Toast } from "../../components/Toast";
 import { messageOf } from "../../lib/errors";
-import { openNewRecord, useRecordsChanged } from "../../lib/new-record";
+import { openEditRecord, openNewRecord, useRecordsChanged } from "../../lib/new-record";
 import { clearPending, peekPending } from "../../lib/open-entity";
 import { useLiveScreenAction, useScreenAction, type ScreenAction } from "../../lib/screen-actions";
-import { ProjectForm } from "../projects/ProjectForm";
 import { editReminder } from "../reminders/reminder-editor";
 import { SnoozeDialog } from "../reminders/SnoozeDialog";
 import { AgendaView } from "./AgendaView";
@@ -43,7 +40,6 @@ import {
 	type ViewKind,
 } from "./dates";
 import { EventDetail } from "./EventDetail";
-import { EventForm } from "./EventForm";
 import { placeItems } from "./format";
 import { MonthView } from "./MonthView";
 import { PageSlide } from "./PageSlide";
@@ -58,12 +54,6 @@ type Load =
 	// draws new dates over old items, or old dates while the new ones load.
 	| { status: "ready"; items: CalendarItem[]; view: ViewKind; anchor: string; dates: string[] }
 	| { status: "error"; message: string };
-
-type FormState = {
-	event: CalendarEvent;
-	occurrence: CalendarOccurrence | null;
-	scope: CalendarScope;
-};
 
 /** What the Undo toast does. Deleting an event, a reminder or a deadline each undo differently. */
 type Undo = { message: string; run: () => Promise<unknown> };
@@ -122,11 +112,9 @@ export function CalendarScreen() {
 			: { status: "loading" };
 	});
 	const [version, setVersion] = useState(0);
-	const [form, setForm] = useState<FormState | null>(null);
 	const [detail, setDetail] = useState<CalendarItem | null>(null);
 	const [question, setQuestion] = useState<ScopeQuestion | null>(null);
 	const [undo, setUndo] = useState<Undo | null>(null);
-	const [projectForm, setProjectForm] = useState<Project | null>(null);
 	const [snoozing, setSnoozing] = useState<Reminder | null>(null);
 	const [warnings, setWarnings] = useState<string[] | null>(null);
 	const [notice, setNotice] = useState<string | null>(null);
@@ -250,7 +238,7 @@ export function CalendarScreen() {
 	}, [requested]);
 
 	const refresh = useCallback(() => setVersion((v) => v + 1), []);
-	// A new-record window saved something, so the grid reads again.
+	// A small window saved something, so the grid reads again.
 	useRecordsChanged(refresh);
 	// Settings closing may have added, changed or removed a subscription.
 	useEffect(() => window.juno.window.onChildClosed(() => refresh()), [refresh]);
@@ -319,23 +307,19 @@ export function CalendarScreen() {
 		openNewRecord("event", prefill);
 	}
 
+	/** A repeating event is asked about first, and the window edits that answer (decision 109). */
 	async function editEvent(item: CalendarOccurrence) {
 		setDetail(null);
-		let event: CalendarEvent | null;
 		try {
-			event = await window.juno.calendar.get(item.eventId);
+			if (!(await window.juno.calendar.get(item.eventId))) throw new Error("That event no longer exists.");
 		} catch (cause: unknown) {
 			setNotice(messageOf(cause));
-			return;
-		}
-		if (!event) {
-			setNotice("That event no longer exists.");
 			refresh();
 			return;
 		}
 		withScope(item, "edit", (scope) => {
 			setQuestion(null);
-			setForm({ event, occurrence: item, scope });
+			openEditRecord("event", item.eventId, { scope, occurrence: item.occurrenceStartLocal });
 		});
 	}
 
@@ -371,9 +355,8 @@ export function CalendarScreen() {
 				if (!reminder) throw new Error("That reminder no longer exists.");
 				editReminder(reminder, refresh);
 			} else {
-				const project = await window.juno.projects.get(item.projectId);
-				if (!project) throw new Error("That project no longer exists.");
-				setProjectForm(project);
+				if (!(await window.juno.projects.get(item.projectId))) throw new Error("That project no longer exists.");
+				openEditRecord("project", item.projectId);
 			}
 		} catch (cause: unknown) {
 			setNotice(messageOf(cause));
@@ -541,38 +524,6 @@ export function CalendarScreen() {
 				: view === "week"
 					? weekLabel(anchor)
 					: `${formatDayShort(from)} to ${formatDayShort(to)} ${to.slice(0, 4)}`;
-
-	if (projectForm) {
-		return (
-			<ProjectForm
-				project={projectForm}
-				backLabel="Calendar"
-				onClose={() => setProjectForm(null)}
-				onSaved={() => {
-					setProjectForm(null);
-					refresh();
-				}}
-			/>
-		);
-	}
-
-	// The form replaces the calendar rather than covering it. There is nothing
-	// behind it worth reading while filling it in, and a month grid seen through
-	// a dimmed overlay is just a month grid you cannot click.
-	if (form) {
-		return (
-			<EventForm
-				event={form.event}
-				occurrence={form.occurrence}
-				scope={form.scope}
-				onClose={() => setForm(null)}
-				onSaved={() => {
-					setForm(null);
-					refresh();
-				}}
-			/>
-		);
-	}
 
 	const overflowItems: MenuItem[] = [
 		{ id: "import", label: "Import", icon: "import", onSelect: () => void importIcs() },

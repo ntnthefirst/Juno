@@ -3,10 +3,8 @@ import { Field } from "../../components/Field";
 import { Select } from "../../components/Select";
 import { dateOf } from "./dates";
 import {
-	DEFAULT_STATE,
 	describeState,
 	WEEKDAYS,
-	type Frequency,
 	type RecurrenceState,
 	type Weekday,
 } from "./recurrence";
@@ -26,35 +24,22 @@ type RecurrenceEditorProps = {
 	/** The event's start, which the rule is anchored to. */
 	startLocal: string;
 	disabled?: boolean;
-	error?: string | null;
 };
-
-const FREQUENCIES: { value: string; label: string }[] = [
-	{ value: "none", label: "Does not repeat" },
-	{ value: "DAILY", label: "Daily" },
-	{ value: "WEEKLY", label: "Weekly" },
-	{ value: "MONTHLY", label: "Monthly" },
-	{ value: "YEARLY", label: "Yearly" },
-	{ value: "custom", label: "Custom rule" },
-];
 
 const CONTROL =
 	"h-10 w-full rounded-[var(--radius-sm)] border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-base text-[var(--ink)] focus:border-[var(--focus)] focus:shadow-[inset_0_0_0_1px_var(--focus)] disabled:opacity-50";
 
-export function RecurrenceEditor({ value, onChange, startLocal, disabled = false, error }: RecurrenceEditorProps) {
+/**
+ * The rest of a repeat rule, under the select that says how often: how many,
+ * on which days, and when it stops. Nothing is drawn for a rule of "none".
+ */
+export function RecurrenceEditor({ value, onChange, startLocal, disabled = false }: RecurrenceEditorProps) {
 	const id = useId();
-	const selected = value.mode === "builder" ? value.state.freq : value.mode;
 	const state = value.mode === "builder" ? value.state : null;
 
 	function setState(patch: Partial<RecurrenceState>) {
 		if (!state) return;
 		onChange({ mode: "builder", state: { ...state, ...patch } });
-	}
-
-	function chooseFrequency(next: string) {
-		if (next === "none") onChange({ mode: "none" });
-		else if (next === "custom") onChange({ mode: "custom", rrule: "" });
-		else onChange({ mode: "builder", state: { ...(state ?? DEFAULT_STATE), freq: next as Frequency } });
 	}
 
 	function toggleWeekday(day: Weekday) {
@@ -63,13 +48,13 @@ export function RecurrenceEditor({ value, onChange, startLocal, disabled = false
 		setState({ weekdays: has ? state.weekdays.filter((d) => d !== day) : [...state.weekdays, day] });
 	}
 
+	if (value.mode === "none") return null;
+
 	const unit =
 		state?.freq === "DAILY" ? "days" : state?.freq === "WEEKLY" ? "weeks" : state?.freq === "MONTHLY" ? "months" : "years";
 
 	return (
 		<div className="grid grid-cols-2 gap-4">
-			<Select label="Repeats" value={selected} onChange={chooseFrequency} options={FREQUENCIES} disabled={disabled} error={error} />
-
 			{state ? (
 				<div>
 					<label htmlFor={`${id}-interval`} className="mb-1.5 block text-sm font-[var(--weight-medium)] text-[var(--ink)]">
@@ -89,9 +74,7 @@ export function RecurrenceEditor({ value, onChange, startLocal, disabled = false
 						<span className="text-base text-[var(--ink-muted)]">{unit}</span>
 					</div>
 				</div>
-			) : (
-				<div />
-			)}
+			) : null}
 
 			{state?.freq === "WEEKLY" ? (
 				<div className="col-span-2">

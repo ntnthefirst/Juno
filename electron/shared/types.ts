@@ -2878,6 +2878,14 @@ export interface MailAccountInput {
 
 export type MailAccountPatch = Partial<Omit<MailAccountInput, "signInId">>;
 
+/** A new password, saved only when both directions accept it. */
+export interface MailPasswordChange {
+	ok: boolean;
+	/** What went wrong and what to do about it, when ok is false. */
+	message: string | null;
+	account: MailAccount | null;
+}
+
 /** One direction of a connection test, as the Ready step shows it. */
 export interface MailDirectionCheck {
 	ok: boolean;

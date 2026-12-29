@@ -9,6 +9,7 @@ import { Section, SectionError } from "../Section";
 import { AccountFolders } from "./AccountFolders";
 import { AccountRuleHistory } from "./AccountRuleHistory";
 import { AccountRules } from "./AccountRules";
+import { AccountPassword } from "./AccountPassword";
 import { AccountSender } from "./AccountSender";
 import { MailRuleForm } from "./MailRuleForm";
 
@@ -105,6 +106,13 @@ export function MailAccountPage({ account, onBack, onEdit, onSaved, onChanged, s
 						{account.lastSyncError}
 					</p>
 				) : null}
+				<AccountPassword
+					account={account}
+					onChanged={(message) => {
+						onSaved(message);
+						onChanged();
+					}}
+				/>
 			</Section>
 
 			<Section

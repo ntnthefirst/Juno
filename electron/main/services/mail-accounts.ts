@@ -19,6 +19,7 @@ import type {
 	MailConnectionTest,
 	MailConnectResult,
 	MailDirectionCheck,
+	MailPasswordChange,
 	MailSecurity,
 } from "../../shared/types";
 import { getDb, type Db } from "../db";
@@ -270,6 +271,43 @@ export async function update(id: string, patch: MailAccountPatch, db: Db = getDb
 		.get();
 	if (!updated) throw new Error("That mail account does not exist.");
 	return toRecord(updated);
+}
+
+/**
+ * Replaces the stored password, after both directions have accepted the new
+ * one. A password the server refuses changes nothing. Over IPC only: an agent
+ * changes a password with `mail.accounts.update`, which waits for a person.
+ */
+export async function changePassword(id: string, password: string, db: Db = getDb()): Promise<MailPasswordChange> {
+	validate({ password });
+	const row = requireRow(id, db);
+	if (authKindOf(row) === "microsoft") {
+		throw new Error(`${row.email} signs in with Microsoft and has no password here. Use Sign in again instead.`);
+	}
+	if (!credentialStore().isAvailable()) throw new Error(KEYCHAIN_UNAVAILABLE);
+	const incoming = await tryImap({
+		host: row.imapHost,
+		port: row.imapPort,
+		security: row.imapSecurity as MailSecurity,
+		username: row.username,
+		password,
+	});
+	const outgoing = row.smtpHost
+		? await trySmtp({
+				host: row.smtpHost,
+				port: row.smtpPort,
+				security: row.smtpSecurity as MailSecurity,
+				username: row.smtpUsername || row.username,
+				password,
+				fromAddress: row.email,
+				fromName: row.fromName,
+			})
+		: ({ ok: true } as const);
+	const failed = !incoming.ok ? incoming.message : !outgoing.ok ? outgoing.message : null;
+	if (failed) {
+		return { ok: false, message: failed.replace(/ Update it in account settings\.$/, " Check it and try again."), account: null };
+	}
+	return { ok: true, message: null, account: await update(id, { password }, db) };
 }
 
 /**

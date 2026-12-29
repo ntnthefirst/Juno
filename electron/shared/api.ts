@@ -153,6 +153,7 @@ import type {
 	LockSettings,
 	LockState,
 	MailAccount,
+	MailPasswordChange,
 	ClientNote,
 	ClientNoteInput,
 	ClientNotePatch,
@@ -1131,9 +1132,13 @@ export interface JunoApi {
 			cancelSignIn(): Promise<void>;
 			/** Signs a Microsoft account in again after Microsoft stopped renewing it. */
 			signInAgain(id: string): Promise<MailAccount>;
+			/** Tries the new password both ways and stores it only when both accept it. */
+			changePassword(id: string, password: string): Promise<MailPasswordChange>;
 			/** Opens a picker in the main process. Null when it was cancelled. Shown in Juno only. */
 			choosePicture(id: string): Promise<MailAccount | null>;
 			removePicture(id: string): Promise<MailAccount>;
+			/** The provider's own page for changing its password, in the browser. */
+			openPasswordPage(provider: MailProviderId): Promise<void>;
 		};
 		folders: {
 			list(accountId: string): Promise<MailFolder[]>;

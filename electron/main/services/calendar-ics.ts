@@ -267,6 +267,10 @@ function text(component: ICAL.Component, name: string): string | null {
 	return trimmed.length > 0 ? trimmed : null;
 }
 
+function isCancelled(component: ICAL.Component): boolean {
+	return text(component, "status")?.toUpperCase() === "CANCELLED";
+}
+
 export function parseIcs(source: string, defaultZone: string): IcsParseResult {
 	const warnings: string[] = [];
 	let root: ICAL.Component;
@@ -318,6 +322,7 @@ export function parseIcs(source: string, defaultZone: string): IcsParseResult {
 		for (const { uid, component } of overrides) {
 			const master = masters.get(uid);
 			if (!master) {
+				if (isCancelled(component)) continue;
 				// Nothing to hang it off, so it is an event of its own.
 				const parsed = parseMaster(component, uid, defaultZone, warnings);
 				if (parsed) {
@@ -329,8 +334,22 @@ export function parseIcs(source: string, defaultZone: string): IcsParseResult {
 			}
 			const recurrenceId = resolveTime(component.getFirstProperty("recurrence-id"));
 			const start = resolveTime(component.getFirstProperty("dtstart"));
-			if (!recurrenceId || !start) continue;
+			if (!recurrenceId) continue;
 			const key = inZone(recurrenceId, master.timezone);
+			if (isCancelled(component)) {
+				master.exceptions = master.exceptions.filter((e) => e.occurrenceStartLocal !== key);
+				master.exceptions.push({
+					occurrenceStartLocal: key,
+					cancelled: true,
+					title: null,
+					notes: null,
+					location: null,
+					startLocal: null,
+					endLocal: null,
+				});
+				continue;
+			}
+			if (!start) continue;
 			const startLocal = inZone(start, master.timezone);
 			const end = resolveTime(component.getFirstProperty("dtend"));
 			const endLocal = end ? inZone(end, master.timezone) : null;
@@ -342,8 +361,10 @@ export function parseIcs(source: string, defaultZone: string): IcsParseResult {
 				occurrenceStartLocal: key,
 				cancelled: false,
 				title: title !== null && title !== master.title ? title : null,
-				notes: notes !== null && notes !== master.notes ? notes : null,
-				location: location !== null && location !== master.location ? location : null,
+				// An override replaces the occurrence whole, so a field it leaves out
+				// is empty there ("") rather than inherited (null).
+				notes: notes === master.notes ? null : (notes ?? ""),
+				location: location === master.location ? null : (location ?? ""),
 				startLocal,
 				endLocal,
 			});

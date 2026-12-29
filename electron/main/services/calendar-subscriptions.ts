@@ -22,7 +22,7 @@
  * Juno runs and is unlocked, and on demand from its settings row.
  */
 import { createHash } from "node:crypto";
-import { and, asc, eq, gt, isNull, lt, ne, or } from "drizzle-orm";
+import { and, asc, eq, gt, isNull, lt, ne, or, sql } from "drizzle-orm";
 import type {
 	CalendarColour,
 	CalendarRefreshMinutes,
@@ -37,7 +37,7 @@ import { LOCAL_OWNER_ID, now, uuidv7 } from "../db/columns";
 import { calendarSubscriptionEvents, calendarSubscriptions, mailAccounts } from "../db/schema";
 import type { IcsException } from "./calendar-ics";
 import { FeedError, nextOccurrence, normaliseAddress, parseFeed, type FeedEvent, type ParsedFeed } from "./calendar-feed";
-import { describeRule, expandSeries, type SeriesShape } from "./calendar-recurrence";
+import { describeRule, expandSeries, movedBounds, type SeriesShape } from "./calendar-recurrence";
 import { systemTimeZone } from "./calendar-time";
 import { credentialStore } from "./mail-credentials";
 import { fetchPublic, PublicFetchError, type Fetcher, type Lookup } from "./public-fetch";
@@ -344,6 +344,15 @@ export async function preview(url: string, net: Net = {}, at: Date = new Date())
  * the calendar's range query. Read only by type: the items are their own kind.
  */
 export function itemsInRange(fromUtc: string, toUtc: string, db: Db = getDb()): CalendarSubscriptionItem[] {
+	const { after, before } = movedBounds(fromUtc, toUtc);
+	// The same rule as Juno's own events: an occurrence moved outside the series'
+	// dates still counts. A cancelled one has no start and so never matches.
+	const exceptionsJson = calendarSubscriptionEvents.exceptionsJson;
+	const movedIn = sql`exists (
+		select 1 from json_each(case when json_valid(${exceptionsJson}) then ${exceptionsJson} else '[]' end) as moved
+		where json_extract(moved.value, '$.startLocal') < ${before}
+			and coalesce(json_extract(moved.value, '$.endLocal') > ${after}, 1)
+	)`;
 	const rows = db
 		.select({ event: calendarSubscriptionEvents, sub: calendarSubscriptions })
 		.from(calendarSubscriptionEvents)
@@ -353,8 +362,13 @@ export function itemsInRange(fromUtc: string, toUtc: string, db: Db = getDb()): 
 				alive(),
 				eq(calendarSubscriptions.shown, true),
 				isNull(calendarSubscriptionEvents.deletedAt),
-				lt(calendarSubscriptionEvents.startUtc, toUtc),
-				or(isNull(calendarSubscriptionEvents.seriesEndUtc), gt(calendarSubscriptionEvents.seriesEndUtc, fromUtc)),
+				or(
+					and(
+						lt(calendarSubscriptionEvents.startUtc, toUtc),
+						or(isNull(calendarSubscriptionEvents.seriesEndUtc), gt(calendarSubscriptionEvents.seriesEndUtc, fromUtc)),
+					),
+					movedIn,
+				),
 			),
 		)
 		.orderBy(asc(calendarSubscriptionEvents.startUtc), asc(calendarSubscriptionEvents.id))
@@ -415,8 +429,9 @@ export function itemsInRange(fromUtc: string, toUtc: string, db: Db = getDb()): 
 				...base,
 				occurrenceStartLocal: occurrence.occurrenceStartLocal,
 				title: occurrence.title ?? event.title,
-				notes: occurrence.notes ?? event.notes,
-				location: occurrence.location ?? event.location,
+				// "" on an exception is a field this occurrence does not have.
+				notes: (occurrence.notes ?? event.notes) || null,
+				location: (occurrence.location ?? event.location) || null,
 				startLocal: occurrence.startLocal,
 				endLocal: occurrence.endLocal,
 				startUtc: occurrence.startUtc,

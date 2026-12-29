@@ -13,12 +13,14 @@ import { createDrizzle, type Db } from "../db";
 import { projectStatusChanges, projects as projectsTable, referenceItems, referenceSets } from "../db/schema";
 import { runMigrations } from "../db/migrate";
 import { openDatabase } from "../db/node-sqlite-shim";
+import * as calendar from "./calendar";
 import * as clients from "./clients";
 import * as assets from "./project-assets";
 import * as commands from "./project-commands";
 import * as links from "./project-links";
 import { configureProjectStorage, safeFileName, uniqueNameIn } from "./project-storage";
 import * as projects from "./projects";
+import * as reminders from "./reminders";
 
 const MIGRATIONS = resolve(process.cwd(), "electron/main/db/migrations");
 
@@ -460,5 +462,23 @@ describe("several projects at once", () => {
 		await projects.archiveMany([a.id], db);
 		expect(projects.reviewMany("archive", [a.id, b.id], db).preview).toContain("archived already, so left alone: Kitchen cabinets.");
 		expect(() => projects.reviewMany("restore", [a.id], db)).toThrow(/nothing to do/);
+	});
+});
+
+describe("a project changing client", () => {
+	it("takes its events and reminders along", async () => {
+		const db = freshDb();
+		const a = await clients.create({ name: "obet" }, db);
+		const b = await clients.create({ name: "bodhi" }, db);
+		const project = await projects.create({ name: "Site", clientId: a.id }, db);
+		const event = await calendar.create({ title: "Kickoff", startLocal: "2026-10-05T09:00", projectId: project.id }, db);
+		const reminder = await reminders.create({ title: "Call", dueOn: "2026-10-05", projectId: project.id, clientId: a.id }, db);
+		const bare = await reminders.create({ title: "Plan", dueOn: "2026-10-06", projectId: project.id }, db);
+
+		await projects.update(project.id, { clientId: b.id }, db);
+
+		expect((await calendar.get(event.id, db))!.clientId).toBe(b.id);
+		expect((await reminders.get(reminder.id, db))!.clientId).toBe(b.id);
+		expect((await reminders.get(bare.id, db))!.clientId).toBe(b.id);
 	});
 });

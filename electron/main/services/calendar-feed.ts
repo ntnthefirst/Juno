@@ -94,6 +94,11 @@ function cleanOptional(value: string | null, max: number): string | null {
 	return cleaned.length > 0 ? cleaned : null;
 }
 
+/** An exception's "" means cleared on that occurrence and must not turn into inherit. */
+function cleanOverride(value: string | null, max: number): string | null {
+	return value === null ? null : cleanText(value, max);
+}
+
 /** The calendar's own name, from the first X-WR-CALNAME line, unfolded. */
 export function feedName(source: string): string | null {
 	const unfolded = source.slice(0, 64 * 1024).replace(/\r?\n[ \t]/g, "");
@@ -147,8 +152,8 @@ export function parseFeed(source: string, host: string, defaultZone: string): Pa
 			exceptions: raw.exceptions.slice(0, MAX_EXCEPTIONS).map((exception) => ({
 				...exception,
 				title: cleanOptional(exception.title, MAX_TITLE),
-				notes: cleanOptional(exception.notes, MAX_NOTES),
-				location: cleanOptional(exception.location, MAX_LOCATION),
+				notes: cleanOverride(exception.notes, MAX_NOTES),
+				location: cleanOverride(exception.location, MAX_LOCATION),
 			})),
 		};
 		try {

@@ -317,3 +317,15 @@ describe("due time", () => {
 		expect(titles).toEqual(["Any time", "Morning", "Afternoon"]);
 	});
 });
+
+describe("the anchor day through an edit", () => {
+	it("is kept when the date and pattern are sent unchanged, and recomputed when the date moves", async () => {
+		const made = await create({ title: "Rent", dueOn: "2027-01-31", pattern: "months" }, db, "2027-01-01");
+		await complete(made.id, {}, db, "2027-01-31");
+		const sent = { title: "Office rent", dueOn: "2027-02-28", pattern: "months" as const };
+		const edited = await update(made.id, sent, db, "2027-02-01");
+		expect(edited.anchorDay).toBe(31);
+		const moved = await update(made.id, { ...sent, dueOn: "2027-02-15" }, db, "2027-02-01");
+		expect(moved.anchorDay).toBe(15);
+	});
+});

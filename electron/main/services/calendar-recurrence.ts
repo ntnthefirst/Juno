@@ -154,6 +154,15 @@ function floatingStarts(shape: SeriesShape, after: Date, before: Date): Date[] {
 }
 
 /**
+ * Wall-clock bounds around a UTC range, two days wider on each side than any
+ * zone offset, for picking out moved occurrences in SQL before expandSeries
+ * does the exact test.
+ */
+export function movedBounds(fromUtc: string, toUtc: string): { after: string; before: string } {
+	return { after: addLocalDays(fromUtc.slice(0, 10), -2), before: addLocalDays(toUtc.slice(0, 10), 2) };
+}
+
+/**
  * Every occurrence of a series that overlaps `[fromUtc, toUtc)`, in order.
  *
  * Exceptions are applied by key. A cancelled occurrence is dropped. A moved one

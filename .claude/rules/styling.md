@@ -115,7 +115,7 @@ already dense; don't reach past it.
 - A row that carries an avatar is `--row-height-roomy` (44px). A row with no
   avatar is still `--row-height`.
 - Padding inside a dense row is `--space-2` / `--space-3`. Marketing-page
-  breathing room (`--space-12` and up) belongs to empty states and onboarding,
+  breathing room (`--space-12` and up) belongs to empty states,
   nowhere else.
 
 ## 5. Theme is three states, and both of them get checked

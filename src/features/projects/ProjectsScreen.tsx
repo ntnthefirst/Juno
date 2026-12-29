@@ -400,7 +400,7 @@ export function ProjectsScreen() {
 					<EmptyState
 						icon="projects"
 						title="No projects yet"
-						description="A piece of work with its files, its links, its notes and the command that starts it in one place."
+						description="Add a project to keep its files, links, notes and start command in one place."
 						action={{
 							label: "Add project",
 							icon: "add",

@@ -43,21 +43,12 @@ export function App() {
  * Gates what the window shows: nothing until the lock answer is in, then the
  * lock screen if locked, then the shell itself.
  *
- * Setup is not one of those branches any more. It is its own small modal
- * window in front of this one (decision 34), asked for here and drawn by the
- * main process, so this window paints the application it is about to
- * configure rather than replacing it.
+ * A first run is not one of those branches: Juno opens ready to use, with
+ * nothing asked (decision 113).
  */
 function Shell() {
 	useThemeSync();
 	const [lock, setLock] = useState<LockState | null>(null);
-	const [walkthroughOpen, setWalkthroughOpen] = useState(false);
-
-	// Setup is offered once per unanswered state. Without this, closing the
-	// setup window without answering it would reopen it on the focus that
-	// closing it causes, which is a window with no way out.
-	const setupOfferedRef = useRef(false);
-
 	// Locking drops what the screens kept to start from, along with the screens
 	// themselves, and nothing is kept again until Juno is unlocked.
 	const takeLock = useCallback((next: LockState) => {
@@ -79,40 +70,17 @@ function Shell() {
 		return window.juno.lock.onChange(takeLock);
 	}, [takeLock]);
 
-	// Both the setup window and the settings window are separate and modal
-	// (decisions 26 and 34), so there is no channel back from either. The main
-	// process says when one of them closed, which is when setup finishing, and
-	// a replay asked for in Settings > General, become true here.
-	useEffect(() => {
-		let cancelled = false;
-
-		async function check() {
-			const needed = await window.juno.settings.needsOnboarding();
-			if (cancelled) return;
-			if (needed) {
-				if (!setupOfferedRef.current) {
-					setupOfferedRef.current = true;
-					void window.juno.window.openSetup();
-				}
-				return;
-			}
-			// Answered, so a later reset is a new state worth offering again.
-			setupOfferedRef.current = false;
-			const state = await window.juno.settings.getOnboarding();
-			if (!cancelled && state.walkthroughSeenAt === null) setWalkthroughOpen(true);
-		}
-
-		void check();
-		const stop = window.juno.window.onChildClosed((info) => {
-			void check();
-			// A small window that made or changed a record: the screen behind it re-reads.
-			if (info.created || info.changed) announceRecordsChanged();
-		});
-		return () => {
-			cancelled = true;
-			stop();
-		};
-	}, []);
+	// The settings and new-record windows are separate and modal (decisions 26
+	// and 60), so there is no channel back from either. The main process says
+	// when one of them closed.
+	useEffect(
+		() =>
+			window.juno.window.onChildClosed((info) => {
+				// A small window that made or changed a record: the screen behind it re-reads.
+				if (info.created || info.changed) announceRecordsChanged();
+			}),
+		[],
+	);
 
 	// Until the lock answer arrives, render the calm branded loading screen.
 	if (lock === null) return <LoadingScreen />;
@@ -126,23 +94,17 @@ function Shell() {
 		);
 	}
 
-	return (
-		<MainShell
-			lock={lock}
-			walkthroughOpen={walkthroughOpen}
-			onWalkthroughClosed={() => setWalkthroughOpen(false)}
-		/>
-	);
+	return <MainShell lock={lock} />;
 }
 
 type MainShellProps = {
 	lock: LockState;
-	walkthroughOpen: boolean;
-	onWalkthroughClosed: () => void;
 };
 
 /** The application proper: title bar, the current screen and the status bar. */
-function MainShell({ lock, walkthroughOpen, onWalkthroughClosed }: MainShellProps) {
+function MainShell({ lock }: MainShellProps) {
+	// The tour runs only when somebody asks for it in settings.
+	const [walkthroughOpen, setWalkthroughOpen] = useState(false);
 	// Juno opens in the mode used last (decision 92).
 	const [screen, setScreenState] = useState<ScreenId>(lastMode);
 	// The mode lit in the switcher. A screen that is not a mode (the agent,
@@ -485,6 +447,7 @@ function MainShell({ lock, walkthroughOpen, onWalkthroughClosed }: MainShellProp
 				.then((request) => {
 					if (cancelled || !request) return;
 					if (request.kind === "agent") requestOpen({ kind: "screen", screen: "agent" });
+					else if (request.kind === "walkthrough") setWalkthroughOpen(true);
 					else requestScreenAction("files", "new");
 				})
 				.catch(() => undefined);
@@ -581,7 +544,7 @@ function MainShell({ lock, walkthroughOpen, onWalkthroughClosed }: MainShellProp
 				) : null}
 				{helpOpen ? <ShortcutsDialog onClose={() => setHelpOpen(false)} /> : null}
 
-				{walkthroughOpen ? <Walkthrough onNavigate={navigate} onClose={onWalkthroughClosed} /> : null}
+				{walkthroughOpen ? <Walkthrough onNavigate={navigate} onClose={() => setWalkthroughOpen(false)} /> : null}
 			</div>
 			</ContentHostContext.Provider>
 		</TitleBarSlotContext.Provider>

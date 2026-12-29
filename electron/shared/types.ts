@@ -682,6 +682,7 @@ export type SettingsSection = "general" | "business" | "mail" | "documents" | "s
  */
 export type SettingsTarget =
 	| { kind: "add-calendar" }
+	| { kind: "add-account" }
 	| { kind: "new-rule"; accountId: string }
 	| { kind: "blocks" }
 	| { kind: "block"; blockId: string }
@@ -819,7 +820,6 @@ export interface AppSettings {
 	/** The last day the daily summary was sent, so a restart does not repeat it. */
 	lastNotifiedOn: IsoDate | null;
 	/** What the person has been through once, so it is never shown twice. */
-	onboarding: OnboardingState;
 	/** How the projects screen is drawn. A preference, not a record. */
 	projectsView: ProjectsView;
 	/** Whether updates install themselves, and when the last check ran. */
@@ -983,7 +983,7 @@ export interface DesktopView {
 }
 
 /** What the main process asks the main window to do for it. Only sent while Juno is unlocked. */
-export type ShellRequest = { kind: "agent" } | { kind: "new-page" };
+export type ShellRequest = { kind: "agent" } | { kind: "new-page" } | { kind: "walkthrough" };
 
 export interface McpServerSettings {
 	/** On by default: the point of it is that an agent can just be pointed at it. */
@@ -997,25 +997,6 @@ export interface McpServerSettings {
 	 */
 	background: boolean;
 }
-
-export interface OnboardingState {
-	/**
-	 * Null means setup has not been finished, and a launch shows it. It is set
-	 * when the last step is passed, including when the person skips the optional
-	 * ones, because "I do not want to answer that" is still an answer.
-	 */
-	completedAt: Iso | null;
-	/** Null means the walkthrough has not been seen. It can be replayed. */
-	walkthroughSeenAt: Iso | null;
-	/**
-	 * The setup this person went through. Bumped when a step is added that an
-	 * existing install has never been asked, so it can be asked once.
-	 */
-	version: number;
-}
-
-/** What the setup window writes back as it is filled in. */
-export type OnboardingPatch = Partial<OnboardingState>;
 
 export interface AccountingTool {
 	name: string;

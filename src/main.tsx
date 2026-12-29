@@ -4,7 +4,6 @@ import { App } from "./app/App";
 import { EditMenu } from "./components/EditMenu";
 import { SettingsWindow } from "./app/SettingsWindow";
 import { NewRecordWindow } from "./app/NewRecordWindow";
-import { SetupWindow } from "./app/SetupWindow";
 import { viewFromHash } from "./lib/window-view";
 import { keepSheetsLaidOut } from "./app/kept-sheet";
 import "./styles/global.css";
@@ -13,7 +12,7 @@ const root = document.getElementById("root");
 if (!root) throw new Error("index.html is missing #root");
 
 /**
- * Four windows, one bundle, one entry.
+ * Three windows, one bundle, one entry.
  *
  * The window says which shell it wants in its own URL, which the main process
  * set when it created the window. Reading it here rather than asking over IPC
@@ -32,8 +31,6 @@ createRoot(root).render(
 		<EditMenu />
 		{view.kind === "settings" ? (
 			<SettingsWindow initialSection={view.section} initialTarget={view.target} />
-		) : view.kind === "setup" ? (
-			<SetupWindow />
 		) : view.kind === "new" ? (
 			<NewRecordWindow record={view.record} prefill={view.prefill} />
 		) : (

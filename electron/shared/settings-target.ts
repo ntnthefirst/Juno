@@ -13,6 +13,7 @@ export function cleanSettingsTarget(value: unknown): SettingsTarget | null {
 	if (typeof value !== "object" || value === null) return null;
 	const target = value as { kind?: unknown; accountId?: unknown; blockId?: unknown; blockKind?: unknown };
 	if (target.kind === "add-calendar") return { kind: "add-calendar" };
+	if (target.kind === "add-account") return { kind: "add-account" };
 	if (target.kind === "new-rule" && typeof target.accountId === "string" && ID.test(target.accountId)) {
 		return { kind: "new-rule", accountId: target.accountId };
 	}

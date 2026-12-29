@@ -20,13 +20,11 @@ export type BackgroundInputs = {
 	serverEnabled: boolean;
 	/** The background setting. */
 	background: boolean;
-	/** Setup has been finished. Until then a closed window quits, because the install has no name yet. */
-	setupDone: boolean;
 };
 
 /** Stay running when the last window closes, and start with the computer. */
 export function shouldRunInBackground(input: BackgroundInputs): boolean {
-	return input.packaged && !input.smoke && input.serverEnabled && input.background && input.setupDone;
+	return input.packaged && !input.smoke && input.serverEnabled && input.background;
 }
 
 /**

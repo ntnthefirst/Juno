@@ -1207,11 +1207,11 @@ export function MailScreen() {
 				<EmptyState
 					icon="mail"
 					title="No mail accounts yet"
-					description="Juno reads mail over IMAP, stored locally on this machine. Read and search offline, and link threads directly to client records."
+					description="Add an account and Juno keeps its mail on this machine, ready to read and link to clients."
 					action={{
-						label: "Connect an account",
+						label: "Add a mail account",
 						icon: "add",
-						onClick: () => void window.juno.window.openSettings("mail"),
+						onClick: () => void window.juno.window.openSettings("mail", { kind: "add-account" }),
 					}}
 				/>
 			</div>

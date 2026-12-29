@@ -2,10 +2,21 @@
 
 Newest first. The rules for writing an entry are in `.claude/rules/release-notes.md`.
 
+## 1.5.6
+Released: 2026-12-29
+
+Juno opens ready to use. The setup questions are gone, and everything they asked is in Settings.
+
+### Improvements
+- A first start opens Juno straight away, with nothing to fill in first.
+- Your name, business details, theme, lock and mail accounts are set in Settings whenever you want.
+- An empty Mail, Projects, Files or agenda says what to do and has one button that does it.
+- Show the walkthrough, under Settings, Help and about, starts the tour when you ask for it.
+
 ## 1.5.5
 Released: 2026-12-29
 
-Files go to your accountant in two clicks, and an event, a client or a project is edited in the same small window that makes one.
+Files go to your accountant in two clicks, an agent can fill in a Word file and ask you to sign, and editing happens in the small window.
 
 ### New
 - Send to accountant, on a file's or a mail attachment's right-click menu, mails it to the address your accounting tool gave you.
@@ -14,22 +25,13 @@ Files go to your accountant in two clicks, and an event, a client or a project i
 - Files exports everything kept in a quarter or a year as one ZIP with a list, from its "..." menu.
 - Export hours, on a project's Time tab, saves the project's hours as a CSV file.
 - An agent can send a file to your accountant. It waits for your yes every time.
-
-### Improvements
-- Editing an event, a client or a project opens the small window, with the screen you were on still behind it.
-- The location of a new event suggests places as you type.
-
-## 1.5.4
-Released: 2026-12-29
-
-An agent can fill in a Word file, add a version and ask you to sign, and signing stays yours alone. The calendar holds together in a narrow window.
-
-### New
 - An agent can fill in the {{name}} places of a Word file. The result is kept as a new version and the original stays.
 - An agent can add a version to a document from text or a file it holds, and change words in a page.
 - An agent can ask you to sign a document. Open to sign, on its request under Agent, takes you to the signing page.
 
 ### Improvements
+- Editing an event, a client or a project opens the small window, with the screen you were on still behind it.
+- The location of a new event suggests places as you type.
 - In a narrow window the calendar's Month, Week and Agenda are in its "..." menu, where they are at every width.
 - The window no longer gets narrower than 760 pixels.
 

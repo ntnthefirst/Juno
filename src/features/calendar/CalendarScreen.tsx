@@ -669,6 +669,7 @@ export function CalendarScreen() {
 						onComplete={complete}
 						onSnooze={(item) => void snooze(item)}
 						onChanged={refresh}
+						onNewEvent={() => createAt(load.dates.includes(today) ? today : load.dates[0]!, 9 * 60)}
 						onStep={step}
 					/>
 				)}

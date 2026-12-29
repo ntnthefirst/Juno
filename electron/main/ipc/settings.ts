@@ -8,7 +8,6 @@
  */
 import { ipcMain, nativeTheme } from "electron";
 import type {
-	OnboardingPatch,
 	OwnerEmailInput,
 	OwnerEmailPatch,
 	OwnerPhoneInput,
@@ -92,9 +91,4 @@ export function registerSettingsIpc(): void {
 	);
 	ipcMain.handle("settings.removeOwnerPhone", (_event, id: string) => settings.removeOwnerPhone(id));
 
-	ipcMain.handle("settings.getOnboarding", () => settings.getOnboarding());
-	ipcMain.handle("settings.setOnboarding", (_event, patch: OnboardingPatch) =>
-		settings.setOnboarding(patch),
-	);
-	ipcMain.handle("settings.needsOnboarding", () => settings.needsOnboarding());
 }

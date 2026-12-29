@@ -630,7 +630,7 @@ export function NewEventWindow({ kind: initialKind, prefill, edited }: NewEventW
 										? "Add a mail account to invite guests."
 										: singleOccurrence
 											? "Guests belong to the whole series."
-											: "They get an invitation by mail when you save."
+											: "They get an invitation by mail when you save, with the notes in it."
 								}
 							/>
 						</div>

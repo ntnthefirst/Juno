@@ -42,9 +42,9 @@ export function AccountingSection({ onSaved }: { onSaved: (message: string) => v
 
 	return (
 		<Section
-			title="Accounting"
+			title="Where you invoice"
 			anchor="accounting"
-			description="Where you invoice. Invoice reminders link here."
+			description="Your accounting tool. Invoice reminders link here."
 			action={
 				<Button size="dense" variant="primary" disabled={!tool || busy} onClick={() => void save()}>
 					Save

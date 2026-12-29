@@ -200,9 +200,16 @@ export const SETTING_ENTRIES: SettingEntry[] = [
 	},
 	{
 		tab: "business",
+		anchor: "accountant",
+		title: "Your accountant",
+		description: "The inbox address files for your accountant are mailed to.",
+		keywords: ["accountant", "bookkeeper", "boekhouder", "inbox", "address", "send", "octopus", "yuki", "exact", "documents"],
+	},
+	{
+		tab: "business",
 		anchor: "accounting",
-		title: "Accounting",
-		description: "Where you invoice. Invoice reminders link here.",
+		title: "Where you invoice",
+		description: "Your accounting tool. Invoice reminders link here.",
 		keywords: [
 			"invoice",
 			"invoicing",

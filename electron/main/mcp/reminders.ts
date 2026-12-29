@@ -202,9 +202,7 @@ export const reminderTools: ToolDescriptor[] = [
 		name: "reminders.complete",
 		title: "Tick a reminder off",
 		description:
-			"A one-off is finished. A recurring one rolls forward to its next occurrence after " +
-			"today. Reversible with reminders.reopen. Pass due_on so a reminder already ticked " +
-			"is not ticked twice: it then comes back unchanged.",
+			"Completes a reminder; a recurring one rolls on to its next occurrence after today. Undo with reminders.reopen. Pass due_on, the occurrence you read, so one already ticked is not ticked twice.",
 		readOnly: false,
 		requiresConfirmation: true,
 		inputSchema: {

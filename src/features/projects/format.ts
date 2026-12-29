@@ -74,3 +74,8 @@ export function pathTail(path: string, segments = 2): string {
 	if (parts.length <= segments) return path;
 	return `...${separator}${parts.slice(-segments).join(separator)}`;
 }
+
+/** An amount in its own currency, in the Belgian format. */
+export function formatMoney(cents: number, currency: string): string {
+	return new Intl.NumberFormat("nl-BE", { style: "currency", currency }).format(cents / 100);
+}

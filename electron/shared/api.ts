@@ -15,6 +15,11 @@
  */
 import type { MenuIconSet, MenuOutcome, MenuRequest } from "./menu";
 import type {
+	AmountDue,
+	AmountDueInput,
+	AmountDuePatch,
+	OpenAmountDue,
+	PaymentReminderOptions,
 	DesktopPatch,
 	DesktopView,
 	ShellRequest,
@@ -524,6 +529,21 @@ export interface JunoApi {
 		chooseLocalFolder(): Promise<string | null>;
 		openLocalFolder(id: string): Promise<void>;
 		setCover(id: string, assetId: string | null): Promise<Project>;
+
+		/** What a client still owes on a project (decision 116). A memory, not an invoice. */
+		amountsDue: {
+			list(projectId: string): Promise<AmountDue[]>;
+			/** Unpaid ones across every project, soonest due first. */
+			listOpen(query?: { overdueOnly?: boolean }): Promise<OpenAmountDue[]>;
+			create(input: AmountDueInput): Promise<AmountDue>;
+			update(id: string, patch: AmountDuePatch): Promise<AmountDue>;
+			/** Today in Brussels when no day is given. */
+			markPaid(id: string, paidOn?: string | null): Promise<AmountDue>;
+			reopen(id: string): Promise<AmountDue>;
+			remove(id: string): Promise<AmountDue>;
+			/** Makes a plain Dutch draft to the client. Nothing is sent. */
+			draftReminder(id: string, options: PaymentReminderOptions): Promise<MailOutboxMessage>;
+		};
 
 		links: {
 			list(projectId: string): Promise<ProjectLink[]>;

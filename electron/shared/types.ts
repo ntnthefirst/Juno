@@ -479,6 +479,60 @@ export type ProjectLinkInput = Partial<Omit<ProjectLink, keyof Standard>> & {
 
 export type ProjectLinkPatch = Partial<Omit<ProjectLink, keyof Standard | "projectId">>;
 
+/* ------------------------------------------------------------ amounts due */
+
+/** Where an amount stands today, in Brussels. Paid wins over overdue. */
+export type AmountDueState = "open" | "overdue" | "paid";
+
+/** How firm a payment reminder reads: the first, the second, and the last one. */
+export type PaymentTone = "friendly" | "firm" | "final";
+
+/**
+ * What a client still owes on a project, as the owner noted it (decision 116).
+ * A memory and a reminder, never an invoice (decision 9).
+ */
+export interface AmountDue extends Standard {
+	projectId: string;
+	/** What it is for, in the owner's words. A deposit, or a reference from their own tool. */
+	label: string | null;
+	amountCents: Cents;
+	currency: string;
+	dueOn: IsoDate;
+	paidOn: IsoDate | null;
+	/** An https address the owner pasted, put in a reminder as it is. */
+	paymentLink: string | null;
+	/** When a reminder draft was last made, not when anything was sent. */
+	remindedAt: Iso | null;
+	state: AmountDueState;
+	/** Whole days past the due date. Zero when it is paid or not yet late. */
+	daysLate: number;
+}
+
+/** An unpaid amount with the names that say whose it is. */
+export interface OpenAmountDue extends AmountDue {
+	projectName: string;
+	clientId: string | null;
+	clientName: string | null;
+}
+
+export interface AmountDueInput {
+	projectId: string;
+	label?: string | null;
+	amountCents: Cents;
+	/** Three letters. EUR when left out. */
+	currency?: string;
+	dueOn: IsoDate;
+	paymentLink?: string | null;
+}
+
+export type AmountDuePatch = Partial<Omit<AmountDueInput, "projectId">>;
+
+export interface PaymentReminderOptions {
+	tone: PaymentTone;
+	/** The mailbox it is written from. The first one that can send when left out. */
+	accountId?: string | null;
+}
+
 /* ---------------------------------------------------------- project assets */
 
 /**
@@ -582,6 +636,8 @@ export interface ProjectProfile {
 	status: string | null;
 	links: ProjectLink[];
 	storage: ProjectStorageInfo;
+	/** What the client still owes or has paid on it, by due date. */
+	amountsDue: AmountDue[];
 	files: {
 		total: number;
 		/** At most twenty-five, in the project's own order. */

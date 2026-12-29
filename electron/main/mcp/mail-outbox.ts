@@ -95,24 +95,7 @@ function addresses(value: unknown): MailAddress[] {
 const LAYOUT_SCHEMA = {
 	type: "object",
 	description:
-		"The whole canvas, a tree. Read one first and change that: layout on mail.outbox.get for a styled " +
-		"draft, or mail.styled.get for anything in mail.styled.list, shows every field. In short: { version: 2, " +
-		"width, widthMode: fill or fixed, minHeight, fill, fonts, customCss, children, breakpoints }. children " +
-		"are nodes, nested: a container { kind: container, id, tag: section, div, header, footer, main, " +
-		"article, aside or nav, layout: flex or grid, box, children }, a columns table { kind: columns, id, " +
-		"gap, box, rows: [{ id, cells: [{ id, width, verticalAlign, box, children }] }] }, the one layout that " +
-		"stays side by side in Outlook on Windows, or a block with a kind (text, heading, button, image, " +
-		"divider, spacer or html) and a tag for text (p, blockquote, pre, address, span, ul, ol) and heading " +
-		"(h1 to h6). Nothing is positioned; custom CSS that tries to is dropped. A box carries fill, stroke, " +
-		"radius, opacity, effects, padding, margin, width, minHeight and clip. Any element may carry actions: " +
-		"one on click ({ id, trigger: click, kind: link, mail or call, target }) and hover changes ({ id, " +
-		"trigger: hover, change: fill, color, underline or opacity }); a button has an href instead, and a " +
-		"link cannot hold a link. fonts: [{ family, source: google or link, href, weights, italic, fallback }]. " +
-		"breakpoints: [{ id, name, maxWidth, sections, blocks }], each keyed by element id and holding only " +
-		"what changes at that width and narrower. Colours are hex (#rrggbbaa for an opacity); pictures and " +
-		"links are https, and a link may be mailto or tel. Version 1 is still read. {{client_name}}, " +
-		"{{first_name}}, {{project}}, {{date}} and {{my_name}} in a text are filled in when the message is " +
-		"sent; any other {{...}} is refused when sending.",
+		"The whole canvas, a tree. Read one first and change that (layout on mail.outbox.get, or mail.styled.get), which shows every field. { version: 2, width, widthMode: fill or fixed, minHeight, fill, fonts, customCss, children, breakpoints }. children nest: a container { kind: container, id, tag: section, div, header, footer, main, article, aside or nav, layout: flex or grid, box, children }, a columns table { kind: columns, id, gap, box, rows: [{ id, cells: [{ id, width, verticalAlign, box, children }] }] } (the only side by side layout Outlook on Windows keeps), or a block with a kind (text, heading, button, image, divider, spacer, html) and a tag for text (p, blockquote, pre, address, span, ul, ol) or heading (h1 to h6). No positioning; such custom CSS is dropped. box: fill, stroke, radius, opacity, effects, padding, margin, width, minHeight, clip. actions on any element: one click ({ id, trigger: click, kind: link, mail or call, target }) and hover ({ id, trigger: hover, change: fill, color, underline or opacity }); a button has href instead, and links do not nest. fonts: [{ family, source: google or link, href, weights, italic, fallback }]. breakpoints: [{ id, name, maxWidth, sections, blocks }], keyed by element id, only what changes at that width and narrower. Colours are hex (#rrggbbaa for opacity), pictures and links https (links also mailto or tel). Version 1 is still read. {{client_name}}, {{first_name}}, {{project}}, {{date}}, {{my_name}} fill in at send; other {{...}} is refused.",
 };
 
 export const mailOutboxTools: ToolDescriptor[] = [
@@ -120,11 +103,7 @@ export const mailOutboxTools: ToolDescriptor[] = [
 		name: "mail.styled.list",
 		title: "List what a styled mail can start from",
 		description:
-			"Styled mails, the ones laid out on the canvas, newest first: drafts still being written (kind " +
-			"draft) and ones that were sent (kind sent), then the saved designs (kind design), which are the " +
-			"mail templates of earlier versions. Each row is small: kind, id, name (the subject, or a design's " +
-			"name), firstRecipient, sentAt and updatedAt. Read one with mail.styled.get, and start a new mail " +
-			"as a copy of one with mail.styled.create. Returns { items, nextCursor }.",
+			"Styled (canvas) mails, newest first: drafts (kind draft), sent ones (sent), then saved designs (design). Rows: kind, id, name, firstRecipient, sentAt, updatedAt. Read with mail.styled.get, copy with mail.styled.create. Returns { items, nextCursor }.",
 		readOnly: true,
 		requiresConfirmation: false,
 		inputSchema: {
@@ -165,12 +144,7 @@ export const mailOutboxTools: ToolDescriptor[] = [
 		name: "mail.styled.create",
 		title: "Start a styled mail",
 		description:
-			"Makes a new styled draft, a mail laid out on the canvas, and opens it in the editor for a person. " +
-			"Nothing is sent. Pass from_kind and from_id (a row of mail.styled.list) to start from a copy of " +
-			"that mail or saved design: its layout and subject are copied, its recipients are not. Leave both " +
-			"out to start from an empty canvas. It is always a new conversation, never a reply or a forward; " +
-			"answer a message with mail.reply, which is plain. Change the layout, recipients or subject " +
-			"afterwards with mail.outbox.update, and ask to send it with mail.send.",
+			"Makes a styled draft (a mail laid out on the canvas) and opens it in the editor; nothing is sent. from_kind and from_id (from mail.styled.list) copy the layout and subject, not the recipients; neither gives an empty canvas. Never a reply or forward (use mail.reply, plain). Change it with mail.outbox.update and ask to send with mail.send.",
 		readOnly: false,
 		requiresConfirmation: false,
 		inputSchema: {
@@ -235,11 +209,7 @@ export const mailOutboxTools: ToolDescriptor[] = [
 		name: "mail.outbox.get",
 		title: "Read an outbox message",
 		description:
-			"One composed message in full, including its state and any error. For a plain mail bodyMarkdown " +
-			"is the body in the same Markdown subset body_markdown writes, so read it, change it and send it " +
-			"back with mail.outbox.update. A reply's quoted original is in it as `> ` lines. For a styled " +
-			"mail (styled is true) there is no bodyMarkdown: layout is the canvas it is laid out on, and the " +
-			"body is compiled from that, so change the layout and send it back the same way.",
+			"One composed message with state and error. Plain: bodyMarkdown, which you edit and send back with mail.outbox.update (a reply's quote is in it as `> ` lines). Styled (styled true): layout, the canvas the body compiles from; edit and send that back.",
 		readOnly: true,
 		requiresConfirmation: false,
 		inputSchema: {
@@ -254,13 +224,7 @@ export const mailOutboxTools: ToolDescriptor[] = [
 		name: "mail.draft",
 		title: "Write a draft",
 		description:
-			"Writes a draft and opens it in the editor for a person. Nothing is sent. Give the body as " +
-			"exactly one of body_text (plain text, no formatting) or body_markdown (bold, italic, " +
-			"underline, lists, links, quotes). Use it for a new mail. To answer a received message " +
-			"use mail.reply, which works out the recipients, subject and quote itself; " +
-			"reply_to_message_id here only threads a draft whose addresses you chose. To send the " +
-			"draft ask with mail.send. For a mail laid out on the canvas use mail.styled.create instead. " +
-			"document_ids attach documents. The account's signature is added unless signature is false.",
+			"Writes a new draft and opens it in the editor; nothing is sent (ask with mail.send). One of body_text or body_markdown (bold, italic, underline, lists, links, quotes). To answer a received message use mail.reply; reply_to_message_id only threads a draft you addressed. For a canvas mail use mail.styled.create. document_ids attach documents. The account's signature is added unless signature is false.",
 		readOnly: false,
 		requiresConfirmation: false,
 		inputSchema: {
@@ -308,14 +272,7 @@ export const mailOutboxTools: ToolDescriptor[] = [
 		name: "mail.reply",
 		title: "Reply to a message",
 		description:
-			"Writes a reply to a received message from the new text alone. Juno works out the recipients (the sender, or Reply-To), the Re: subject, the " +
-			"threading headers and the client, and puts the original quoted under your text. Read " +
-			"the thread first with mail.threads.get and mail.messages.body, then pass the id of the " +
-			"message you are answering. Give your text as exactly one of body_text (plain text) or " +
-			"body_markdown (bold, italic, underline, lists, links), never HTML, and only your part: do " +
-			"not repeat the quote. mode reply_all keeps everyone on the original, and forward needs " +
-			"a to and carries no attachments; mail.forward carries them. It writes a draft for a person. Nothing is sent: to send " +
-			"it ask with mail.send. A reply is plain, never a styled mail.",
+			"Writes a reply draft from your new text only; Juno sets the recipients (sender or Reply-To), Re: subject, threading, client and quotes the original. Read the thread first (mail.threads.get, mail.messages.body) and pass the message's id. One of body_text or body_markdown, no HTML, no quote of your own. reply_all keeps everyone; forward needs to and drops attachments (mail.forward keeps them). Nothing is sent: ask with mail.send. A reply is plain, never styled.",
 		readOnly: false,
 		requiresConfirmation: false,
 		inputSchema: {
@@ -364,12 +321,7 @@ export const mailOutboxTools: ToolDescriptor[] = [
 		name: "mail.forward",
 		title: "Forward a message with its attachments",
 		description:
-			"Writes a forward of a received message as a draft: the Fw: subject, your text, the original quoted " +
-			"under it, and a copy of every attachment the original came with (inline pictures left out). Pass " +
-			"attachment_ids to send only some, or include_attachments false for none. Refused when the files are " +
-			"over 25 MB together. Give your text as exactly one of body_text or body_markdown, the same subset as " +
-			"mail.draft. It opens in the editor for a person and nothing is sent: ask with mail.send. Always " +
-			"plain, never styled.",
+			"Writes a forward draft: Fw: subject, your text, the quoted original and copies of its attachments (not inline pictures). attachment_ids sends some, include_attachments false none; refused over 25 MB. One of body_text or body_markdown (as mail.draft). Nothing is sent: ask with mail.send. Plain, never styled.",
 		readOnly: false,
 		requiresConfirmation: false,
 		inputSchema: {
@@ -410,12 +362,7 @@ export const mailOutboxTools: ToolDescriptor[] = [
 		name: "mail.send",
 		title: "Ask to send a draft",
 		description:
-			"Asks for a draft to be sent. It does not send: the request waits under Agent in Juno, " +
-			"where a person reads the whole message and approves or rejects it, and nothing appears " +
-			"in the mail screen. The draft has to be complete (a recipient, a subject, some text or " +
-			"an attachment) or the request is refused at once. If the draft is edited after you ask, " +
-			"the approval is refused and you have to ask again. Returns pending. This is the one way to " +
-			"send: a plain draft and a styled one are both sent with it.",
+			"Asks to send a draft, plain or styled: the only way to send. It waits under Agent in Juno, where a person reads the whole message and approves or rejects it; nothing shows in the mail screen. Refused at once unless complete (recipient, subject, text or attachment). Editing the draft afterwards voids the approval, so ask again. Returns pending.",
 		readOnly: false,
 		requiresConfirmation: true,
 		inputSchema: {
@@ -432,16 +379,7 @@ export const mailOutboxTools: ToolDescriptor[] = [
 		name: "mail.outbox.update",
 		title: "Edit a draft",
 		description:
-			"Changes a draft that has not been sent: its recipients, subject or body. Only the fields you pass " +
-			"change, and a list you pass replaces the whole list. The body of a plain mail is one of body_text " +
-			"(plain text) or body_markdown (bold, italic, underline, lists, links; read the current one from " +
-			"bodyMarkdown on mail.outbox.get), never both, and it replaces the whole body. It is turned into " +
-			"HTML in the house style. The body of a styled mail is its layout: pass layout with the whole " +
-			"canvas, read from layout on mail.outbox.get, and never a body with it. A layout on a plain draft " +
-			"is refused: a plain mail, a reply and a forward stay plain. A draft, a message waiting for approval and one that failed can be changed; " +
-			"one waiting for approval becomes a draft again, so ask with mail.send once more. A message that is " +
-			"queued, sending or sent is refused. " +
-			"Nothing is sent; to send it ask with mail.send. Find the id with mail.outbox.list.",
+			"Changes an unsent draft. Only the fields you pass change; a list replaces the whole list. A plain mail takes one of body_text or body_markdown (the current one is bodyMarkdown on mail.outbox.get), replacing the whole body. A styled mail takes layout, the whole canvas from mail.outbox.get, never a body. A plain draft, reply or forward takes no layout. Drafts, pending and failed messages can change (pending becomes a draft again, so ask with mail.send once more); queued, sending or sent ones cannot. Nothing is sent. Ids from mail.outbox.list.",
 		readOnly: false,
 		requiresConfirmation: true,
 		inputSchema: {
@@ -546,10 +484,7 @@ export const mailOutboxTools: ToolDescriptor[] = [
 		name: "mail.outbox.attach_from_mail",
 		title: "Attach a received file to a draft",
 		description:
-			"Copies an attachment of a received mail onto a draft, straight from the message: no need to keep " +
-			"it as a document first. Any kind of file, at most 25 MB. The draft must not have gone yet. Nothing " +
-			"is sent; ask with mail.send. Find the attachment with mail.messages.get or mail.threads.get. To " +
-			"pass a whole message on with its files use mail.forward.",
+			"Copies a received attachment onto an unsent draft, without keeping it as a document; at most 25 MB. Find it with mail.messages.get or mail.threads.get. To pass on a whole message use mail.forward. Nothing is sent.",
 		readOnly: false,
 		requiresConfirmation: true,
 		inputSchema: {

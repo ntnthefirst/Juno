@@ -4401,3 +4401,31 @@ Three things a small business forgets or does by hand.
 
 **What would reverse this:** a tax office calendar Juno could read, which would
 replace the general rules.
+
+## 116. Juno remembers what a client owes and drafts the reminder
+
+Late payment is the money pain a small business feels most. The invoice is made
+in another tool, and Juno is where the client is. So a project can hold amounts
+due: what it is for, in the owner's words, an amount in cents with its currency,
+a due day, the day it was paid, and a payment link. An amount is overdue from
+the day after it was due, in Brussels.
+
+Decision 9 stands. Juno numbers nothing, issues nothing, takes no money and
+checks no bank. A payment link is one the owner made elsewhere and pasted, and
+it is https only. Marking an amount paid records what the owner says.
+
+The reminder is an ordinary plain draft in Belgian Dutch, "u" throughout, in
+three tones: friendly, firm and final. It names the amount, what it is for, the
+due date and the link, and claims no interest, costs or legal steps, which the
+law sets and Juno does not assert. It is opened in the composer, and nothing is
+sent until the owner sends it, or approves an agent's `mail.send`. Drafting
+stamps when it was last done, which is not the same as sent.
+
+The project record lists the amounts under its details, and the reminders bell
+lists the late ones under the reminders. There is no new mode and no new list
+filter. An amount needs a project with a client, because somebody has to owe it.
+
+What would reverse this: Juno invoicing after all, which reopens decision 9, or
+a connection to the owner's accounting tool that knows what is paid. Either
+would make this a copy that can be wrong, and it should then be read from the
+source instead.

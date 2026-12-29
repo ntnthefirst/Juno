@@ -190,10 +190,7 @@ export const calendarTools: ToolDescriptor[] = [
 		name: "calendar.update_event",
 		title: "Edit an event",
 		description:
-			"Changes an event. For a series, say which occurrences: scope this writes an exception for " +
-			"one occurrence, following splits the series from that occurrence on, all changes the " +
-			"master and carries its exceptions along. A start moved without an end keeps the length. " +
-			"Returns the event that now holds the edited occurrences; for following that is a new series.",
+			"Changes an event. For a series pick the scope: this (one exception), following (splits there) or all (the master and its exceptions). Moving only the start keeps the length. Returns the event now holding the edit; following gives a new series.",
 		readOnly: false,
 		requiresConfirmation: true,
 		inputSchema: {

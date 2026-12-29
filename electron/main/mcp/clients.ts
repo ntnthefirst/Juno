@@ -332,11 +332,7 @@ export const clientTools: ToolDescriptor[] = [
 		name: "clients.update_details",
 		title: "Change a client's details",
 		description:
-			"Adds and edits a client's emails, phones, addresses, links and contacts in one call and one " +
-			"approval: all of it is saved, or none of it. add_* lists take the same entries as clients.create. " +
-			"update_* lists name a row with id and carry only the fields that change; is_primary true makes it " +
-			"the primary one. Nothing is removed here: use clients.remove_details. Returns the client as " +
-			"clients.get_full does.",
+			"Adds and edits a client's emails, phones, addresses, links and contacts in one call and approval, all or nothing. add_* entries as in clients.create; update_* rows by id with only the changes (is_primary true makes it primary). Removing is clients.remove_details. Returns as clients.get_full.",
 		readOnly: false,
 		requiresConfirmation: true,
 		inputSchema: {
@@ -389,7 +385,7 @@ export const clientTools: ToolDescriptor[] = [
 		name: "clients.create",
 		title: "Create a client",
 		description:
-			"Create a client. Only the name is required; everything else can be filled in later. Everything is created in one step: either all of it is saved or none of it. Give several email addresses, phone numbers, addresses, links and contact persons with the emails, phones, addresses, links and contacts lists. The first email, phone and address become primary unless one is marked is_primary. email, phone and address are shortcuts for a single primary entry; do not combine a shortcut with its list.",
+			"Create a client, all or nothing. Only the name is required. Lists emails, phones, addresses, links and contacts add several; the first email, phone and address is primary unless one is is_primary. email, phone and address are shortcuts for one primary entry; not with their list.",
 		readOnly: false,
 		requiresConfirmation: true,
 		inputSchema: {

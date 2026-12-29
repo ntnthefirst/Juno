@@ -67,10 +67,7 @@ export const accountantTools: ToolDescriptor[] = [
 		name: "accountant.send",
 		title: "Ask to send files to the accountant",
 		description:
-			"Asks to mail files to the accountant's address, one mail for each file, the file name as subject. " +
-			"It does not send: a person approves it in Juno, then each goes through the outbox like any mail. " +
-			"Pass at least one of the three lists; a document means its newest file. Refused when no address " +
-			"is set or a file is over 20 MB. Juno sends no invoice and keeps no books.",
+			"Asks to mail files to the accountant, one mail per file, its name as subject; a person approves it in Juno first. Pass at least one list; a document means its newest file. Refused with no address set or a file over 20 MB.",
 		readOnly: false,
 		requiresConfirmation: true,
 		inputSchema: {

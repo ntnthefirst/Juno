@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
-import type { Reminder, ReminderBucket } from "@shared/types";
+import type { OpenAmountDue, Reminder, ReminderBucket } from "@shared/types";
 import { Checkbox } from "../components/Checkbox";
 import { messageOf } from "../lib/errors";
 import { announceRecordsChanged } from "../lib/new-record";
 import { requestOpen } from "../lib/open-entity";
 import { BUCKET_LABELS, describeDue, todayIso } from "../features/reminders/format";
+import { OverduePayments } from "./OverduePayments";
 import { TitleMenu, TitleMenuHeading } from "./TitleMenu";
 import { RowsSkeleton } from "../components/RowsSkeleton";
 
@@ -23,12 +24,14 @@ const LIMIT = 8;
  * The reminders that need you soon, under the bell, as Recent lists records
  * under its clock. The circle ticks one off where it is; a click on the rest
  * of a row opens that reminder, and the foot of the menu the Reminders screen.
+ * What clients are late paying is listed under them (decision 116).
  */
 export function RemindersMenu({ at, onClose, onOpenScreen }: RemindersMenuProps) {
 	const [rows, setRows] = useState<Reminder[] | null>(null);
 	const [error, setError] = useState<string | null>(null);
 	const [today, setToday] = useState<string | null>(null);
 	const [busy, setBusy] = useState<string | null>(null);
+	const [late, setLate] = useState<OpenAmountDue[]>([]);
 
 	const load = useCallback(() => {
 		window.juno.reminders
@@ -44,6 +47,10 @@ export function RemindersMenu({ at, onClose, onOpenScreen }: RemindersMenuProps)
 
 	useEffect(() => {
 		load();
+		window.juno.projects.amountsDue
+			.listOpen({ overdueOnly: true })
+			.then(setLate)
+			.catch((cause: unknown) => setError(messageOf(cause)));
 	}, [load]);
 
 	async function complete(reminder: Reminder) {
@@ -68,6 +75,11 @@ export function RemindersMenu({ at, onClose, onOpenScreen }: RemindersMenuProps)
 		window.setTimeout(() => requestOpen({ kind: "reminder", id: reminder.id }), 0);
 	}
 
+	function openProject(row: OpenAmountDue) {
+		onClose();
+		window.setTimeout(() => requestOpen({ kind: "project", id: row.projectId, name: row.projectName }), 0);
+	}
+
 	return (
 		<TitleMenu at={at} label="Reminders" width={340} onClose={onClose} footer={{ label: "Open reminders", onSelect: onOpenScreen }}>
 			{error ? (
@@ -76,7 +88,7 @@ export function RemindersMenu({ at, onClose, onOpenScreen }: RemindersMenuProps)
 				</p>
 			) : rows === null ? (
 				<RowsSkeleton rows={3} divided={false} />
-			) : rows.length === 0 ? (
+			) : rows.length === 0 && late.length === 0 ? (
 				<p className="px-2.5 py-3 text-dense text-[var(--ink-muted)]">Nothing is due this week.</p>
 			) : (
 				SHOWN.map((bucket) => {
@@ -126,6 +138,7 @@ export function RemindersMenu({ at, onClose, onOpenScreen }: RemindersMenuProps)
 					);
 				})
 			)}
+			<OverduePayments rows={late} onOpen={openProject} />
 		</TitleMenu>
 	);
 }

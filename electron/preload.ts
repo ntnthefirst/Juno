@@ -207,6 +207,16 @@ const api: JunoApi = {
 		openLocalFolder: (id) => call("projects.openLocalFolder", id),
 		setCover: (id, assetId) => call("projects.setCover", id, assetId),
 
+		amountsDue: {
+			list: (projectId) => call("projects.amountsDue.list", projectId),
+			listOpen: (query) => call("projects.amountsDue.listOpen", query),
+			create: (input) => call("projects.amountsDue.create", input),
+			update: (id, patch) => call("projects.amountsDue.update", id, patch),
+			markPaid: (id, paidOn) => call("projects.amountsDue.markPaid", id, paidOn),
+			reopen: (id) => call("projects.amountsDue.reopen", id),
+			remove: (id) => call("projects.amountsDue.remove", id),
+			draftReminder: (id, options) => call("projects.amountsDue.draftReminder", id, options),
+		},
 		links: {
 			list: (projectId) => call("projects.links.list", projectId),
 			create: (input) => call("projects.links.create", input),

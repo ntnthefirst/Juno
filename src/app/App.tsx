@@ -105,8 +105,8 @@ function Shell() {
 		void check();
 		const stop = window.juno.window.onChildClosed((info) => {
 			void check();
-			// A new-record window that saved something: the screen behind it re-reads.
-			if (info.created) announceRecordsChanged();
+			// A small window that made or changed a record: the screen behind it re-reads.
+			if (info.created || info.changed) announceRecordsChanged();
 		});
 		return () => {
 			cancelled = true;

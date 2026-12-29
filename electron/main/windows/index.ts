@@ -19,7 +19,7 @@
  */
 import { app, BrowserWindow } from "electron";
 import * as lock from "../services/lock";
-import type { NewRecordKind, NewRecordPrefill, SettingsTarget, ShellRequest } from "../../shared/types";
+import type { ChildClosedInfo, NewRecordKind, NewRecordPrefill, SettingsTarget, ShellRequest } from "../../shared/types";
 import { createMainWindow } from "./main-window";
 import { createNewRecordWindow } from "./new-record-window";
 import { createSettingsWindow } from "./settings-window";
@@ -29,9 +29,10 @@ let mainWindow: BrowserWindow | null = null;
 let settingsWindow: BrowserWindow | null = null;
 let setupWindow: BrowserWindow | null = null;
 let newRecordWindow: BrowserWindow | null = null;
-/** Which record the open new-record window has saved, read when it closes. */
+/** What the open new-record window is for and whether it saved, read when it closes. */
 let newRecordKind: NewRecordKind | null = null;
-let newRecordCreated = false;
+let newRecordEditing = false;
+let newRecordSaved = false;
 let devMode = false;
 
 /**
@@ -144,13 +145,13 @@ export function focusMainWindow(): void {
  * how a setting changed in one of them, and setup finishing, reach the
  * application behind it (src/app/App.tsx).
  */
-function childClosed(created: NewRecordKind | null = null): void {
+function childClosed(info: ChildClosedInfo = { created: null, changed: null }): void {
 	const main = getMainWindow();
 	// The children close with the main window when the app quits or an update
 	// installs, so by then there is nothing left to tell.
 	if (!main || main.webContents.isDestroyed()) return;
 	main.focus();
-	main.webContents.send("window.childClosed", { created });
+	main.webContents.send("window.childClosed", info);
 }
 
 export function getSettingsWindow(): BrowserWindow | null {
@@ -247,7 +248,7 @@ export function getNewRecordWindow(): BrowserWindow | null {
 
 /**
  * A small window for making one event, client, project or reminder (decision
- * 60). Asking again while one is open replaces it: two modal children of one
+ * 60), or for editing one that exists (decision 109). Asking again while one is open replaces it: two modal children of one
  * parent fight over focus, and the newest request is the one meant.
  */
 export function openNewRecordWindow(kind: NewRecordKind, prefill: NewRecordPrefill): void {
@@ -258,26 +259,28 @@ export function openNewRecordWindow(kind: NewRecordKind, prefill: NewRecordPrefi
 	closeNewRecordWindow(false);
 
 	newRecordKind = kind;
-	newRecordCreated = false;
+	newRecordEditing = prefill.editId !== undefined;
+	newRecordSaved = false;
 	const window = createNewRecordWindow(parent, devMode, kind, prefill);
 	newRecordWindow = window;
 	window.on("closed", () => {
 		// A window replaced by a newer one must not tell the application it saved
 		// something, and must not clear the state the newer one is using.
 		if (newRecordWindow !== window) return;
-		const created = newRecordCreated ? newRecordKind : null;
+		const saved = newRecordSaved ? newRecordKind : null;
+		const editing = newRecordEditing;
 		newRecordWindow = null;
 		newRecordKind = null;
-		newRecordCreated = false;
-		childClosed(created);
+		newRecordSaved = false;
+		childClosed({ created: editing ? null : saved, changed: editing ? saved : null });
 	});
 }
 
-/** The form calls this when it is done. `created` is true after a save. */
-export function closeNewRecordWindow(created: boolean): void {
+/** The form calls this when it is done. `saved` is true after a save. */
+export function closeNewRecordWindow(saved: boolean): void {
 	const window = getNewRecordWindow();
 	if (!window) return;
-	if (created) newRecordCreated = true;
+	if (saved) newRecordSaved = true;
 	window.close();
 }
 

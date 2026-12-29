@@ -4293,3 +4293,29 @@ enough.
 **What would reverse this:** accounting tools closing their inbox addresses in
 favour of Peppol only, which would make the send a dead end.
 
+## 112. A meeting is a link, and an invitation is a mail
+
+A meeting in Teams, Meet or Zoom is made in that product. Juno keeps the link
+and gets it to the people who have to join. That is not an integration, and it
+needs none.
+
+- **An event has a meeting link**, https only. It is written to an `.ics` as
+  `URL` and read from `URL`, from what Outlook and Google write instead, and
+  failing those from a Teams, Meet or Zoom link in the place or description.
+- **Invitations go out as ordinary mail with a calendar part** (iMIP, RFC
+  6047), through the outbox and from the owner's own address, so there is no
+  Microsoft or Google registration and no second sender.
+- **Answers are read from the mailbox.** A reply that arrives in a sync sets
+  the guest's answer. It is parsed, never evaluated, only the guest's own
+  address can answer, and it sends and files nothing.
+- **Nothing is mailed by itself.** A change raises the event's sequence, and
+  the next invite goes to the guests who are behind. Deleting an event asks
+  whether to tell them.
+- **Guests belong to the whole series.** One changed occurrence has no list of
+  its own.
+- **An agent's invitation waits for a person**: `calendar.invite` and
+  `calendar.cancel_invitation` are in the Send row, which can never be Allow.
+
+**What would reverse this:** calendar programs no longer taking invitations by
+mail, or owners needing to see a guest's free time, which only an account with
+the provider can give.

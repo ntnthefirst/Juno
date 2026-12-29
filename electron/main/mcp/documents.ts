@@ -117,13 +117,7 @@ export const documentTools: ToolDescriptor[] = [
 		name: "documents.import",
 		title: "Import a file as a document",
 		description:
-			"Copies an existing file of any kind on this machine (a PDF, a Word file, a spreadsheet, a picture) " +
-			"into Juno and records it under a client, a project or both, the Documents tab it is listed on. One " +
-			"kept under neither is listed in Files, the owner's own. It has no body " +
-			"and cannot be rendered again, because it did not come from a template. A PDF can be signed; any " +
-			"other kind is converted with documents.convert_pdf first. " +
-			"Refused when the same client, or project when there is no client, already has a document with the " +
-			"same title: check documents.find_matches first.",
+			"Copies a file on this machine (PDF, Word, sheet, picture, anything) into Juno under a client, a project, both, or neither (Files). No body and no re-render. A PDF can be signed; convert others with documents.convert_pdf. Refused when that client or project already has the title: check documents.find_matches first.",
 		readOnly: false,
 		requiresConfirmation: true,
 		inputSchema: {
@@ -153,11 +147,7 @@ export const documentTools: ToolDescriptor[] = [
 		name: "documents.create_file",
 		title: "Keep text or a picture as a document",
 		description:
-			"Makes a document from contents rather than from a file on this machine: text (a .txt, .csv or .md " +
-			"file) or the bytes of any file in base64 (a PNG picture, a PDF). Kept under a client, a project, " +
-			"both, or neither, which is Files, the owner's own. The owner's paste of text or a picture makes the " +
-			"same kind of document. Refused when the place already has a document with the same title: check " +
-			"documents.find_matches first.",
+			"Makes a document from contents: text (.txt, .csv, .md) or any file's bytes in base64, under a client, a project, both, or neither (Files). Refused when the place has the title already: check documents.find_matches first.",
 		readOnly: false,
 		requiresConfirmation: true,
 		inputSchema: {

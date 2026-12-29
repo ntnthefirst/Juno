@@ -6,12 +6,7 @@ export const suggestionTools: ToolDescriptor[] = [
 		name: "suggestions.list",
 		title: "List suggestions for a message",
 		description:
-			"What Juno would offer under this message: a calendar event when the words give a day " +
-			"and a time, or a project when its name is in the words. Each has a one-line headline " +
-			"and the question a person is asked. Nothing is created or linked by listing. To act " +
-			"on one, use calendar.create_event with the same title and time, or " +
-			"mail.threads.link_project with the project. Empty when there is none, when the person pressed Not now, or when that " +
-			"source is switched off.",
+			"What Juno would offer under this message, each with a headline and question: a calendar event from its day and time, or a project named in it. Listing changes nothing; act with calendar.create_event or mail.threads.link_project. Empty when none, dismissed or the source is off.",
 		readOnly: true,
 		requiresConfirmation: false,
 		inputSchema: {

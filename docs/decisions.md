@@ -4266,3 +4266,30 @@ document, and signing stays the owner's alone.
 already given, which would ask for the card to say more plainly that nothing
 is signed yet.
 
+## 111. A file goes to the accountant as a mail, and Juno keeps count of what went
+
+Most accounting tools in Belgium and the Netherlands take documents at an
+inbox address of their own. That is a link, not an integration, and it is
+enough.
+
+- **The address is a setting** (Settings, Your business, Accounting): the inbox
+  address, what it is called, and the mail account to send from.
+- **Send to accountant** is on a file's and a mail attachment's right-click
+  menu. It asks first and names the address every time, then queues one mail
+  per file through the outbox, because the tools read one document a mail.
+- **Juno remembers what went** (`accountant_handoffs`): a file's details say
+  when it was sent and to whom, and a list can be asked for what was not.
+- **An agent's send waits for a person**, like any send: `accountant.send` and
+  `accountant.set_settings` are both in the Send row, which can never be
+  Allow, and no grant covers them. The address is in that row because a
+  changed address would take the owner's next press with it.
+- **A period goes out as a ZIP** with an `index.csv`, from Files, by quarter
+  or year. **Hours go out as CSV** from a project's Time tab. Neither has a
+  tool that takes a path; `time.export_csv` returns the text.
+- **Not invoicing.** Juno sends a file somebody else made into a tool that
+  does the bookkeeping. Decision 9 stands, and nothing here says a mailed PDF
+  is a valid e-invoice.
+
+**What would reverse this:** accounting tools closing their inbox addresses in
+favour of Peppol only, which would make the send a dead end.
+

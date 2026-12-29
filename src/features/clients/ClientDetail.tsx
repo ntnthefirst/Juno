@@ -838,8 +838,12 @@ function ContactsSection({ contacts, country, onAdd, onEdit, onMakePrimary, onRe
 										) : null}
 									</span>
 								</button>
-								{chat ? <WhatsAppButton url={chat} onFailed={(cause) => setProblem(messageOf(cause))} /> : null}
-								<span className="flex shrink-0 items-center gap-2 opacity-0 transition-opacity duration-[var(--duration-fast)] ease-[var(--ease)] group-hover:opacity-100 focus-within:opacity-100">
+								<span
+									className={`flex shrink-0 items-center gap-2 opacity-0 transition-opacity duration-[var(--duration-fast)] ease-[var(--ease)] group-hover:opacity-100 focus-within:opacity-100 ${
+										// Beside a chat button the actions take no room until wanted, so the name stays readable.
+										chat ? "max-w-0 overflow-hidden group-hover:max-w-none group-hover:overflow-visible focus-within:max-w-none focus-within:overflow-visible" : ""
+									}`}
+								>
 									{contact.isPrimary ? null : (
 										<Button size="dense" onClick={() => onMakePrimary(contact.id)}>
 											Make primary
@@ -847,6 +851,8 @@ function ContactsSection({ contacts, country, onAdd, onEdit, onMakePrimary, onRe
 									)}
 									<IconButton icon="remove" label={`Remove ${contact.name}`} danger onClick={() => onRemove(contact)} />
 								</span>
+								{/* Last, so it stays put while the other actions open beside it. */}
+								{chat ? <WhatsAppButton url={chat} onFailed={(cause) => setProblem(messageOf(cause))} /> : null}
 							</li>
 						);
 					})}

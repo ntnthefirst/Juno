@@ -219,13 +219,15 @@ export function ClientDetails({
 							() => onRemove({ kind: "phone", id: phone.id, name: phone.phone }),
 							{ label: "Edit label", open: () => onEditPhone(phone) },
 						)}
+						trailing={
+							chatUrl(phone.phone) ? (
+								<WhatsAppButton url={chatUrl(phone.phone)!} onFailed={(cause) => setProblem(messageOf(cause))} />
+							) : null
+						}
 					>
-						<span data-selectable className="tabular min-w-0 truncate text-base">
+						<span data-selectable title={phone.phone} className="tabular min-w-0 truncate text-base">
 							{phone.phone}
 						</span>
-						{chatUrl(phone.phone) ? (
-							<WhatsAppButton url={chatUrl(phone.phone)!} onFailed={(cause) => setProblem(messageOf(cause))} />
-						) : null}
 						{primaryOrLabel(phone.isPrimary, phone.label)}
 					</DetailValue>
 				))}

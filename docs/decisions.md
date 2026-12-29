@@ -4429,3 +4429,35 @@ What would reverse this: Juno invoicing after all, which reopens decision 9, or
 a connection to the owner's accounting tool that knows what is paid. Either
 would make this a copy that can be wrong, and it should then be read from the
 source instead.
+
+## 117. A conversation can be snoozed, waited on, and a message sent later
+
+Three things a small business does with mail by memory: put a conversation away
+until it can be dealt with, notice that a quote was never answered, and write at
+night what should arrive in the morning.
+
+Snooze is local. A row in `mail_snoozes` hides the conversation from the inbox
+lists until its time, and then it stands at the top again, marked Returned until
+opened. Nothing changes on the server and no message moves, so another mail
+program still shows it in the inbox. It is a table of its own and remembers the
+Message-ID it was put away at, so a resync that gives the messages a new
+conversation row does not lose it. New mail from somebody else wakes it at once.
+Snoozed, under All accounts, lists what is away.
+
+Waiting for a reply ends in an ordinary reminder. The choice (2 days, 4 days, a
+week or a date) rides with the outbox message, and only a message that has
+really gone is watched. An answer from anybody else ends the watch quietly; your
+own follow-up is not an answer. Silence only counts once the mailbox has been
+read since the deadline. The reminder is linked to the conversation's client or
+project; reminders carry no link to a conversation.
+
+Send later is the same outbox with a time on the queued message. The sender
+does not pick it up before then. There is no second sender and no new way past
+the gate: the person's press in the composer is their yes, an agent's
+`mail.send` parks as before with the time on its card, and no grant covers a
+timed send. Juno has to be running. A time that passed while it was closed is
+acted on at the next start, after the lock.
+
+**What would reverse this:** a sync server or a mail server that keeps these
+itself, which would let them work with Juno closed and show on a second
+machine. Snooze and send later should then be handed to it.

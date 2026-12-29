@@ -2776,6 +2776,10 @@ export interface MailAccount extends Standard {
 	smtpUsername: string | null;
 	/** The display name on outgoing mail. Null means the owner's name. */
 	fromName: string | null;
+	/** Plain text added under a new message from this account. Null for none. */
+	signature: string | null;
+	/** An app:// address for the account's picture, shown in Juno only. Null for none. */
+	pictureUrl: string | null;
 	authKind: MailAuthKind;
 	/** Microsoft refused to renew the sign-in, so the person has to sign in again. */
 	needsSignIn: boolean;
@@ -2868,9 +2872,19 @@ export interface MailAccountInput {
 	smtpSecurity?: MailSecurity;
 	smtpUsername?: string | null;
 	fromName?: string | null;
+	/** Plain text, at most 2,000 characters. Null or empty removes it. */
+	signature?: string | null;
 }
 
 export type MailAccountPatch = Partial<Omit<MailAccountInput, "signInId">>;
+
+/** A new password, saved only when both directions accept it. */
+export interface MailPasswordChange {
+	ok: boolean;
+	/** What went wrong and what to do about it, when ok is false. */
+	message: string | null;
+	account: MailAccount | null;
+}
 
 /** One direction of a connection test, as the Ready step shows it. */
 export interface MailDirectionCheck {
@@ -3393,9 +3407,11 @@ export interface MailDraftInput {
 	documentIds?: string[];
 	/** Who wrote it. An agent's draft is opened in the editor for a person; it is never sent. */
 	actor?: "user" | "agent";
+	/** An agent's draft gets the account's signature unless this is false. The window signs its own. */
+	signature?: boolean;
 }
 
-export type MailDraftPatch = Partial<Omit<MailDraftInput, "accountId">>;
+export type MailDraftPatch = Partial<MailDraftInput>;
 
 /**
  * An answer written without choosing its addresses. The recipients, subject,
@@ -3417,6 +3433,8 @@ export interface MailReplyInput {
 	includeQuote?: boolean;
 	documentIds?: string[];
 	actor?: "user" | "agent";
+	/** As on a draft: false leaves the account's signature off an agent's answer. */
+	signature?: boolean;
 }
 
 /** A received message passed on to somebody else, with the files it came with. */
@@ -3435,6 +3453,8 @@ export interface MailForwardInput {
 	/** Only these attachments of the original, inline ones included when named. */
 	attachmentIds?: string[];
 	actor?: "user" | "agent";
+	/** As on a draft: false leaves the account's signature off an agent's forward. */
+	signature?: boolean;
 }
 
 /** What a reply starts from: the addresses and subject, worked out from the original. */

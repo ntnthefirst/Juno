@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import type { CalendarSubscription, MailAccount, SettingsTarget } from "@shared/types";
+import { Avatar } from "../../components/Avatar";
 import { Button } from "../../components/Button";
 import { Dialog } from "../../components/Dialog";
 import { Icon } from "../../components/Icon";
@@ -146,6 +147,7 @@ export function MailSection({ onSaved, page, target = null }: MailSectionProps) 
 				onBack={() => setOpened(null)}
 				onEdit={() => setForm({ account: openedAccount })}
 				onSaved={onSaved}
+				onChanged={refresh}
 				startNewRule={ruleStart}
 			/>
 		);
@@ -217,7 +219,11 @@ export function MailSection({ onSaved, page, target = null }: MailSectionProps) 
 										key={account.id}
 										className="flex items-center gap-3 rounded-[var(--radius-lg)] border border-[var(--line)] bg-[var(--surface)] px-5 py-3.5"
 									>
-										<ProviderLogo provider={provider} name={provider ? null : account.email} />
+										{account.pictureUrl ? (
+											<Avatar name={account.label} src={account.pictureUrl} size={32} />
+										) : (
+											<ProviderLogo provider={provider} name={provider ? null : account.email} />
+										)}
 										<button
 											type="button"
 											aria-label={`Open ${account.label}`}

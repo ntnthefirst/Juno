@@ -13,7 +13,6 @@ import { Button } from "../../components/Button";
 import { Field } from "../../components/Field";
 import { Notice } from "../../components/Notice";
 import { requestOpen } from "../../lib/open-entity";
-import { Select } from "../../components/Select";
 import { messageOf } from "../../lib/errors";
 import { BlockMenu, type ManageTarget } from "./blocks/BlockMenu";
 import { squash } from "./blocks/block-text";
@@ -26,6 +25,8 @@ import { RecipientField } from "./RecipientField";
 import { useDraftAttachments } from "./use-draft-attachments";
 import { useOriginalFiles, type ForwardedOriginal } from "./use-original-files";
 import { findShown } from "../../lib/shown";
+import { endsWithSignature, swapSignature } from "@shared/signature";
+import { FromPicker } from "./FromPicker";
 
 export type ComposeSeed = {
 	accountId?: string;
@@ -109,6 +110,8 @@ export function ComposePage({
 	// reopened draft was saved with. It decides where a kept file goes.
 	const projectId = seed.draft?.projectId ?? seed.projectId ?? null;
 	const [accountId, setAccountId] = useState(seed.draft?.accountId ?? seed.accountId ?? "");
+	// The From the person chose, which is a change to save. One filled in on opening is not.
+	const [pickedAccount, setPickedAccount] = useState<string | null>(null);
 	const [to, setTo] = useState<MailAddress[]>(seed.draft?.to ?? seed.to ?? []);
 	const [cc, setCc] = useState<MailAddress[]>(seed.draft?.cc ?? seed.cc ?? []);
 	const [bcc, setBcc] = useState<MailAddress[]>(seed.draft?.bcc ?? seed.bcc ?? []);
@@ -153,6 +156,7 @@ export function ComposePage({
 	// rules add on their own do not count.
 	const [bodyTouched, setBodyTouched] = useState(false);
 	const ruleEditing = useRef(false);
+	const bodyTouchedRef = useRef(false);
 
 	// Intros and outros. A kind is "auto" until the person takes it over, which is
 	// choosing a block, choosing none, or editing the line: after any of those the
@@ -172,6 +176,12 @@ export function ComposePage({
 		setActiveBlocks((current) => ({ ...current, [kind]: blockId }));
 	}, []);
 
+	// Read again when the settings window closes, where the blocks and an
+	// account's signature are edited, so the message and its menus follow what
+	// was just saved without leaving it.
+	const [blocksVersion, setBlocksVersion] = useState(0);
+	useEffect(() => window.juno.window.onChildClosed(() => setBlocksVersion((version) => version + 1)), []);
+
 	useEffect(() => {
 		let cancelled = false;
 		window.juno.mail.accounts
@@ -190,12 +200,8 @@ export function ComposePage({
 		return () => {
 			cancelled = true;
 		};
-	}, []);
+	}, [blocksVersion]);
 
-	// Read again when the settings window closes, where the blocks are edited,
-	// so the menus offer what was just saved without leaving the message.
-	const [blocksVersion, setBlocksVersion] = useState(0);
-	useEffect(() => window.juno.window.onChildClosed(() => setBlocksVersion((version) => version + 1)), []);
 	useEffect(() => {
 		let cancelled = false;
 		window.juno.mail.blocks
@@ -316,6 +322,47 @@ export function ComposePage({
 		}
 	}
 
+	// Read through a ref rather than depended on directly: persist's own
+	// success calls setSavedMessage, and depending on that state would give
+	// persist a new identity after every save, which would retrigger the
+	// autosave effect below on its own and never let the status settle on
+	// "Saved to drafts".
+	const savedMessageRef = useRef(savedMessage);
+	useEffect(() => {
+		savedMessageRef.current = savedMessage;
+	}, [savedMessage]);
+
+	// The account's signature goes under a new message, a reply and a forward,
+	// and follows the From account for as long as nobody has changed it. A draft
+	// that was saved is left as it is. An outro that already ends with the same
+	// lines is the signature, so it is not put in twice.
+	const signaturePut = useRef<string | null>(null);
+	const signatureSeen = useRef(false);
+	const absorbChange = useRef(false);
+	const signature = accounts.find((item) => item.id === accountId)?.signature ?? null;
+	useEffect(() => {
+		if (seed.draft) return;
+		const editor = editorRef.current;
+		if (!editor || !accounts.some((item) => item.id === accountId)) return;
+		const outro = editor.readBlock("outro");
+		const next = signature && !(outro !== null && endsWithSignature(outro, signature)) ? signature : null;
+		const found = swapSignature({ current: editor.readSignature(), put: signaturePut.current, next });
+		if (found.action === "keep") return;
+		// The signature a message opens with is not something the person did, so
+		// opening one does not save a draft of it.
+		if (!signatureSeen.current && !bodyTouchedRef.current && !savedMessageRef.current && !seed.original) {
+			absorbChange.current = true;
+		}
+		signatureSeen.current = true;
+		signaturePut.current = found.signature;
+		ruleEditing.current = true;
+		try {
+			editor.setSignature(found.signature);
+		} finally {
+			ruleEditing.current = false;
+		}
+	}, [accounts, accountId, signature, insertedBlocks.outro, seed.draft, seed.original]);
+
 	const addressKey = [...to, ...cc, ...bcc].map((address) => address.address).join(",");
 	useEffect(() => {
 		const addresses = addressKey.split(",").filter(Boolean);
@@ -330,7 +377,10 @@ export function ComposePage({
 	}, [addressKey]);
 
 	function editBody(text: string, html: string | null) {
-		if (!ruleEditing.current) setBodyTouched(true);
+		if (!ruleEditing.current) {
+			bodyTouchedRef.current = true;
+			setBodyTouched(true);
+		}
 		setBodyText(text);
 		setBodyHtml(html);
 	}
@@ -340,23 +390,13 @@ export function ComposePage({
 
 	// A message holding only the lines the rules added is still an empty message,
 	// so opening the composer does not leave a draft behind.
-	const typedText = [insertedBlocks.intro, insertedBlocks.outro].reduce<string>(
-		(rest, line) => (line ? rest.replace(line, "") : rest),
-		bodyText,
+	const typedText = [insertedBlocks.intro, insertedBlocks.outro, signature].reduce<string>(
+		(rest, line) => (line ? rest.replace(squash(line), "") : rest),
+		squash(bodyText),
 	);
 	const isEmpty =
 		to.length === 0 && cc.length === 0 && bcc.length === 0 && !subject.trim() && !typedText.trim() && documentIds.length === 0 &&
 		files.length === 0;
-
-	// Read through a ref rather than depended on directly: persist's own
-	// success calls setSavedMessage, and depending on that state would give
-	// persist a new identity after every save, which would retrigger the
-	// autosave effect below on its own and never let the status settle on
-	// "Saved to drafts".
-	const savedMessageRef = useRef(savedMessage);
-	useEffect(() => {
-		savedMessageRef.current = savedMessage;
-	}, [savedMessage]);
 
 	const persist = useCallback(
 		async (evenIfEmpty: boolean): Promise<MailOutboxMessage | null> => {
@@ -365,6 +405,7 @@ export function ComposePage({
 			setSaveState("saving");
 			try {
 				const input = {
+					accountId,
 					to,
 					cc,
 					bcc,
@@ -379,7 +420,7 @@ export function ComposePage({
 				const existing = savedMessageRef.current;
 				const message = existing
 					? await window.juno.mail.outbox.updateDraft(existing.id, input)
-					: await window.juno.mail.outbox.createDraft({ accountId, ...input });
+					: await window.juno.mail.outbox.createDraft(input);
 				setSavedMessage(message);
 				setSaveState("saved");
 				return message;
@@ -416,7 +457,7 @@ export function ComposePage({
 	// while another mode is on show and this effect runs again on return: a
 	// save of an unchanged draft then moved its time, which is what an agent's
 	// request to send it is checked against, and the approval was refused.
-	const contentKey = JSON.stringify([to, cc, bcc, subject, bodyText, bodyHtml, documentIds]);
+	const contentKey = JSON.stringify([pickedAccount, to, cc, bcc, subject, bodyText, bodyHtml, documentIds]);
 	const settledKey = useRef<string | null>(null);
 	useEffect(() => {
 		if (settledKey.current === null) {
@@ -424,6 +465,11 @@ export function ComposePage({
 			return;
 		}
 		if (settledKey.current === contentKey) return;
+		if (absorbChange.current) {
+			absorbChange.current = false;
+			settledKey.current = contentKey;
+			return;
+		}
 		if (busy) return;
 		if (isEmpty) {
 			const timer = window.setTimeout(() => setSaveState("idle"), 0);
@@ -645,14 +691,13 @@ export function ComposePage({
 					) : null}
 					{accounts.length > 1 ? (
 						<div className="max-w-[420px]">
-							<Select
-								label="From"
+							<FromPicker
+								accounts={accounts}
 								value={accountId}
-								onChange={setAccountId}
-								options={accounts.map((item) => ({
-									value: item.id,
-									label: item.smtpHost ? item.email : `${item.email} (cannot send)`,
-								}))}
+								onChange={(next) => {
+									setAccountId(next);
+									setPickedAccount(next);
+								}}
 								disabled={Boolean(seed.draft)}
 							/>
 						</div>

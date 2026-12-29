@@ -9,6 +9,8 @@ import { Section, SectionError } from "../Section";
 import { AccountFolders } from "./AccountFolders";
 import { AccountRuleHistory } from "./AccountRuleHistory";
 import { AccountRules } from "./AccountRules";
+import { AccountPassword } from "./AccountPassword";
+import { AccountSender } from "./AccountSender";
 import { MailRuleForm } from "./MailRuleForm";
 
 type MailAccountPageProps = {
@@ -18,6 +20,8 @@ type MailAccountPageProps = {
 	/** The account's own form: servers, password, sync. */
 	onEdit: () => void;
 	onSaved: (message: string) => void;
+	/** The account was changed on this page and has to be read again. */
+	onChanged: () => void;
 	/** Changes when another screen asks for a new rule on this account; the rule page opens. */
 	startNewRule?: number;
 };
@@ -27,7 +31,7 @@ type MailAccountPageProps = {
  * file its new mail, and what those rules have done. It is a page in the
  * settings window (decision 30), and a rule is a page on top of it.
  */
-export function MailAccountPage({ account, onBack, onEdit, onSaved, startNewRule = 0 }: MailAccountPageProps) {
+export function MailAccountPage({ account, onBack, onEdit, onSaved, onChanged, startNewRule = 0 }: MailAccountPageProps) {
 	const [rule, setRule] = useState<{ rule: MailRule | null } | null>(() => (startNewRule ? { rule: null } : null));
 	const [seenRuleStart, setSeenRuleStart] = useState(startNewRule);
 	if (startNewRule !== seenRuleStart) {
@@ -102,6 +106,27 @@ export function MailAccountPage({ account, onBack, onEdit, onSaved, startNewRule
 						{account.lastSyncError}
 					</p>
 				) : null}
+				<AccountPassword
+					account={account}
+					onChanged={(message) => {
+						onSaved(message);
+						onChanged();
+					}}
+				/>
+			</Section>
+
+			<Section
+				title="Sending"
+				anchor="mail-sender"
+				description="The name, signature and picture that go with this account."
+			>
+				<AccountSender
+					account={account}
+					onChanged={(message) => {
+						onSaved(message);
+						onChanged();
+					}}
+				/>
 			</Section>
 
 			<Section

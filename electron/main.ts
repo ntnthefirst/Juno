@@ -52,6 +52,7 @@ import { convertWithPowerPoint, convertWithWord, officeIsConverting, powerpointI
 import { configureDocumentStorage } from "./main/services/documents";
 import { apply as applyDocumentsFolder, configureDocumentsFolder } from "./main/services/documents-folder";
 import { configurePageImages } from "./main/services/page-images";
+import { configureAccountPictures } from "./main/services/mail-account-pictures";
 import { configureClipboard, memoryClipboard } from "./main/services/clipboard";
 import { systemClipboard } from "./main/services/clipboard-system";
 import { configureOutboxFiles, prune as pruneOutboxFiles } from "./main/services/mail-outbox-files";
@@ -152,6 +153,7 @@ if (!app.requestSingleInstanceLock()) {
 		// The folder new documents go to is the owner's to choose, and an unusable
 		// one falls back to the default. Page pictures stay under the default.
 		configurePageImages(documentsDir());
+		configureAccountPictures(join(userDataDir(), "mail-accounts"));
 		// A smoke run copies and pastes, and must not overwrite what the person running it has copied.
 		configureClipboard(process.env.JUNO_SMOKE ? memoryClipboard() : systemClipboard);
 		configureDocumentsFolder({
@@ -685,7 +687,7 @@ if (!app.requestSingleInstanceLock()) {
 								await b.settings.addOwnerEmail({ email: "hallo@juno.test", label: "general" });
 								await b.settings.addOwnerEmail({ email: "nathan@vorigedomein.be", label: "old domain, forwards nowhere" });
 								await b.settings.addOwnerPhone({ phone: "+32 470 00 00 00", label: "gsm" });
-								const mailAccount = await b.mail.accounts.create({ email: "hallo@juno.test", label: "Juno", imapHost: "imap.juno.test", smtpHost: "smtp.juno.test", password: "smoke" });
+								const mailAccount = await b.mail.accounts.create({ email: "hallo@juno.test", label: "Juno", imapHost: "imap.juno.test", smtpHost: "smtp.juno.test", password: "smoke", signature: "Nathan\\nJuno, Leuven" });
 								const synced = await b.mail.sync.run();
 								if (synced.some((s) => s.phase !== "done")) throw new Error("Smoke: mail sync did not finish: " + JSON.stringify(synced));
 
@@ -1070,6 +1072,13 @@ if (!app.requestSingleInstanceLock()) {
 								const outboxService = await import("./main/services/mail-outbox");
 								const [account] = await accountService.list();
 								const [target] = await clientService.list();
+
+								// A picture for the account, so its row, its folders and the From
+								// menu are photographed with one. A plain square is enough.
+								if (account) {
+									const square = nativeImage.createFromBitmap(Buffer.alloc(64 * 64 * 4, 0x80), { width: 64, height: 64 });
+									await (await import("./main/services/mail-account-pictures")).store(account.id, square.toPNG());
+								}
 								if (account && target) {
 									const offer = await outboxService.createDraft({
 										accountId: account.id,
@@ -5544,7 +5553,10 @@ if (!app.requestSingleInstanceLock()) {
 											if (!box) return "no box for the attachments";
 											if (!box.checked || box.disabled) return "the box does not say the files go along";
 											const outro = document.querySelector("[role=textbox][aria-label='Message'] [data-juno-block=outro]");
-											if (outro && outro.nextElementSibling?.textContent.trim()) return "the sign-off sits against the quote";
+											const signature = document.querySelector("[role=textbox][aria-label='Message'] [data-juno-signature]");
+											if (outro && signature && outro.nextElementSibling !== signature) return "the signature is not under the sign-off";
+											const last = signature ?? outro;
+											if (last && last.nextElementSibling?.textContent.trim()) return "the sign-off sits against the quote";
 											return "ok";
 										})()`,
 									);
@@ -6153,6 +6165,10 @@ if (!app.requestSingleInstanceLock()) {
 									}
 									await mustFit("the account page");
 									await photograph("mail-account");
+									// The sender name, signature and picture sit under the details.
+									await inSettings(`document.querySelector("[data-setting='mail-sender']").scrollIntoView()`);
+									await photograph("mail-account-sending");
+									await inSettings(`document.querySelector("[data-setting='mail-account-details']")?.scrollIntoView()`);
 
 									const clicked = (name: string) =>
 										inSettings(

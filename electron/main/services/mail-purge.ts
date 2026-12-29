@@ -23,6 +23,7 @@ import {
 	mailOutboxClients,
 	mailThreads,
 } from "../db/schema";
+import * as accountPictures from "./mail-account-pictures";
 import { mailRoot } from "./mail-threads";
 
 export type MailPurgeErrorCode = "not-found" | "not-removed" | "confirmation-mismatch";
@@ -194,6 +195,9 @@ export function purge(id: string, confirmEmail: string, db: Db = getDb()): MailP
 	// under a folder per account, so what remains is that account's folder.
 	const accountFolder = insideRoot(root, id);
 	if (accountFolder && !removeQuietly(accountFolder, true)) leftOnDisk += 1;
+
+	// The account's picture belongs to what is being forgotten.
+	if (!accountPictures.discard(id, db)) leftOnDisk += 1;
 
 	return { ...result, leftOnDisk };
 }

@@ -36,6 +36,10 @@ export const mailAccounts = sqliteTable(
 		smtpUsername: text("smtp_username"),
 		/** The display name on outgoing mail. Defaults to the owner's name. */
 		fromName: text("from_name"),
+		/** Plain text added under a new message from this account (decision 114). */
+		signature: text("signature"),
+		/** The account's picture, relative to the mail-accounts folder. Local to Juno, never sent. */
+		picturePath: text("picture_path"),
 		/**
 		 * How far back the first sync of a folder reaches, in days. Bounds a large
 		 * mailbox to something that finishes tonight; raise it later to pull more.

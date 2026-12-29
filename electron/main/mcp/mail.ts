@@ -139,7 +139,8 @@ export const mailTools: ToolDescriptor[] = [
 	{
 		name: "mail.accounts.update",
 		title: "Edit a mail account",
-		description: "Changes the settings of an account. A new password replaces the stored one.",
+		description:
+			"Changes the settings of an account. A new password replaces the stored one. signature is plain text.",
 		readOnly: false,
 		requiresConfirmation: true,
 		inputSchema: {
@@ -156,6 +157,7 @@ export const mailTools: ToolDescriptor[] = [
 				horizon_days: { type: "integer", minimum: 1, maximum: 3650 },
 				sync_interval_minutes: { type: "integer", minimum: 1, maximum: 1440 },
 				sync_enabled: { type: "boolean" },
+				signature: { type: "string" },
 			},
 			required: ["id"],
 			additionalProperties: false,
@@ -174,6 +176,7 @@ export const mailTools: ToolDescriptor[] = [
 					? { syncIntervalMinutes: Number(args.sync_interval_minutes) }
 					: {}),
 				...(args.sync_enabled !== undefined ? { syncEnabled: Boolean(args.sync_enabled) } : {}),
+				...(args.signature !== undefined ? { signature: String(args.signature) } : {}),
 			};
 			return accounts.update(String(args.id), patch);
 		},

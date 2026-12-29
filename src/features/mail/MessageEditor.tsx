@@ -3,6 +3,8 @@ import type { ComposeBlockKind, ComposeBlockVariable, MailWritingSettings, Spell
 import { spellLanguageName } from "@shared/spell-language";
 import { LIST_STYLE } from "@shared/mail-list-style";
 import { chipHtml, VARIABLE_ATTRIBUTE, VARIABLE_NAMES } from "@shared/mail-variables";
+import { EMPTY_LINE } from "@shared/mail-lines";
+import { SIGNATURE_ATTRIBUTE, signatureHtml } from "@shared/signature";
 import { BoldIcon, ItalicIcon, LinkIcon, UnderlineIcon } from "@heroicons/react/24/outline";
 import { softStroke } from "../../components/icon-stroke";
 import { Button } from "../../components/Button";
@@ -40,6 +42,13 @@ export type MessageEditorHandle = {
 	 * takes the block out.
 	 */
 	setBlock: (kind: ComposeBlockKind, body: string | null) => void;
+	/** The signature as it reads in the message now, or null when there is none. */
+	readSignature: () => string | null;
+	/**
+	 * Puts the signature under what is written, above a quoted original, in
+	 * place of the one there. Null takes it out.
+	 */
+	setSignature: (signature: string | null) => void;
 	/** Flags the chips that have nothing to put in for this message. */
 	markMissing: (names: ComposeBlockVariable[]) => void;
 };
@@ -89,7 +98,15 @@ function outroAnchor(host: HTMLElement): Element | null {
 	const gap = intro.previousElementSibling;
 	const isGap = gap !== null && !(gap.textContent ?? "").trim() && !gap.querySelector("img");
 	const above = isGap ? gap.previousElementSibling : null;
-	return isGap && above && !above.hasAttribute(BLOCK_ATTRIBUTE) ? gap : intro;
+	return isGap && above && !above.hasAttribute(BLOCK_ATTRIBUTE) && !above.hasAttribute(SIGNATURE_ATTRIBUTE) ? gap : intro;
+}
+
+/** Whether anything has been written, or left room for, outside the added blocks. */
+function hasOwnLines(host: HTMLElement): boolean {
+	return [...host.childNodes].some(
+		(node) =>
+			!(node instanceof Element && (node.hasAttribute(BLOCK_ATTRIBUTE) || node.hasAttribute(SIGNATURE_ATTRIBUTE))),
+	);
 }
 
 /** The innermost list a place in the message sits in. */
@@ -291,6 +308,33 @@ export default function MessageEditor({
 			const element = hostRef.current?.querySelector<HTMLElement>(`[${BLOCK_ATTRIBUTE}="${kind}"]`);
 			return element ? textOf(element) : null;
 		},
+		readSignature() {
+			const element = hostRef.current?.querySelector<HTMLElement>(`[${SIGNATURE_ATTRIBUTE}]`);
+			return element ? textOf(element) : null;
+		},
+		setSignature(signature) {
+			const host = hostRef.current;
+			if (!host) return;
+			host.querySelector(`[${SIGNATURE_ATTRIBUTE}]`)?.remove();
+			if (signature !== null) {
+				const template = document.createElement("template");
+				template.innerHTML = signatureHtml(signature);
+				// Straight under the closing line where there is one, so the empty line
+				// before a quoted original stays between the signature and the quote.
+				const outro = host.querySelector(`[${BLOCK_ATTRIBUTE}="outro"]`);
+				host.insertBefore(template.content, outro ? outro.nextSibling : outroAnchor(host));
+				// A new message needs a line to write on above what was added.
+				if (!hasOwnLines(host)) {
+					const line = document.createElement("template");
+					line.innerHTML = EMPTY_LINE;
+					const first = host.querySelector(`[${BLOCK_ATTRIBUTE}="outro"], [${SIGNATURE_ATTRIBUTE}]`);
+					host.insertBefore(line.content, first);
+				}
+			}
+			applyMissing();
+			const nextHtml = forMessage(host.innerHTML);
+			onChange(textOf(host), nextHtml || null);
+		},
 		markMissing(names) {
 			missingRef.current = names;
 			applyMissing();
@@ -305,7 +349,9 @@ export default function MessageEditor({
 				// Inline, because the message leaves this window and a stylesheet does not.
 				element.setAttribute("style", kind === "intro" ? "margin:0 0 16px 0;" : "margin:16px 0 0 0;");
 				element.innerHTML = bodyToHtml(body);
-				host.insertBefore(element, kind === "intro" ? host.firstChild : outroAnchor(host));
+				// The closing line goes over the signature, which stays last.
+				const signature = host.querySelector(`[${SIGNATURE_ATTRIBUTE}]`);
+				host.insertBefore(element, kind === "intro" ? host.firstChild : (signature ?? outroAnchor(host)));
 			}
 			applyMissing();
 			const nextHtml = forMessage(host.innerHTML);
@@ -516,7 +562,7 @@ export default function MessageEditor({
 		const anchor = selection.anchorNode;
 		const element = anchor instanceof Element ? anchor : anchor?.parentElement;
 		if (!element || listAt(host, anchor)) return;
-		if (element.closest(`blockquote, [${BLOCK_ATTRIBUTE}]`)) return;
+		if (element.closest(`blockquote, [${BLOCK_ATTRIBUTE}], [${SIGNATURE_ATTRIBUTE}]`)) return;
 		const line = element === host ? null : element.closest("div, p");
 		const lineText = line && host.contains(line) ? (line.textContent ?? "") : (anchor?.textContent ?? "");
 		const hasPicture = line instanceof Element && line.querySelector("img") !== null;

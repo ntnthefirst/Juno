@@ -4351,3 +4351,28 @@ asked can be answered later, or never.
 **What would reverse this:** an answer Juno cannot work without. It would be
 asked for where it is first needed, and only if that fails as a window at the
 start.
+
+## 114. A mail account has a signature and a picture, and passwords change at the provider
+
+Per account, beside the sender name it already had.
+
+- **A signature is plain text**, at most 2,000 characters, with line breaks and
+  no markup. It goes under a new message, a reply and a forward, after an empty
+  line and above a quoted original. A saved draft is never touched, and a
+  styled mail is left as it is laid out.
+- **The composer puts it in and follows From** for as long as nobody has edited
+  or deleted it. An outro (decision 66) sits above it. An outro that already
+  ends with the same lines counts as the signature, so it is not added twice.
+- **An agent's drafts, replies and forwards are signed by the service**, unless
+  the call says `signature: false`. One builder, `shared/signature.ts`, lays it
+  out for both.
+- **The picture is local to Juno.** It is chosen in a dialog in the main
+  process, kept under the user data root, checked by its first bytes and shown
+  through `app://`. It is not sent with mail or uploaded, no tool reaches it,
+  and Juno looks nobody's picture up.
+- **A password is changed at the provider.** Juno replaces its stored copy,
+  only after both servers accept it, and opens the provider's own page where
+  one has a stable https address.
+
+**What would reverse this:** signatures that need formatting or a logo, which
+would be a small canvas of their own and not text in a field.

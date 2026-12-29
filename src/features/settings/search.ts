@@ -225,6 +225,13 @@ export const SETTING_ENTRIES: SettingEntry[] = [
 	// Mail
 	{
 		tab: "mail",
+		anchor: "mail-sender",
+		title: "Signature and picture",
+		description: "The sender name, signature and picture of a mail account, on its page.",
+		keywords: ["signature", "sender name", "from name", "picture", "photo", "avatar", "handtekening"],
+	},
+	{
+		tab: "mail",
 		anchor: "mail-accounts",
 		title: "Mail accounts",
 		description: "Add, edit, pause or remove an IMAP account.",

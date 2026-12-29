@@ -20,7 +20,8 @@
  * itself, so the renderer never names a file. Anything that is not an image it
  * is willing to decode is a 404 rather than a download, because a response this
  * origin serves is only ever the source of an `<img>`. A page's pictures come
- * from the same host under `/page/<page id>/<file>`, by the same rule.
+ * from the same host under `/page/<page id>/<file>`, and a mail account's
+ * picture under `/account/<account id>/<file>`, by the same rule.
  *
  * `app://preview` is a fourth, for a file's preview (decision 76), served by
  * token from services/file-preview.ts with the policy that service chose.
@@ -33,6 +34,7 @@ import { renderBody } from "./services/mail-threads";
 import { frameCsp } from "./services/mail-sanitise";
 import * as projectAssets from "./services/project-assets";
 import * as pageImages from "./services/page-images";
+import * as accountPictures from "./services/mail-account-pictures";
 import { byteRange } from "./byte-range";
 import { servePreview } from "./services/file-preview";
 
@@ -111,11 +113,13 @@ async function serveAsset(url: URL): Promise<Response> {
 
 	const match = /^\/file\/([a-z0-9-]+)$/i.exec(url.pathname);
 	const pageMatch = /^\/page\/([a-z0-9-]+)\/([a-z0-9-]+\.[a-z]+)$/i.exec(url.pathname);
-	if (!match && !pageMatch) return new Response("Not found", { status: 404 });
+	const accountMatch = /^\/account\/([a-z0-9-]+)\/([a-z0-9-]+\.[a-z]+)$/i.exec(url.pathname);
+	if (!match && !pageMatch && !accountMatch) return new Response("Not found", { status: 404 });
 
 	let file: { path: string; mimeType: string | null };
 	try {
 		if (pageMatch) file = pageImages.serve(pageMatch[1]!, pageMatch[2]!);
+		else if (accountMatch) file = accountPictures.serve(accountMatch[1]!, accountMatch[2]!);
 		else if (match) file = projectAssets.pathOf(match[1]!);
 		else return new Response("Not found", { status: 404 });
 	} catch {

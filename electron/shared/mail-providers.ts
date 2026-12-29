@@ -46,6 +46,8 @@ export type MailProvider = {
 	/** "local" when the IMAP login is the part before the @. */
 	imapLogin?: "local";
 	signIn: MailSignIn;
+	/** Where the provider's own password is changed. Juno never changes it there. */
+	passwordPage?: string;
 	/** For an app-password provider: where the person makes one, and how. */
 	appPassword?: {
 		heading: string;
@@ -76,6 +78,7 @@ export const MAIL_PROVIDERS: readonly MailProvider[] = [
 		smtpPort: 465,
 		smtpSecurity: TLS,
 		signIn: "app-password",
+		passwordPage: "https://myaccount.google.com/security",
 		appPassword: {
 			heading: "Gmail needs an app password",
 			steps: [
@@ -102,6 +105,7 @@ export const MAIL_PROVIDERS: readonly MailProvider[] = [
 		smtpPort: 587,
 		smtpSecurity: STARTTLS,
 		signIn: "microsoft",
+		passwordPage: "https://account.live.com/password/change",
 	},
 	{
 		id: "m365",
@@ -136,6 +140,7 @@ export const MAIL_PROVIDERS: readonly MailProvider[] = [
 		smtpSecurity: STARTTLS,
 		imapLogin: "local",
 		signIn: "app-password",
+		passwordPage: "https://account.apple.com",
 		appPassword: {
 			heading: "iCloud needs an app-specific password",
 			steps: [
@@ -210,6 +215,7 @@ export const MAIL_PROVIDERS: readonly MailProvider[] = [
 		smtpPort: 465,
 		smtpSecurity: TLS,
 		signIn: "app-password",
+		passwordPage: "https://login.yahoo.com/account/security",
 		appPassword: {
 			heading: "Yahoo needs an app password",
 			steps: [

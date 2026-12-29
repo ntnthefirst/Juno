@@ -35,7 +35,9 @@ import type {
 import * as actions from "../services/mail-actions";
 import * as accounts from "../services/mail-accounts";
 import { guess as guessAutoconfig, resolveByMx } from "../services/mail-autoconfig";
-import { openProviderPage } from "../services/mail-provider-pages";
+import { openPasswordPage, openProviderPage } from "../services/mail-provider-pages";
+import { chooseAccountPicture } from "../services/mail-account-picture-actions";
+import * as accountPictures from "../services/mail-account-pictures";
 import * as signIns from "../services/mail-sign-in";
 import * as blocks from "../services/mail-blocks";
 import * as writing from "../services/mail-writing";
@@ -79,6 +81,13 @@ export function registerMailIpc(): void {
 		accounts.testSmtp(input),
 	);
 	ipcMain.handle("mail.accounts.connect", (_event, input: MailAccountInput) => accounts.connect(input));
+	ipcMain.handle("mail.accounts.changePassword", (_event, id: string, password: string) =>
+		accounts.changePassword(id, password),
+	);
+	// The picture is interface only, like a file picked in a dialog: no tool sets or reads it.
+	ipcMain.handle("mail.accounts.choosePicture", (_event, id: string) => chooseAccountPicture(id));
+	ipcMain.handle("mail.accounts.removePicture", (_event, id: string) => accountPictures.remove(id));
+	ipcMain.handle("mail.accounts.openPasswordPage", (_event, provider: MailProviderId) => openPasswordPage(provider));
 	ipcMain.handle("mail.accounts.openProviderPage", (_event, provider: MailProviderId) => openProviderPage(provider));
 	// Signing in is a person in their own browser, so these three are IPC only.
 	// No MCP tool starts a sign-in or sees a token (security.md section 9).

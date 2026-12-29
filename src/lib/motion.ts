@@ -34,6 +34,20 @@ export function settleArrivals(root: HTMLElement): void {
 	}
 }
 
+/**
+ * A popup saying "I am still here": a press on the page behind it is not
+ * taken, and the popup swells and settles twice instead of closing over
+ * unsaved work. With reduced motion asked for it only takes the focus back.
+ */
+export function nudge(element: HTMLElement): void {
+	element.focus({ preventScroll: true });
+	if (prefersReducedMotion()) return;
+	element.animate(
+		[{ transform: "scale(1)" }, { transform: "scale(1.018)" }, { transform: "scale(1)" }],
+		{ duration: 140, iterations: 2, easing: "ease-in-out" },
+	);
+}
+
 /** Whether the person asked the system for less movement. */
 export function prefersReducedMotion(): boolean {
 	return typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;

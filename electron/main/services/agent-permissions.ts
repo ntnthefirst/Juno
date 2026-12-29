@@ -77,6 +77,8 @@ export class AgentPermissionError extends Error {
  */
 export const TOOL_ROWS: Record<AgentPermissionKind, string[]> = {
 	read: [
+		"accountant.get_settings",
+		"accountant.list_handoffs",
 		"agent.get_action",
 		"agent.list_actions",
 		"audit.list",
@@ -172,6 +174,7 @@ export const TOOL_ROWS: Record<AgentPermissionKind, string[]> = {
 		"updates.status",
 	],
 	change: [
+		"accountant.set_settings",
 		"automations.create",
 		"automations.disable",
 		"automations.run",
@@ -289,6 +292,7 @@ export const TOOL_ROWS: Record<AgentPermissionKind, string[]> = {
 		"mail.styled.create",
 	],
 	send: [
+		"accountant.send",
 		"calendar.subscriptions.create",
 		"calendar.subscriptions.preview",
 		"calendar.subscriptions.refresh",

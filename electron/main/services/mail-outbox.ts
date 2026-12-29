@@ -57,6 +57,7 @@ import { formatDateTime } from "./document-context";
 import { EMPTY_LINE } from "../../shared/mail-lines";
 import { originalFilesOf } from "./mail-original-files";
 import { htmlToText, quoteForReply, quoteHtmlForReply, textToHtml } from "./mail-html";
+import * as accountantHandoffs from "./accountant-handoffs";
 import { announceAll, closeForSentDraft } from "./agent-actions";
 import { fillVariables, chipsToTokens, missingMessage, variablesUsed } from "../../shared/mail-variables";
 import { valuesFor } from "./mail-blocks";
@@ -1475,6 +1476,10 @@ export function markSent(
 		})
 		.where(eq(mailOutbox.id, id))
 		.run();
+	const sent = db.select().from(mailOutbox).where(eq(mailOutbox.id, id)).get();
+	if (!sent) return;
+	const recipients = [sent.toJson, sent.ccJson, sent.bccJson].flatMap(parseAddresses).map((a) => a.address);
+	accountantHandoffs.markSent(id, recipients, stamp, db);
 }
 
 export function markFailed(id: string, error: string, requeue: boolean, db: Db = getDb()): void {

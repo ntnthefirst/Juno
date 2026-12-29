@@ -30,6 +30,8 @@ import {
 } from "../../shared/agent-permissions";
 import { DEFAULT_NEW_NOTE_ACCELERATOR, normaliseAccelerator } from "../../shared/accelerator";
 import type {
+	AccountantSettings,
+	AccountantSettingsPatch,
 	AccountingTool,
 	AgentInstructions,
 	AgentPermissions,
@@ -86,6 +88,7 @@ const OWNER_SCALARS = (Object.keys(DEFAULT_OWNER) as (keyof OwnerProfile)[]).fil
 );
 
 const DEFAULT_ACCOUNTING: AccountingTool = { name: "", url: "" };
+const DEFAULT_ACCOUNTANT: AccountantSettings = { email: "", label: "", accountId: null };
 
 /**
  * A grid with medium covers, newest first. Projects are the one screen where a
@@ -188,6 +191,7 @@ const DEFAULTS: AppSettings = {
 	signaturePath: null,
 	documentsFolder: null,
 	accountingTool: DEFAULT_ACCOUNTING,
+	accountant: DEFAULT_ACCOUNTANT,
 	lastNotifiedOn: null,
 	onboarding: DEFAULT_ONBOARDING,
 	projectsView: DEFAULT_PROJECTS_VIEW,
@@ -311,6 +315,7 @@ function normalise(raw: unknown): AppSettings {
 			...DEFAULTS,
 			lock: { ...DEFAULT_LOCK },
 			owner: { ...DEFAULT_OWNER },
+			accountant: { ...DEFAULT_ACCOUNTANT },
 			projectsView: { ...DEFAULT_PROJECTS_VIEW },
 			updates: { ...DEFAULT_UPDATES },
 			mcpServer: { ...DEFAULT_MCP_SERVER },
@@ -375,6 +380,7 @@ function normalise(raw: unknown): AppSettings {
 			name: str(isRecord(raw.accountingTool) ? raw.accountingTool.name : undefined, ""),
 			url: str(isRecord(raw.accountingTool) ? raw.accountingTool.url : undefined, ""),
 		},
+		accountant: normaliseAccountant(raw.accountant),
 		onboarding: {
 			completedAt: iso(isRecord(raw.onboarding) ? raw.onboarding.completedAt : undefined),
 			walkthroughSeenAt: iso(isRecord(raw.onboarding) ? raw.onboarding.walkthroughSeenAt : undefined),
@@ -391,6 +397,15 @@ function normalise(raw: unknown): AppSettings {
 		suggestions: normaliseSuggestions(raw.suggestions),
 		agentPermissions: normalisePermissions(raw.agentPermissions),
 		agentInstructions: normaliseInstructions(raw.agentInstructions),
+	};
+}
+
+function normaliseAccountant(raw: unknown): AccountantSettings {
+	const accountant = isRecord(raw) ? raw : {};
+	return {
+		email: str(accountant.email, ""),
+		label: str(accountant.label, ""),
+		accountId: typeof accountant.accountId === "string" && accountant.accountId ? accountant.accountId : null,
 	};
 }
 
@@ -497,6 +512,7 @@ export async function get(): Promise<AppSettings> {
 		...current,
 		lock: { ...current.lock },
 		owner: cloneOwner(current.owner),
+		accountant: { ...current.accountant },
 		projectsView: { ...current.projectsView },
 		updates: { ...current.updates },
 		mcpServer: { ...current.mcpServer },
@@ -839,6 +855,17 @@ export async function setAccountingTool(patch: Partial<AccountingTool>): Promise
 	const current = read();
 	return write({ ...current, accountingTool: { ...current.accountingTool, ...patch } })
 		.accountingTool;
+}
+
+export async function getAccountant(): Promise<AccountantSettings> {
+	return { ...read().accountant };
+}
+
+/** Stored as given. The rules (a real address, a real account) are services/accountant.ts. */
+export async function setAccountant(patch: AccountantSettingsPatch): Promise<AccountantSettings> {
+	const current = read();
+	const next = normaliseAccountant({ ...current.accountant, ...patch });
+	return { ...write({ ...current, accountant: next }).accountant };
 }
 
 export async function getSignaturePath(): Promise<string | null> {

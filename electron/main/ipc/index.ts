@@ -7,6 +7,7 @@
  * above that line silently opens a hole.
  */
 import { installLockGuard } from "./lock-guard";
+import { registerAccountantIpc } from "./accountant";
 import { registerAgentIpc } from "./agent";
 import { registerAppIpc } from "./app";
 import { registerBackupIpc } from "./backup";
@@ -62,6 +63,7 @@ export function registerAllIpc(): void {
 	registerReferenceIpc();
 	registerBackupIpc();
 	registerDocumentsIpc();
+	registerAccountantIpc();
 	registerSigningCertificateIpc();
 	registerRemindersIpc();
 	registerMailIpc();

@@ -6,6 +6,7 @@ import { basename } from "node:path";
 import { app, BrowserWindow, ipcMain } from "electron";
 import type {
 	CompareTextInput,
+	DocumentListFilter,
 	AddVersionInput,
 	AnalyseImportInput,
 	DocumentMoveInput,
@@ -36,7 +37,7 @@ import * as preview from "../services/file-preview";
 import * as mailDocument from "../services/mail-document";
 
 export function registerDocumentsIpc(): void {
-	ipcMain.handle("documents.list", (_event, query?: { clientId?: string; projectId?: string }) =>
+	ipcMain.handle("documents.list", (_event, query?: DocumentListFilter) =>
 		// The window's list keeps the body, as it always had it. An agent's list leaves it out.
 		documents.list({ ...(query ?? {}), withBody: true }),
 	);

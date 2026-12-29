@@ -461,6 +461,14 @@ const api: JunoApi = {
 		month: (month) => call("briefing.month", month),
 	},
 
+	accountant: {
+		getSettings: () => call("accountant.getSettings"),
+		setSettings: (patch) => call("accountant.setSettings", patch),
+		send: (sources) => call("accountant.send", sources),
+		listHandoffs: (documentId) => call("accountant.listHandoffs", documentId),
+		exportPeriod: (query) => call("accountant.exportPeriod", query),
+	},
+
 	documents: {
 		list: (query) => call("documents.list", query),
 		link: (id, input) => call("documents.link", id, input),

@@ -274,6 +274,13 @@
       "when": 1796839242730,
       "tag": "0038_agent_grants",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "6",
+      "when": 1798571618853,
+      "tag": "0039_add_accountant_handoffs",
+      "breakpoints": true
     }
   ]
 }

@@ -26,7 +26,8 @@ export const documentTools: ToolDescriptor[] = [
 		title: "List documents",
 		description:
 			"Documents, newest first, optionally for one client or one project. A row has no body; documents.get " +
-			"returns it and documents.preview reads what a file says.",
+			"returns it and documents.preview reads what a file says. not_sent_from with not_sent_to keeps those " +
+			"created in that period and never sent to the accountant.",
 		readOnly: true,
 		requiresConfirmation: false,
 		inputSchema: {
@@ -34,6 +35,8 @@ export const documentTools: ToolDescriptor[] = [
 			properties: {
 				client_id: { type: "string", description: "Limit to one client." },
 				project_id: { type: "string", description: "Limit to one project." },
+				not_sent_from: { type: "string", description: "YYYY-MM-DD, with not_sent_to." },
+				not_sent_to: { type: "string", description: "YYYY-MM-DD, included." },
 			},
 			additionalProperties: false,
 		},
@@ -41,6 +44,9 @@ export const documentTools: ToolDescriptor[] = [
 			documents.list({
 				...(args.client_id ? { clientId: String(args.client_id) } : {}),
 				...(args.project_id ? { projectId: String(args.project_id) } : {}),
+				...(args.not_sent_from || args.not_sent_to
+					? { notSentToAccountant: { from: String(args.not_sent_from ?? ""), to: String(args.not_sent_to ?? "") } }
+					: {}),
 				withBody: false,
 			}),
 	},

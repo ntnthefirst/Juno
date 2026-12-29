@@ -129,12 +129,14 @@ is only ever **one modal child at a time**: opening either closes the other.
 When one closes, the main process focuses the parent and sends
 `window.childClosed`, which is the only channel back from either.
 
-**The new-record windows are the third kind of modal child** (decision 60,
+**The new-record windows are the third kind of modal child** (decisions 60 and 109,
 `windows/new-record-window.ts`, `#/new/event`, `#/new/client`, `#/new/project`,
 `#/new/reminder`). They share the one-modal-child rule, and what they start from
-rides in the address as a prefill that `shared/new-record.ts` checks. Closing
-one sends `window.childClosed` with `{ created }`, which is what makes the
-screens behind it read again.
+rides in the address as a prefill that `shared/new-record.ts` checks. The same
+windows edit an event, a client or a project: the address carries `editId`, and
+for a repeating event the chosen scope and occurrence, never anything the
+record says. Closing one sends `window.childClosed` with `{ created, changed }`,
+which is what makes the screens behind it read again.
 
 Every window draws its own title bar and lets the operating system draw the
 caption buttons on top (`chrome.ts`). Three things have to move together when

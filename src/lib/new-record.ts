@@ -11,6 +11,19 @@ export function openNewRecord(kind: NewRecordKind, prefill: NewRecordPrefill = {
 	void window.juno.window.openNewRecord(kind, prefill);
 }
 
+/**
+ * Editing an event, a client or a project opens the same window, filled with
+ * the record (decision 109). Only the id travels, with the answer to the
+ * repeating question for an event, and `clientId` to fix a project's client.
+ */
+export function openEditRecord(
+	kind: "event" | "client" | "project",
+	editId: string,
+	extra: Pick<NewRecordPrefill, "scope" | "occurrence" | "clientId"> = {},
+): void {
+	void window.juno.window.openNewRecord(kind, { editId, ...extra });
+}
+
 const EVENT = "juno:records-changed";
 
 /** The shell says a window saved something, so what is on screen may be stale. */

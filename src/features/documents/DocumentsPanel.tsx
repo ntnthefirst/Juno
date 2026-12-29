@@ -30,6 +30,7 @@ import { useFileDrop } from "../../lib/use-file-drop";
 import { useRecentTouch } from "../../lib/use-recent-touch";
 import { AddExistingDialog } from "./AddExistingDialog";
 import { AddFilesFlow } from "./AddFilesFlow";
+import { SendToAccountantDialog } from "../accountant/SendToAccountantDialog";
 import { DocumentDetail } from "./DocumentDetail";
 import { convertToPdf, needsConversion } from "./document-flows";
 import type { DocumentTakeoverRequest } from "./DocumentTakeover";
@@ -98,6 +99,7 @@ export function DocumentsPanel({ scope, name, search = "", onSearch, openDocumen
 	const [details, setDetails] = useState(prefs.details);
 	const [items, setItems] = useState<ImportItem[] | null>(null);
 	const [notice, setNotice] = useState<string | null>(null);
+	const [forAccountant, setForAccountant] = useState<DocumentRecord[] | null>(null);
 	const [addingExisting, setAddingExisting] = useState(false);
 	const [heldSelection, setSelection] = useState<ListSelection>(() =>
 		openDocumentId ? selectOnly(documentKey(openDocumentId)) : NO_SELECTION,
@@ -435,6 +437,8 @@ export function DocumentsPanel({ scope, name, search = "", onSearch, openDocumen
 				"convert-pdf": () => void convert(record),
 				sign: () => sign(record),
 				"send-file": () => onTakeOver({ kind: "send", record }),
+				// A page has no file to send, so several selected send the files among them.
+				"send-accountant": () => setForAccountant(together.filter((one) => one.sourceKind !== "page" && one.latestVersion)),
 				rename: () => setRenaming(item.key),
 				delete: () => void remove(together),
 				done: (message) => {
@@ -629,6 +633,22 @@ export function DocumentsPanel({ scope, name, search = "", onSearch, openDocumen
 					<div className="pointer-events-none absolute inset-0 flex items-center justify-center rounded-[var(--radius-lg)] bg-[var(--accent-soft)]/80">
 						<p className="font-[var(--weight-medium)] text-[var(--accent)]">Drop to add to {name}</p>
 					</div>
+				) : null}
+
+				{forAccountant ? (
+					forAccountant.length === 0 ? (
+						<Toast message="Only files can go to the accountant, and none of these is one." onDismiss={() => setForAccountant(null)} />
+					) : (
+						<SendToAccountantDialog
+							sources={{ documentIds: forAccountant.map((one) => one.id) }}
+							what={forAccountant.length === 1 ? forAccountant[0]!.title : `${forAccountant.length} files`}
+							onClose={() => setForAccountant(null)}
+							onSent={(message) => {
+								setForAccountant(null);
+								setNotice(message);
+							}}
+						/>
+					)
 				) : null}
 
 				{preview ? (

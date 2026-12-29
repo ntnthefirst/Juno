@@ -6,16 +6,17 @@
  * has to still read the way it read when it was sent, even after the client
  * data it quoted has changed.
  */
-import { and, desc, eq, isNull } from "drizzle-orm";
+import { and, desc, eq, gte, isNotNull, isNull, lt, notExists } from "drizzle-orm";
 import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
-import type { DocumentLatestVersion, DocumentSourceKind } from "../../shared/types";
+import type { DayPeriod, DocumentLatestVersion, DocumentSourceKind } from "../../shared/types";
 import { getDb, type Db } from "../db";
 import { now } from "../db/columns";
-import { clients, documents, projects } from "../db/schema";
+import { accountantHandoffs, clients, documents, projects } from "../db/schema";
 import { resolveOwner } from "./document-owner";
 import * as versions from "./document-versions";
 import { isPdfMediaType, safeExtensionOf } from "./file-kind";
+import { periodBounds } from "./period";
 
 export interface DocumentRecord {
 	id: string;
@@ -161,6 +162,33 @@ export interface DocumentListQuery {
 	 * wants; left out, the body is there.
 	 */
 	withBody?: boolean;
+	/**
+	 * Only documents created in these days that have never been sent to the
+	 * accountant. One still waiting in the outbox has not been sent.
+	 */
+	notSentToAccountant?: DayPeriod;
+}
+
+/** The two conditions of the filter above, or none. */
+function notSentFilter(period: DayPeriod | undefined, db: Db) {
+	if (!period) return undefined;
+	const bounds = periodBounds(period);
+	return and(
+		gte(documents.createdAt, bounds.from),
+		lt(documents.createdAt, bounds.until),
+		notExists(
+			db
+				.select({ id: accountantHandoffs.id })
+				.from(accountantHandoffs)
+				.where(
+					and(
+						eq(accountantHandoffs.documentId, documents.id),
+						isNotNull(accountantHandoffs.sentAt),
+						isNull(accountantHandoffs.deletedAt),
+					),
+				),
+		),
+	);
 }
 
 export async function list(query: DocumentListQuery & { withBody: false }, db?: Db): Promise<DocumentListRow[]>;
@@ -172,6 +200,7 @@ export async function list(query: DocumentListQuery = {}, db: Db = getDb()): Pro
 				isNull(documents.deletedAt),
 				query.clientId ? eq(documents.clientId, query.clientId) : undefined,
 				query.projectId ? eq(documents.projectId, query.projectId) : undefined,
+				notSentFilter(query.notSentToAccountant, db),
 			),
 		)
 		.orderBy(desc(documents.createdAt), desc(documents.id))

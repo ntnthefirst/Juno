@@ -196,6 +196,7 @@ describe("documents explorer menus", () => {
 			"sign",
 			"download-file",
 			"send-file",
+			"send-accountant",
 			"delete",
 		]);
 		const glyphs = Object.fromEntries((await ask("file", record.id)).map((entry) => [entry.id, entry.icon]));
@@ -215,7 +216,7 @@ describe("documents explorer menus", () => {
 	it("offers only what applies to several files when several are selected", async () => {
 		configureClipboard(memoryClipboard());
 		const record = await importFile({ source: { kind: "bytes", fileName: "Een.txt", data: bytes("1") } }, db);
-		expect(ids(await ask("file", record.id, "several"))).toEqual(["copy", "duplicate", "copy-to", "move-to", "delete"]);
+		expect(ids(await ask("file", record.id, "several"))).toEqual(["copy", "duplicate", "copy-to", "move-to", "send-accountant", "delete"]);
 	});
 
 	it("gives a Documents tab's empty space Paste, New page and Add files, and Paste only with something to paste", async () => {
@@ -325,6 +326,7 @@ describe("attachment menu", () => {
 			"save-to",
 			"save-all-to-place",
 			"add-to-project-files",
+			"send-accountant",
 		]);
 		expect(entries.find((entry) => entry.id === "save-to-place")?.label).toBe("Save to Keuken");
 		expect(entries.find((entry) => entry.id === "save-all-to-place")?.label).toBe("Save all to Keuken");

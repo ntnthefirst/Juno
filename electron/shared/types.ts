@@ -693,7 +693,8 @@ export type NewRecordKind = "event" | "client" | "project" | "reminder";
 /**
  * What a new-record window starts from. Every field is optional and checked on
  * both sides of the window boundary (shared/new-record.ts), because it travels
- * in the window's address.
+ * in the window's address. The window that edits a record (decision 109) is
+ * the same one, given only the id: it reads the record itself.
  */
 export interface NewRecordPrefill {
 	clientId?: string;
@@ -704,11 +705,21 @@ export interface NewRecordPrefill {
 	startLocal?: string;
 	endLocal?: string;
 	allDay?: boolean;
+	/** The id of the event, client or project being edited. */
+	editId?: string;
+	/** Editing a repeating event: the answer to which occurrences change. */
+	scope?: CalendarScope;
+	/** Editing a repeating event: the occurrence asked about, as its `occurrenceStartLocal`. */
+	occurrence?: string;
 }
 
-/** What `window.childClosed` carries: which record the closed window saved, if any. */
+/**
+ * What `window.childClosed` carries: which kind of record the closed window
+ * made or changed, if any.
+ */
 export interface ChildClosedInfo {
 	created: NewRecordKind | null;
+	changed: NewRecordKind | null;
 }
 
 /**
@@ -803,6 +814,8 @@ export interface AppSettings {
 	 * reminder links here instead. See decision 9.
 	 */
 	accountingTool: AccountingTool;
+	/** Where files are sent for the bookkeeping. Juno only hands files over (decision 9). */
+	accountant: AccountantSettings;
 	/** The last day the daily summary was sent, so a restart does not repeat it. */
 	lastNotifiedOn: IsoDate | null;
 	/** What the person has been through once, so it is never shown twice. */
@@ -1007,6 +1020,92 @@ export type OnboardingPatch = Partial<OnboardingState>;
 export interface AccountingTool {
 	name: string;
 	url: string;
+}
+
+/* --------------------------------------------------------------- accountant */
+
+export interface AccountantSettings {
+	/** The accountant's inbox address. Empty when nobody has been set. */
+	email: string;
+	/** What the person calls it, "Yuki" or "Octopus". May be empty. */
+	label: string;
+	/** The mail account files are sent from. Null for the first account. */
+	accountId: string | null;
+}
+
+export type AccountantSettingsPatch = Partial<AccountantSettings>;
+
+/** What to hand over. A document means its newest file. Any mix, at least one. */
+export interface AccountantSources {
+	documentIds?: string[];
+	versionIds?: string[];
+	attachmentIds?: string[];
+}
+
+/** One file that was queued, and the message carrying it. */
+export interface AccountantQueued {
+	fileName: string;
+	outboxMessageId: string;
+	handoffId: string;
+	documentId: string | null;
+	versionId: string | null;
+	attachmentId: string | null;
+}
+
+export interface AccountantSendResult {
+	address: string;
+	label: string;
+	queued: AccountantQueued[];
+}
+
+/** A file that was handed to the accountant. */
+export interface AccountantHandoff {
+	id: string;
+	ownerId: string;
+	createdAt: string;
+	updatedAt: string;
+	deletedAt: string | null;
+	documentId: string | null;
+	versionId: string | null;
+	/** The received attachment it was, when it came straight from a mail. */
+	mailAttachmentId: string | null;
+	fileName: string;
+	address: string;
+	outboxMessageId: string;
+	/** Null until the message has actually gone. */
+	sentAt: string | null;
+}
+
+/** Two calendar days, YYYY-MM-DD, both included, read in Belgian time. */
+export interface DayPeriod {
+	from: string;
+	to: string;
+}
+
+/** Which documents the window wants listed. */
+export interface DocumentListFilter {
+	clientId?: string;
+	projectId?: string;
+	/** Created in these days and never sent to the accountant. */
+	notSentToAccountant?: DayPeriod;
+}
+
+export interface AccountantExportQuery extends DayPeriod {
+	clientId?: string;
+	projectId?: string;
+}
+
+export interface AccountantExportResult {
+	path: string;
+	/** Files put in the ZIP. */
+	files: number;
+	/** Documents listed in index.csv with no file, by title. */
+	missing: string[];
+}
+
+export interface HoursExportQuery extends DayPeriod {
+	clientId?: string;
+	projectId?: string;
 }
 
 /* ------------------------------------------------------------------ updates */

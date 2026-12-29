@@ -1,3 +1,4 @@
+import { SendToAccountantDialog } from "../accountant/SendToAccountantDialog";
 import { useEffect, useRef, useState, type WheelEvent } from "react";
 import { createPortal } from "react-dom";
 import { isOpenableAttachment } from "@shared/attachment-kind";
@@ -125,6 +126,7 @@ export function MessageView({
 	const [keptVersion, setKeptVersion] = useState(0);
 	// Attachments waiting for the person to say where they go.
 	const [placeAsk, setPlaceAsk] = useState<string[] | null>(null);
+	const [forAccountant, setForAccountant] = useState<{ id: string; name: string } | null>(null);
 	const [saving, setSaving] = useState(false);
 	// The attachment shown in the full preview, by its place among the visible ones.
 	const [previewAt, setPreviewAt] = useState<number | null>(null);
@@ -600,6 +602,7 @@ export function MessageView({
 		"save-as": () => void save(attachment.id),
 		"save-to-place": () => void saveAttachments([attachment.id]),
 		"save-to": () => setPlaceAsk([attachment.id]),
+		"send-accountant": () => setForAccountant({ id: attachment.id, name: attachment.filename }),
 		"save-all-to-place": () => void saveAttachments(unsaved.map((entry) => entry.id)),
 		"add-to-project-files": () => void addToProject(attachment.id, attachment.filename),
 		"open-document": () => {
@@ -1078,6 +1081,17 @@ export function MessageView({
 							.filter(Boolean)
 							.join(" ");
 						if (text) onNotice(text);
+					}}
+				/>
+			) : null}
+			{forAccountant ? (
+				<SendToAccountantDialog
+					sources={{ attachmentIds: [forAccountant.id] }}
+					what={forAccountant.name}
+					onClose={() => setForAccountant(null)}
+					onSent={(text) => {
+						setForAccountant(null);
+						onNotice(text);
 					}}
 				/>
 			) : null}

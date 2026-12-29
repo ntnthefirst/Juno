@@ -1,7 +1,7 @@
 import { IconButton } from "../../components/IconButton";
 import { Tabs, type TabItem } from "../../components/Tabs";
 import { ScheduleSection } from "../calendar/ScheduleSection";
-import { editScheduleForm, type ScheduleForm } from "../calendar/schedule-form";
+import { editScheduled } from "../calendar/schedule-edit";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type {
 	Client,
@@ -14,7 +14,6 @@ import type {
 	ClientTimelineEntry,
 	ClientTimelineKind,
 	Contact,
-	Project,
 	ProjectSummary,
 	ReferenceItem,
 } from "@shared/types";
@@ -36,7 +35,7 @@ import { ContextMenu, MenuButton, type MenuItem } from "../../components/Menu";
 import { DocumentsPanel } from "../documents/DocumentsPanel";
 import type { DocumentTakeoverRequest } from "../documents/DocumentTakeover";
 import { messageOf } from "../../lib/errors";
-import { openNewRecord } from "../../lib/new-record";
+import { openEditRecord, openNewRecord } from "../../lib/new-record";
 import { requestOpen } from "../../lib/open-entity";
 import { statusTextClass } from "../../lib/status-tone";
 import { useContextMenu } from "../../lib/use-context-menu";
@@ -159,7 +158,6 @@ export type TabId = "overview" | "timeline" | "projects" | "documents" | "mail";
 
 type ClientDetailProps = {
 	clientId: string;
-	onEdit: (client: Client) => void;
 	onDelete: (client: Client) => void;
 	/** Opens the composer addressed to this client. */
 	onSendMail: (client: Client) => void;
@@ -173,9 +171,6 @@ type ClientDetailProps = {
 	 * this only asks for it. Null means a new one.
 	 */
 	onEditContact: (contact: Contact | null) => void;
-	onEditProject: (project: Project) => void;
-	/** A date or a reminder is a page of its own, so the screen owns it. */
-	onSchedule: (form: ScheduleForm) => void;
 	/**
 	 * An email, a phone number, an address or a note is a row of something
 	 * still being browsed, so it opens in a side panel rather than taking the
@@ -208,14 +203,11 @@ type ClientDetailProps = {
 export function ClientDetail({
 	version = 0,
 	clientId,
-	onEdit,
 	onDelete,
 	onSendMail,
 	onMailTo,
 	onChanged,
 	onEditContact,
-	onEditProject,
-	onSchedule,
 	onEditEmail,
 	onEditPhone,
 	onEditAddress,
@@ -363,15 +355,6 @@ export function ClientDetail({
 		}
 	}
 
-	async function editProject(id: string) {
-		try {
-			const project = await window.juno.projects.get(id);
-			if (project) onEditProject(project);
-		} catch (cause: unknown) {
-			setLoad({ status: "error", message: messageOf(cause) });
-		}
-	}
-
 	async function editNoteEntry(entry: ClientTimelineEntry) {
 		try {
 			const note = await window.juno.clientNotes.get(entry.entityId);
@@ -383,7 +366,7 @@ export function ClientDetail({
 
 	/**
 	 * A timeline entry opens what it stands for, the same way it opens anywhere
-	 * else: a date or a reminder in the form page the schedule list uses, a note
+	 * else: a date or a reminder as the schedule list opens it, a note
 	 * in its panel, the rest on their own screens.
 	 */
 	async function openEntry(entry: ClientTimelineEntry) {
@@ -400,7 +383,7 @@ export function ClientDetail({
 					return;
 				case "event":
 				case "reminder":
-					onSchedule(await editScheduleForm({ kind: entry.kind, id: entry.entityId }));
+					await editScheduled({ kind: entry.kind, id: entry.entityId });
 					return;
 				case "note":
 					await editNoteEntry(entry);
@@ -574,7 +557,7 @@ export function ClientDetail({
 						</ul>
 					)}
 				</section>
-				<ScheduleSection clientId={clientId} showProject onOpenForm={onSchedule} />
+				<ScheduleSection clientId={clientId} showProject />
 			</div>
 		</>
 	);
@@ -637,7 +620,7 @@ export function ClientDetail({
 						ariaLabel={`${client.name} actions`}
 						size="dense"
 						handlers={{
-							edit: () => onEdit(client),
+							edit: () => openEditRecord("client", client.id),
 							"new-project": () => openNewRecord("project", { clientId: client.id }),
 							"new-note": () => onEditNote(null),
 							"send-mail": () => onSendMail(client),
@@ -670,7 +653,7 @@ export function ClientDetail({
 						<ProjectsSection
 							projects={projects}
 							onAdd={() => openNewRecord("project", { clientId })}
-							onEdit={(id) => void editProject(id)}
+							onEdit={(id) => openEditRecord("project", id, { clientId })}
 							onRemove={(project) => setPending({ kind: "project", id: project.id, name: project.name })}
 						/>
 					) : tab === "documents" ? (

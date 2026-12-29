@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type R
 import type { AppInfo, SettingsSection, SettingsTarget } from "@shared/types";
 import { Toast } from "../components/Toast";
 import appIcon from "../assets/icon.png";
+import { AccountantSection } from "../features/settings/AccountantSection";
 import { AccountingSection } from "../features/settings/AccountingSection";
 import { AppearanceSection } from "../features/settings/AppearanceSection";
 import { BackupSection } from "../features/settings/BackupSection";
@@ -285,7 +286,12 @@ function PageBody({ page, theme, onTheme, onNotice }: PageBodyProps): ReactNode 
 		case "contact":
 			return <OwnerSection part="contact" onSaved={onNotice} />;
 		case "accounting":
-			return <AccountingSection onSaved={onNotice} />;
+			return (
+				<>
+					<AccountantSection onSaved={onNotice} />
+					<AccountingSection onSaved={onNotice} />
+				</>
+			);
 		case "statuses":
 			return <ReferenceSection />;
 		case "signature":

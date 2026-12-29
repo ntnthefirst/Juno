@@ -4,17 +4,15 @@ import { Button } from "../../components/Button";
 import { Toast } from "../../components/Toast";
 import { messageOf } from "../../lib/errors";
 import { addDays, formatTime, localDateOfInstant, todayIso } from "../calendar/dates";
-import { editScheduleForm, type ScheduleForm } from "../calendar/schedule-form";
+import { editScheduled } from "../calendar/schedule-edit";
 import { dayLabel } from "./time-format";
 import { RowsSkeleton } from "../../components/RowsSkeleton";
 
 type ProjectCalendarProps = {
 	projectId: string;
-	/** Bumped by the page after a form page saved, so the lists read again. */
+	/** Bumped by the screen after something was saved, so the lists read again. */
 	version: number;
 	onAddEvent: () => void;
-	/** Hands a form up to the screen, which draws it as a page. */
-	onOpenForm: (form: ScheduleForm) => void;
 };
 
 type Row = {
@@ -108,9 +106,10 @@ function Group({ title, rows, onOpen }: GroupProps) {
 /**
  * What is planned for the project and what has happened on it: the dates and
  * reminders that carry its id, which is the same data the calendar shows. Both
- * lists open the same form page the calendar does.
+ * lists open what the calendar does: the window for a date, the popup for a
+ * reminder.
  */
-export function ProjectCalendar({ projectId, version, onAddEvent, onOpenForm }: ProjectCalendarProps) {
+export function ProjectCalendar({ projectId, version, onAddEvent }: ProjectCalendarProps) {
 	const [load, setLoad] = useState<Load>({ status: "loading" });
 	const [notice, setNotice] = useState<string | null>(null);
 
@@ -136,8 +135,7 @@ export function ProjectCalendar({ projectId, version, onAddEvent, onOpenForm }: 
 	}, [projectId, version]);
 
 	function open(row: Row) {
-		editScheduleForm({ kind: row.kind, id: row.id })
-			.then(onOpenForm)
+		editScheduled({ kind: row.kind, id: row.id })
 			.catch((cause: unknown) => setNotice(messageOf(cause)));
 	}
 

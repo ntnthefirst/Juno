@@ -5,6 +5,7 @@ import { Icon, type IconName } from "../../components/Icon";
 import { MenuButton } from "../../components/Menu";
 import { Toast } from "../../components/Toast";
 import { messageOf } from "../../lib/errors";
+import { localToday } from "../accountant/periods";
 import { formatClock, formatDuration, shortDay } from "./time-format";
 import { RowsSkeleton } from "../../components/RowsSkeleton";
 
@@ -70,6 +71,16 @@ export function ProjectTime({ projectId, version, onAddEntry, onEditEntry, onCha
 	const running = load.status === "ready" ? load.data.running : null;
 	const here = running !== null && running.entry.projectId === projectId;
 
+	// Every hour on the project, as a file a spreadsheet or an invoicing tool opens.
+	async function exportHours() {
+		try {
+			const path = await window.juno.time.exportCsv({ projectId, from: "2000-01-01", to: localToday() });
+			if (path) setNotice("Hours exported.");
+		} catch (cause: unknown) {
+			setNotice(messageOf(cause));
+		}
+	}
+
 	useEffect(() => {
 		if (!here) return;
 		const timer = window.setInterval(() => setNow(Date.now()), 1000);
@@ -130,6 +141,10 @@ export function ProjectTime({ projectId, version, onAddEntry, onEditEntry, onCha
 						<span className="text-sm text-[var(--ink-muted)]">Newest first</span>
 					</div>
 					<div className="flex items-center gap-2">
+						<Button size="dense" variant="quiet" disabled={entries.length === 0} onClick={() => void exportHours()}>
+							<Icon name="export" />
+							Export hours
+						</Button>
 						<Button size="dense" onClick={onAddEntry}>
 							<Icon name="add" />
 							Add entry

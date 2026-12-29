@@ -77,6 +77,8 @@ export class AgentPermissionError extends Error {
  */
 export const TOOL_ROWS: Record<AgentPermissionKind, string[]> = {
 	read: [
+		"accountant.get_settings",
+		"accountant.list_handoffs",
 		"agent.get_action",
 		"agent.list_actions",
 		"audit.list",
@@ -166,6 +168,7 @@ export const TOOL_ROWS: Record<AgentPermissionKind, string[]> = {
 		"settings.get_owner",
 		"settings.get_theme",
 		"suggestions.list",
+		"time.export_csv",
 		"time.list",
 		"updates.check",
 		"updates.release_notes",
@@ -292,6 +295,10 @@ export const TOOL_ROWS: Record<AgentPermissionKind, string[]> = {
 		"mail.styled.create",
 	],
 	send: [
+		"accountant.send",
+		// Where files go is as much a sending decision as the send itself: an
+		// address changed unasked would take the owner's next press with it.
+		"accountant.set_settings",
 		"calendar.subscriptions.create",
 		"calendar.subscriptions.preview",
 		"calendar.subscriptions.refresh",

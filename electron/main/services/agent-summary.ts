@@ -168,6 +168,10 @@ function special(toolName: string, args: Record<string, unknown>, db: Db): strin
 			return named ? `Change the details of "${named}"` : "Change a client's details";
 		case "clients.remove_details":
 			return named ? `Remove details from "${named}"` : "Remove details from a client";
+		case "accountant.send":
+			return "Send files to the accountant";
+		case "accountant.set_settings":
+			return "Change the accountant settings";
 		case "mail.sync":
 			return "Fetch new mail";
 		case "documents.import":

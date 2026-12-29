@@ -2,6 +2,23 @@
 
 Newest first. The rules for writing an entry are in `.claude/rules/release-notes.md`.
 
+## 1.5.5
+Released: 2026-12-29
+
+Files go to your accountant in two clicks, and an event, a client or a project is edited in the same small window that makes one.
+
+### New
+- Send to accountant, on a file's or a mail attachment's right-click menu, mails it to the address your accounting tool gave you.
+- Settings, Your business, Accounting holds your accountant's inbox address, its name and the account to send from.
+- A file's details say when it went to the accountant.
+- Files exports everything kept in a quarter or a year as one ZIP with a list, from its "..." menu.
+- Export hours, on a project's Time tab, saves the project's hours as a CSV file.
+- An agent can send a file to your accountant. It waits for your yes every time.
+
+### Improvements
+- Editing an event, a client or a project opens the small window, with the screen you were on still behind it.
+- The location of a new event suggests places as you type.
+
 ## 1.5.4
 Released: 2026-12-29
 

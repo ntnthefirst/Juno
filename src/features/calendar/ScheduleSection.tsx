@@ -9,7 +9,7 @@ import { openNewRecord, useRecordsChanged } from "../../lib/new-record";
 import { requestOpen } from "../../lib/open-entity";
 import { addDays, formatDate, formatTime, todayIso } from "./dates";
 import { scheduleRows, type ScheduleRow } from "./schedule-rows";
-import type { ScheduleForm } from "./schedule-form";
+import { editScheduled } from "./schedule-edit";
 import { RowsSkeleton } from "../../components/RowsSkeleton";
 
 type ScheduleSectionProps = {
@@ -18,8 +18,6 @@ type ScheduleSectionProps = {
 	projectId?: string;
 	/** Shown beside each row on a client, where the project is the useful part. */
 	showProject?: boolean;
-	/** Hands a form up to the screen, which draws it as a page. */
-	onOpenForm: (form: ScheduleForm) => void;
 };
 
 type Load =
@@ -40,7 +38,7 @@ const LOOK_AHEAD_DAYS = 330;
  * data the calendar shows, filtered by the id, so something made here appears
  * there and the other way round.
  */
-export function ScheduleSection({ clientId, projectId, showProject = false, onOpenForm }: ScheduleSectionProps) {
+export function ScheduleSection({ clientId, projectId, showProject = false }: ScheduleSectionProps) {
 	const [load, setLoad] = useState<Load>({ status: "loading" });
 	const [version, setVersion] = useState(0);
 	const [all, setAll] = useState(false);
@@ -98,15 +96,7 @@ export function ScheduleSection({ clientId, projectId, showProject = false, onOp
 
 	async function edit(row: ScheduleRow) {
 		try {
-			if (row.kind === "event") {
-				const event = await window.juno.calendar.get(row.item.eventId);
-				if (!event) throw new Error("That event no longer exists.");
-				onOpenForm({ kind: "event", event });
-			} else {
-				const reminder = await window.juno.reminders.get(row.item.reminderId);
-				if (!reminder) throw new Error("That reminder no longer exists.");
-				onOpenForm({ kind: "reminder", reminder });
-			}
+			await editScheduled({ kind: row.kind, id: row.kind === "event" ? row.item.eventId : row.item.reminderId });
 		} catch (cause: unknown) {
 			setNotice(messageOf(cause));
 			refresh();
@@ -265,7 +255,7 @@ function ScheduleRowItem({ row, showProject, onEdit, onRemove, onComplete }: Sch
 				}`}
 			/>
 			<span className="flex min-w-0 flex-1 items-baseline gap-2 text-dense">
-				{/* The title opens the same form page as the pencil. */}
+				{/* The title edits, as the pencil does. */}
 				<button
 					type="button"
 					onClick={onEdit}

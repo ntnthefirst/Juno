@@ -71,7 +71,7 @@ const api: JunoApi = {
 		},
 		onChildClosed: (listener) => {
 			const handler = (_event: Electron.IpcRendererEvent, info?: ChildClosedInfo) =>
-				listener(info ?? { created: null });
+				listener(info ?? { created: null, changed: null });
 			ipcRenderer.on("window.childClosed", handler);
 			return () => {
 				ipcRenderer.off("window.childClosed", handler);
@@ -168,6 +168,7 @@ const api: JunoApi = {
 		create: (input) => call("time.create", input),
 		update: (id, patch) => call("time.update", id, patch),
 		remove: (id) => call("time.remove", id),
+		exportCsv: (query) => call("time.exportCsv", query),
 		onRunningChange: (listener) => {
 			const handler = (_event: Electron.IpcRendererEvent, running: RunningTimer | null) =>
 				listener(running);
@@ -459,6 +460,14 @@ const api: JunoApi = {
 		overview: () => call("briefing.overview"),
 		client: (clientId) => call("briefing.client", clientId),
 		month: (month) => call("briefing.month", month),
+	},
+
+	accountant: {
+		getSettings: () => call("accountant.getSettings"),
+		setSettings: (patch) => call("accountant.setSettings", patch),
+		send: (sources) => call("accountant.send", sources),
+		listHandoffs: (documentId) => call("accountant.listHandoffs", documentId),
+		exportPeriod: (query) => call("accountant.exportPeriod", query),
 	},
 
 	documents: {

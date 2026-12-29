@@ -1,4 +1,4 @@
-import type { NewRecordKind, NewRecordPrefill } from "./types";
+import type { CalendarScope, NewRecordKind, NewRecordPrefill } from "./types";
 
 /**
  * The address of a new-record window carries what it starts from, so the right
@@ -7,6 +7,8 @@ import type { NewRecordKind, NewRecordPrefill } from "./types";
  * only values of the right shape.
  */
 export const NEW_RECORD_KINDS: NewRecordKind[] = ["event", "client", "project", "reminder"];
+
+const SCOPES: CalendarScope[] = ["this", "following", "all"];
 
 export function isNewRecordKind(value: string): value is NewRecordKind {
 	return (NEW_RECORD_KINDS as string[]).includes(value);
@@ -36,6 +38,12 @@ export function cleanPrefill(input: unknown): NewRecordPrefill {
 	if (startLocal) out.startLocal = startLocal;
 	if (endLocal) out.endLocal = endLocal;
 	if (source.allDay === true) out.allDay = true;
+	const editId = text("editId", ID);
+	const occurrence = text("occurrence", LOCAL);
+	const scope = SCOPES.find((value) => value === source.scope);
+	if (editId) out.editId = editId;
+	if (scope) out.scope = scope;
+	if (occurrence) out.occurrence = occurrence;
 	return out;
 }
 

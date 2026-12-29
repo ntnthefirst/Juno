@@ -6,6 +6,7 @@
  * name is a mistake nothing else would report.
  */
 import type { ToolSummary } from "../../shared/types";
+import { accountantTools } from "./accountant";
 import { agentTools } from "./agent";
 import { calendarTools } from "./calendar";
 import { calendarSubscriptionTools } from "./calendar-subscriptions";
@@ -69,6 +70,7 @@ const lists: ToolDescriptor[][] = [
 	calendarSubscriptionTools,
 	geocodingTools,
 	agentTools,
+	accountantTools,
 ];
 
 const byName = new Map<string, ToolDescriptor>();

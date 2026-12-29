@@ -16,8 +16,11 @@ import {
 	timeOf,
 	todayIso,
 } from "../calendar/dates";
-import { buildRule, DEFAULT_STATE, type Frequency } from "../calendar/recurrence";
+import { LocationField } from "../calendar/LocationField";
+import { DEFAULT_STATE, type Frequency } from "../calendar/recurrence";
+import { RecurrenceEditor, type RecurrenceValue } from "../calendar/RecurrenceEditor";
 import { DateField } from "./DateField";
+import { ruleOf, saveEventEdit, type EditedEvent } from "./event-edit";
 import { LabelledRow } from "./LabelledRow";
 import { RecordWindow } from "./RecordWindow";
 import { RepeatSelect } from "./RepeatSelect";
@@ -30,9 +33,11 @@ type NewEventWindowProps = {
 	/** Which side of the switch it opens on: `#/new/event` or `#/new/reminder`. */
 	kind: Kind;
 	prefill: NewRecordPrefill;
+	/** Set when an event is being edited, which hides the switch to a reminder. */
+	edited?: EditedEvent;
 };
 
-type EventRepeat = "" | Frequency;
+type EventRepeat = "" | Frequency | "custom";
 
 const EVENT_REPEATS: { value: EventRepeat; label: string }[] = [
 	{ value: "", label: "Does not repeat" },
@@ -41,6 +46,9 @@ const EVENT_REPEATS: { value: EventRepeat; label: string }[] = [
 	{ value: "MONTHLY", label: "Every month" },
 	{ value: "YEARLY", label: "Every year" },
 ];
+
+/** A rule an event already has may be one the list above does not say. */
+const EDIT_REPEATS: { value: EventRepeat; label: string }[] = [...EVENT_REPEATS, { value: "custom", label: "Custom rule" }];
 
 /** Counted in ones. A longer interval is a reason to edit the reminder afterwards. */
 const REMINDER_REPEATS: { value: RecurrencePattern; label: string }[] = [
@@ -94,30 +102,33 @@ const FIELD =
  *
  * A new event is always in the computer's time zone. Its times are wall-clock
  * strings here and the service stores the instants in UTC.
+ *
+ * Editing an event is this window too (decision 109), filled from the stored
+ * event, with the whole repeat rule under the select.
  */
-export function NewEventWindow({ kind: initialKind, prefill }: NewEventWindowProps) {
+export function NewEventWindow({ kind: initialKind, prefill, edited }: NewEventWindowProps) {
 	const lists = usePickLists();
 	const titleRef = useRef<HTMLInputElement>(null);
 	const clientInputId = useId();
 	const notesId = useId();
 	const [kind, setKind] = useState<Kind>(initialKind);
-	const [initial] = useState(() => initialTimes(prefill));
-	const [title, setTitle] = useState("");
-	const [location, setLocation] = useState("");
+	const [initial] = useState<Times>(() => edited?.values ?? initialTimes(prefill));
+	const [title, setTitle] = useState(edited?.values.title ?? "");
+	const [location, setLocation] = useState(edited?.values.location ?? "");
 	const [times, setTimes] = useState<Times>(initial);
 	const [dueTime, setDueTime] = useState("");
-	const [eventRepeat, setEventRepeat] = useState<EventRepeat>("");
+	const [recurrence, setRecurrence] = useState<RecurrenceValue>(edited?.values.recurrence ?? { mode: "none" });
 	const [reminderRepeat, setReminderRepeat] = useState<RecurrencePattern>("once");
 	// Undefined until a person picks: until then the client is the one the
 	// window was opened from, or the client of the project it was opened from.
-	const [clientChoice, setClientChoice] = useState<string | null | undefined>(undefined);
-	const [projectId, setProjectId] = useState<string | null>(prefill.projectId ?? null);
+	const [clientChoice, setClientChoice] = useState<string | null | undefined>(edited ? edited.values.clientId : undefined);
+	const [projectId, setProjectId] = useState<string | null>(edited ? edited.values.projectId : (prefill.projectId ?? null));
 	const [madeClients, setMadeClients] = useState<ComboboxOption[]>([]);
 	const [madeProjects, setMadeProjects] = useState<(ComboboxOption & { clientId: string })[]>([]);
 	// While the client list is open the client field takes the whole row, as
 	// frame 184:142 draws it, and the project field comes back after.
 	const [choosingClient, setChoosingClient] = useState(false);
-	const [notes, setNotes] = useState("");
+	const [notes, setNotes] = useState(edited?.values.notes ?? "");
 	const [titleError, setTitleError] = useState<string | null>(null);
 	const [timeError, setTimeError] = useState<string | null>(null);
 	const [error, setError] = useState<string | null>(null);
@@ -131,21 +142,34 @@ export function NewEventWindow({ kind: initialKind, prefill }: NewEventWindowPro
 		prefill.clientId ?? lists.projects.find((project) => project.id === prefill.projectId)?.clientId ?? null;
 	const clientId = clientChoice !== undefined ? clientChoice : prefillClientId;
 
-	const clientOptions = useMemo<ComboboxOption[]>(
-		() => [...lists.clients.map((client) => ({ id: client.id, label: client.name, meta: client.city })), ...madeClients],
-		[lists.clients, madeClients],
-	);
+	// One occurrence keeps the series' repeat, all day, client and project.
+	const singleOccurrence = edited?.scope === "this" && edited.event.rrule !== null;
+
+	const clientOptions = useMemo<ComboboxOption[]>(() => {
+		const listed = [...lists.clients.map((client) => ({ id: client.id, label: client.name, meta: client.city })), ...madeClients];
+		// An event may belong to a client the list no longer offers.
+		const own = edited?.event;
+		if (own?.clientId && own.clientName && !listed.some((option) => option.id === own.clientId)) {
+			listed.push({ id: own.clientId, label: own.clientName, meta: null });
+		}
+		return listed;
+	}, [lists.clients, madeClients, edited]);
 	const clientName = clientOptions.find((option) => option.id === clientId)?.label ?? null;
 
 	const projectOptions = useMemo<ComboboxOption[]>(() => {
 		if (!clientId) return [];
-		return [
+		const listed = [
 			...lists.projects
 				.filter((project) => project.clientId === clientId)
 				.map((project) => ({ id: project.id, label: project.name, meta: project.status?.label ?? null })),
 			...madeProjects.filter((project) => project.clientId === clientId),
 		];
-	}, [clientId, lists.projects, madeProjects]);
+		const own = edited?.event;
+		if (own?.projectId && own.projectName && own.clientId === clientId && !listed.some((option) => option.id === own.projectId)) {
+			listed.push({ id: own.projectId, label: own.projectName, meta: null });
+		}
+		return listed;
+	}, [clientId, lists.projects, madeProjects, edited]);
 
 	function chooseClient(next: string | null) {
 		setClientChoice(next);
@@ -208,13 +232,24 @@ export function NewEventWindow({ kind: initialKind, prefill }: NewEventWindowPro
 		}
 		setTimeError(null);
 		setBusy(true);
+		if (edited) {
+			const values = { ...times, title: trimmed, recurrence, location, notes, clientId, projectId };
+			try {
+				await saveEventEdit(edited, values, startLocal, endLocal);
+				await window.juno.window.closeNewRecord(true);
+			} catch (cause: unknown) {
+				setError(`Could not save this event. ${messageOf(cause)}`);
+				setBusy(false);
+			}
+			return;
+		}
 		const input: CalendarEventInput = {
 			title: trimmed,
 			allDay,
 			startLocal,
 			endLocal,
 			timezone: machineTimeZone(),
-			rrule: eventRepeat === "" ? null : buildRule({ ...DEFAULT_STATE, freq: eventRepeat }, startLocal, allDay),
+			rrule: ruleOf(recurrence, startLocal, allDay),
 			location: location.trim() || null,
 			notes: notes.trim() || null,
 			clientId,
@@ -268,10 +303,31 @@ export function NewEventWindow({ kind: initialKind, prefill }: NewEventWindowPro
 
 	const event = kind === "event";
 
+	const repeat: EventRepeat = recurrence.mode === "builder" ? recurrence.state.freq : recurrence.mode === "custom" ? "custom" : "";
+
+	function chooseRepeat(next: EventRepeat) {
+		if (next === "") setRecurrence({ mode: "none" });
+		else if (next === "custom") setRecurrence({ mode: "custom", rrule: "" });
+		else {
+			const state = recurrence.mode === "builder" ? recurrence.state : DEFAULT_STATE;
+			setRecurrence({ mode: "builder", state: { ...state, freq: next } });
+		}
+	}
+
+	const editingTitle = !edited
+		? null
+		: singleOccurrence
+			? "Edit this occurrence"
+			: edited.scope === "following"
+				? "Edit this and following occurrences"
+				: edited.event.rrule
+					? "Edit all occurrences"
+					: "Edit event";
+
 	return (
 		<RecordWindow
-			title={event ? "New event" : "New reminder"}
-			saveLabel={event ? "Save event" : "Save reminder"}
+			title={editingTitle ?? (event ? "New event" : "New reminder")}
+			saveLabel={edited ? "Save" : event ? "Save event" : "Save reminder"}
 			busy={busy}
 			error={error ?? lists.error}
 			madeAlongside={madeClients.length > 0 || madeProjects.length > 0}
@@ -290,22 +346,10 @@ export function NewEventWindow({ kind: initialKind, prefill }: NewEventWindowPro
 							onChange={(change) => setTitle(change.target.value)}
 							className={`${FIELD} h-11 min-w-0 flex-1 pr-2.5 pl-3 text-lg${titleError ? " !border-[var(--risk)]" : ""}`}
 						/>
-						<Segmented label="Kind" size="tall" options={KINDS} value={kind} onChange={setKind} />
+						{edited ? null : <Segmented label="Kind" size="tall" options={KINDS} value={kind} onChange={setKind} />}
 					</div>
 					{titleError ? <p className="text-sm text-[var(--risk)]">{titleError}</p> : null}
-					{event ? (
-						<label className={`${FIELD} flex h-9 items-center gap-2 pr-2.5 pl-3 focus-within:border-[var(--focus)] focus-within:shadow-[inset_0_0_0_1px_var(--focus)]`}>
-							<Icon name="address" className="flex-none" />
-							<input
-								type="text"
-								aria-label="Location"
-								placeholder="Add a location"
-								value={location}
-								onChange={(change) => setLocation(change.target.value)}
-								className="min-w-0 flex-1 bg-transparent text-base text-[var(--ink)] outline-none placeholder:text-[var(--ink-faint)]"
-							/>
-						</label>
-					) : null}
+					{event ? <LocationField value={location} onChange={setLocation} /> : null}
 				</div>
 
 				<div className="flex flex-col gap-2">
@@ -315,9 +359,10 @@ export function NewEventWindow({ kind: initialKind, prefill }: NewEventWindowPro
 								<button
 									type="button"
 									aria-pressed={times.allDay}
+									disabled={singleOccurrence}
 									onClick={() => setTimes((current) => ({ ...current, allDay: !current.allDay }))}
 									className={[
-										"flex h-9 w-40 items-center justify-center gap-2 rounded-[var(--radius-sm)] border text-base font-[var(--weight-medium)] transition-colors duration-[var(--duration-fast)] ease-[var(--ease)]",
+										"flex h-9 w-40 items-center justify-center gap-2 rounded-[var(--radius-sm)] border text-base font-[var(--weight-medium)] transition-colors duration-[var(--duration-fast)] ease-[var(--ease)] disabled:opacity-50",
 										times.allDay
 											? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-ink)] hover:bg-[var(--accent-hover)]"
 											: "border-[var(--line-strong)] bg-[var(--surface)] text-[var(--ink)] hover:bg-[var(--hover)]",
@@ -360,8 +405,32 @@ export function NewEventWindow({ kind: initialKind, prefill }: NewEventWindowPro
 								)}
 							</LabelledRow>
 							<div className="flex justify-end">
-								<RepeatSelect value={eventRepeat} onChange={setEventRepeat} options={EVENT_REPEATS} />
+								<RepeatSelect
+									value={repeat}
+									onChange={chooseRepeat}
+									options={edited ? EDIT_REPEATS : EVENT_REPEATS}
+									disabled={singleOccurrence}
+								/>
 							</div>
+							{edited && recurrence.mode !== "none" ? (
+								<LabelledRow>
+									<div className="min-w-0 flex-1">
+										<RecurrenceEditor
+											value={recurrence}
+											onChange={setRecurrence}
+											startLocal={
+												times.allDay
+													? times.startDate
+													: joinLocal(times.startDate, times.startTime || "00:00")
+											}
+											disabled={singleOccurrence}
+										/>
+									</div>
+								</LabelledRow>
+							) : null}
+							{singleOccurrence ? (
+								<p className="text-sm text-[var(--ink-muted)]">The repeat rule and client belong to the whole series.</p>
+							) : null}
 						</>
 					) : (
 						<>
@@ -395,6 +464,7 @@ export function NewEventWindow({ kind: initialKind, prefill }: NewEventWindowPro
 							createLabel={(typed) => `New client "${typed}"`}
 							onCreate={makeClient}
 							onOpenChange={setChoosingClient}
+							disabled={singleOccurrence}
 							avatars
 						/>
 					</div>
@@ -410,6 +480,7 @@ export function NewEventWindow({ kind: initialKind, prefill }: NewEventWindowPro
 								noneLabel="No project"
 								createLabel={() => `New project for ${clientName}`}
 								onCreate={makeProject}
+								disabled={singleOccurrence}
 								avatars
 							/>
 						</div>

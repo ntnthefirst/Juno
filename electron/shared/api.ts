@@ -74,14 +74,17 @@ import type {
 	CalendarSubscriptionPreview,
 	CalendarItem,
 	CalendarRangeQuery,
+	DocumentPlaceholders,
 	DocumentRecord,
 	DocumentSignature,
 	DocumentTimelineEntry,
 	VersionUse,
 	CompareTextInput,
 	TextComparison,
+	AddContentVersionInput,
 	AddVersionInput,
 	DocumentVersion,
+	FillDocumentResult,
 	ImportAnalysis,
 	ImportFileInput,
 	PickedPdf,
@@ -854,6 +857,12 @@ export interface JunoApi {
 		importFile(input: ImportFileInput): Promise<DocumentRecord>;
 		/** Adds the file to a document as a version, placed by the file's own date. */
 		addVersion(input: AddVersionInput): Promise<DocumentVersion>;
+		/** The same from text or base64 rather than a file. */
+		addVersionFromContent(input: AddContentVersionInput): Promise<DocumentVersion>;
+		/** The `{{name}}` places of the newest version, which has to be a .docx. */
+		listPlaceholders(documentId: string): Promise<DocumentPlaceholders>;
+		/** Fills those places and keeps the result as the next version. */
+		fill(documentId: string, values: Record<string, string>): Promise<FillDocumentResult>;
 		/** A mail attachment kept as a document, or with `versionOf` as the next version of one. */
 		importFromMail(input: ImportFromMailInput): Promise<ImportFromMailResult>;
 		/** Every attachment of a conversation with the document it already is, and where a one-step save puts the rest. */

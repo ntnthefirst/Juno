@@ -31,6 +31,7 @@ import { editScheduled } from "../calendar/schedule-edit";
 import { scheduleRows, type ScheduleRow } from "../calendar/schedule-rows";
 import { DocumentsPanel } from "../documents/DocumentsPanel";
 import type { DocumentTakeoverRequest } from "../documents/DocumentTakeover";
+import { AmountsDue } from "./AmountsDue";
 import { AssetList } from "./AssetList";
 import { FileQuickLook } from "../../components/FileQuickLook";
 import { fileTypeLabel } from "../../lib/file-type";
@@ -583,6 +584,14 @@ export function ProjectDetail({
 								</dl>
 							</aside>
 						</div>
+
+						<AmountsDue
+							key={current.id}
+							projectId={current.id}
+							hasClient={current.clientId !== null}
+							version={tick}
+							onNotice={setNotice}
+						/>
 
 						{runs.length > 0 ? (
 							<div className="flex flex-col gap-3">

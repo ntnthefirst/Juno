@@ -1,5 +1,8 @@
 import { BrowserWindow, ipcMain } from "electron";
 import type {
+	AmountDueInput,
+	AmountDuePatch,
+	PaymentReminderOptions,
 	ProjectAssetPatch,
 	ProjectCommandInput,
 	ProjectCommandPatch,
@@ -10,6 +13,7 @@ import type {
 	ProjectStorageChoice,
 	ProjectTimelineQuery,
 } from "../../shared/types";
+import * as amountsDue from "../services/amounts-due";
 import * as actions from "../services/project-actions";
 import * as assets from "../services/project-assets";
 import * as commands from "../services/project-commands";
@@ -53,6 +57,25 @@ export function registerProjectsIpc(): void {
 	ipcMain.handle("projects.openLocalFolder", (_event, id: string) => actions.openLocalFolder(id));
 	ipcMain.handle("projects.setCover", (_event, id: string, assetId: string | null) =>
 		projects.setCover(id, assetId),
+	);
+
+	ipcMain.handle("projects.amountsDue.list", (_event, projectId: string) =>
+		amountsDue.listForProject(projectId),
+	);
+	ipcMain.handle("projects.amountsDue.listOpen", (_event, query?: { overdueOnly?: boolean }) =>
+		amountsDue.listOpen(query),
+	);
+	ipcMain.handle("projects.amountsDue.create", (_event, input: AmountDueInput) => amountsDue.create(input));
+	ipcMain.handle("projects.amountsDue.update", (_event, id: string, patch: AmountDuePatch) =>
+		amountsDue.update(id, patch),
+	);
+	ipcMain.handle("projects.amountsDue.markPaid", (_event, id: string, paidOn?: string | null) =>
+		amountsDue.markPaid(id, paidOn),
+	);
+	ipcMain.handle("projects.amountsDue.reopen", (_event, id: string) => amountsDue.reopen(id));
+	ipcMain.handle("projects.amountsDue.remove", (_event, id: string) => amountsDue.remove(id));
+	ipcMain.handle("projects.amountsDue.draftReminder", (_event, id: string, options: PaymentReminderOptions) =>
+		amountsDue.draftReminder(id, { tone: options.tone, accountId: options.accountId }),
 	);
 
 	ipcMain.handle("projects.links.list", (_event, projectId: string) =>

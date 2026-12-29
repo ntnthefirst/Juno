@@ -15,6 +15,11 @@
  */
 import type { MenuIconSet, MenuOutcome, MenuRequest } from "./menu";
 import type {
+	AmountDue,
+	AmountDueInput,
+	AmountDuePatch,
+	OpenAmountDue,
+	PaymentReminderOptions,
 	DesktopPatch,
 	DesktopView,
 	ShellRequest,
@@ -118,6 +123,7 @@ import type {
 	AccountantSettingsPatch,
 	AccountantSources,
 	AccountingTool,
+	VatSettings,
 	DocumentListFilter,
 	HoursExportQuery,
 	Reminder,
@@ -153,6 +159,7 @@ import type {
 	LockSettings,
 	LockState,
 	MailAccount,
+	MailPasswordChange,
 	ClientNote,
 	ClientNoteInput,
 	ClientNotePatch,
@@ -523,6 +530,21 @@ export interface JunoApi {
 		openLocalFolder(id: string): Promise<void>;
 		setCover(id: string, assetId: string | null): Promise<Project>;
 
+		/** What a client still owes on a project (decision 116). A memory, not an invoice. */
+		amountsDue: {
+			list(projectId: string): Promise<AmountDue[]>;
+			/** Unpaid ones across every project, soonest due first. */
+			listOpen(query?: { overdueOnly?: boolean }): Promise<OpenAmountDue[]>;
+			create(input: AmountDueInput): Promise<AmountDue>;
+			update(id: string, patch: AmountDuePatch): Promise<AmountDue>;
+			/** Today in Brussels when no day is given. */
+			markPaid(id: string, paidOn?: string | null): Promise<AmountDue>;
+			reopen(id: string): Promise<AmountDue>;
+			remove(id: string): Promise<AmountDue>;
+			/** Makes a plain Dutch draft to the client. Nothing is sent. */
+			draftReminder(id: string, options: PaymentReminderOptions): Promise<MailOutboxMessage>;
+		};
+
 		links: {
 			list(projectId: string): Promise<ProjectLink[]>;
 			create(input: ProjectLinkInput): Promise<ProjectLink>;
@@ -637,6 +659,9 @@ export interface JunoApi {
 		/** Where invoicing happens. Invoice reminders link here; Juno never bills. */
 		getAccountingTool(): Promise<AccountingTool>;
 		setAccountingTool(patch: Partial<AccountingTool>): Promise<AccountingTool>;
+		/** Which VAT returns Juno reminds about. Setting it makes or takes back the reminder. */
+		getVatReturns(): Promise<VatSettings>;
+		setVatReturns(patch: Partial<VatSettings>): Promise<VatSettings>;
 	};
 
 	/**
@@ -1131,6 +1156,13 @@ export interface JunoApi {
 			cancelSignIn(): Promise<void>;
 			/** Signs a Microsoft account in again after Microsoft stopped renewing it. */
 			signInAgain(id: string): Promise<MailAccount>;
+			/** Tries the new password both ways and stores it only when both accept it. */
+			changePassword(id: string, password: string): Promise<MailPasswordChange>;
+			/** Opens a picker in the main process. Null when it was cancelled. Shown in Juno only. */
+			choosePicture(id: string): Promise<MailAccount | null>;
+			removePicture(id: string): Promise<MailAccount>;
+			/** The provider's own page for changing its password, in the browser. */
+			openPasswordPage(provider: MailProviderId): Promise<void>;
 		};
 		folders: {
 			list(accountId: string): Promise<MailFolder[]>;

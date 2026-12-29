@@ -175,6 +175,14 @@ describe("the permission table", () => {
 		expect(permissions.rowOf("mail.reply")).toBe("drafts");
 		expect(permissions.rowOf("mail.forward")).toBe("drafts");
 		expect(permissions.rowOf("mail.outbox.attach_from_mail")).toBe("drafts");
+		expect(permissions.rowOf("projects.amounts_due.draft_reminder")).toBe("drafts");
+		expect(permissions.rowOf("projects.amounts_due.list")).toBe("read");
+		expect(permissions.rowOf("projects.amounts_due.list_open")).toBe("read");
+		expect(permissions.rowOf("projects.amounts_due.create")).toBe("change");
+		expect(permissions.rowOf("projects.amounts_due.update")).toBe("change");
+		expect(permissions.rowOf("projects.amounts_due.mark_paid")).toBe("change");
+		expect(permissions.rowOf("projects.amounts_due.reopen")).toBe("change");
+		expect(permissions.rowOf("projects.amounts_due.remove")).toBe("delete");
 		expect(permissions.rowOf("time.start")).toBe("change");
 		expect(permissions.rowOf("mail.blocks.create")).toBe("change");
 	});
@@ -521,8 +529,8 @@ describe("what the declarations promise", () => {
 					!localOnly.has(tool.name),
 			)
 			.map((tool) => tool.name);
-		// The four that write a draft. A draft opens in the editor and nothing leaves.
-		expect(unguarded).toEqual(["mail.draft", "mail.forward", "mail.reply", "mail.styled.create"]);
+		// The five that write a draft. A draft opens in the editor and nothing leaves.
+		expect(unguarded).toEqual(["mail.draft", "mail.forward", "mail.reply", "mail.styled.create", "projects.amounts_due.draft_reminder"]);
 	});
 
 	it("has no tool that unlocks Juno or approves an action", () => {

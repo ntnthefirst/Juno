@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { MailAccount, MailFolder, MailSpecialUse, MailSyncStatus } from "@shared/types";
+import { Avatar } from "../../components/Avatar";
 import { Collapse } from "../../components/Collapse";
 import { Icon } from "../../components/Icon";
 import { ContextMenu, type MenuItem } from "../../components/Menu";
@@ -622,6 +623,7 @@ export function FolderNav({
 								title={`${account.email}. Double click to sync`}
 								className="flex h-full min-w-0 flex-1 items-center gap-1.5 pl-3 text-left"
 							>
+								{account.pictureUrl ? <Avatar name={account.label} src={account.pictureUrl} size={18} /> : null}
 								<span className={HEADER_TEXT}>{account.label}</span>
 								<Icon
 									name="chevron-right"

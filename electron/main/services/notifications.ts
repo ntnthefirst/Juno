@@ -24,6 +24,7 @@ import * as agentActions from "./agent-actions";
 import * as reminders from "./reminders";
 import { addDays } from "./recurrence";
 import * as settings from "./settings";
+import { ensureVatReminder } from "./vat-reminders";
 
 /** Checked this often so a machine left running overnight still gets told. */
 const CHECK_EVERY_MS = 60 * 60 * 1000;
@@ -244,6 +245,9 @@ async function checkAgentRequests(): Promise<void> {
 
 async function check(): Promise<void> {
 	if (!deps) return;
+
+	// A filing date that passed while Juno was open makes way for the next one.
+	await ensureVatReminder();
 
 	const last = await settings.getLastNotifiedOn();
 	const today = todayIsoDate();

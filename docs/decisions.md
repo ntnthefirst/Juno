@@ -4351,3 +4351,81 @@ asked can be answered later, or never.
 **What would reverse this:** an answer Juno cannot work without. It would be
 asked for where it is first needed, and only if that fails as a window at the
 start.
+
+## 114. A mail account has a signature and a picture, and passwords change at the provider
+
+Per account, beside the sender name it already had.
+
+- **A signature is plain text**, at most 2,000 characters, with line breaks and
+  no markup. It goes under a new message, a reply and a forward, after an empty
+  line and above a quoted original. A saved draft is never touched, and a
+  styled mail is left as it is laid out.
+- **The composer puts it in and follows From** for as long as nobody has edited
+  or deleted it. An outro (decision 66) sits above it. An outro that already
+  ends with the same lines counts as the signature, so it is not added twice.
+- **An agent's drafts, replies and forwards are signed by the service**, unless
+  the call says `signature: false`. One builder, `shared/signature.ts`, lays it
+  out for both.
+- **The picture is local to Juno.** It is chosen in a dialog in the main
+  process, kept under the user data root, checked by its first bytes and shown
+  through `app://`. It is not sent with mail or uploaded, no tool reaches it,
+  and Juno looks nobody's picture up.
+- **A password is changed at the provider.** Juno replaces its stored copy,
+  only after both servers accept it, and opens the provider's own page where
+  one has a stable https address.
+
+**What would reverse this:** signatures that need formatting or a logo, which
+would be a small canvas of their own and not text in a field.
+
+## 115. VAT return reminders, the unsent list and a link to WhatsApp
+
+Three things a small business forgets or does by hand.
+
+- **A VAT reminder is off until a scheme is chosen**, under Settings, Your
+  business, Accounting: Belgium quarterly (the 25th after the quarter), Belgium
+  monthly (the 20th of the next month) or the Netherlands quarterly (the last
+  day of the month after the quarter). These are the general rules. Weekends,
+  holidays and extensions are not applied, and the page says to check the tax
+  office's calendar.
+- **There is one upcoming reminder.** The next is made when it is ticked off or
+  its date passes, one still owed is kept, and switching the setting off takes
+  back the open ones Juno made. It is recognised by its seed key (`vat:` and the
+  period), never by its title.
+- **Files has a list of what never went to the accountant**, for last quarter
+  and this one, from every client and project. A page and a document with no
+  file are not on it, because neither can be sent.
+- **A mobile number has a WhatsApp button**, which opens `wa.me` in the browser.
+  Juno reads nothing from it and sends nothing itself, so there is no tool. A
+  national number is read by the client's country and as Belgian when there is
+  none.
+
+**What would reverse this:** a tax office calendar Juno could read, which would
+replace the general rules.
+
+## 116. Juno remembers what a client owes and drafts the reminder
+
+Late payment is the money pain a small business feels most. The invoice is made
+in another tool, and Juno is where the client is. So a project can hold amounts
+due: what it is for, in the owner's words, an amount in cents with its currency,
+a due day, the day it was paid, and a payment link. An amount is overdue from
+the day after it was due, in Brussels.
+
+Decision 9 stands. Juno numbers nothing, issues nothing, takes no money and
+checks no bank. A payment link is one the owner made elsewhere and pasted, and
+it is https only. Marking an amount paid records what the owner says.
+
+The reminder is an ordinary plain draft in Belgian Dutch, "u" throughout, in
+three tones: friendly, firm and final. It names the amount, what it is for, the
+due date and the link, and claims no interest, costs or legal steps, which the
+law sets and Juno does not assert. It is opened in the composer, and nothing is
+sent until the owner sends it, or approves an agent's `mail.send`. Drafting
+stamps when it was last done, which is not the same as sent.
+
+The project record lists the amounts under its details, and the reminders bell
+lists the late ones under the reminders. There is no new mode and no new list
+filter. An amount needs a project with a client, because somebody has to owe it.
+
+What would reverse this: Juno invoicing after all, which reopens decision 9, or
+a connection to the owner's accounting tool that knows what is paid. Either
+would make this a copy that can be wrong, and it should then be read from the
+source instead.

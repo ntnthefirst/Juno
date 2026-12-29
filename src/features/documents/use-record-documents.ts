@@ -1,13 +1,17 @@
 import { useCallback, useEffect, useState } from "react";
-import type { DocumentRecord, ReferenceItem } from "@shared/types";
+import type { DayPeriod, DocumentRecord, ReferenceItem } from "@shared/types";
 import { messageOf } from "../../lib/errors";
 import { useRecordsChanged } from "../../lib/new-record";
 import { onDocumentsChanged } from "../../lib/pdf-drop";
 import { warmFamily } from "../../lib/warm";
 import { keepSame } from "../../lib/keep-same";
 
-/** Whose documents: a client's (with its projects'), a project's, or the Files place, those kept under neither. */
-export type DocumentsScope = { clientId: string } | { projectId: string } | { files: true };
+/**
+ * Whose documents: a client's (with its projects'), a project's, the Files
+ * place (those kept under neither), or everything from a period that has not
+ * gone to the accountant.
+ */
+export type DocumentsScope = { clientId: string } | { projectId: string } | { files: true } | { unsent: DayPeriod };
 
 export type RecordDocumentsLoad =
 	| { status: "loading" }
@@ -23,12 +27,22 @@ export type RecordDocuments = {
 
 function read(scope: DocumentsScope): Promise<DocumentRecord[]> {
 	if ("files" in scope) return window.juno.documents.listUnfiled();
+	if ("unsent" in scope) return window.juno.documents.list({ notSentToAccountant: scope.unsent });
 	if ("clientId" in scope) return window.juno.documents.list({ clientId: scope.clientId });
 	return window.juno.documents.list({ projectId: scope.projectId });
 }
 
 function keyOf(scope: DocumentsScope): string {
-	return "files" in scope ? "files" : "clientId" in scope ? `client:${scope.clientId}` : `project:${scope.projectId}`;
+	if ("files" in scope) return "files";
+	if ("unsent" in scope) return `unsent:${scope.unsent.from}:${scope.unsent.to}`;
+	return "clientId" in scope ? `client:${scope.clientId}` : `project:${scope.projectId}`;
+}
+
+function scopeOf(key: string): DocumentsScope {
+	if (key === "files") return { files: true };
+	const [kind = "", first = "", second = ""] = key.split(":");
+	if (kind === "unsent") return { unsent: { from: first, to: second } };
+	return kind === "client" ? { clientId: first } : { projectId: first };
 }
 
 type Listed = { records: DocumentRecord[]; statuses: ReferenceItem[] };
@@ -64,9 +78,7 @@ export function useRecordDocuments(scope: DocumentsScope): RecordDocuments {
 
 	useEffect(() => {
 		let cancelled = false;
-		const wanted: DocumentsScope =
-			key === "files" ? { files: true } : key.startsWith("client:") ? { clientId: key.slice(7) } : { projectId: key.slice(8) };
-		readRecordDocuments(wanted)
+		readRecordDocuments(scopeOf(key))
 			.then((value) => {
 				if (!cancelled) setLoad((before) => keepSame<RecordDocumentsLoad>(before, { status: "ready", ...value }));
 			})
@@ -79,6 +91,9 @@ export function useRecordDocuments(scope: DocumentsScope): RecordDocuments {
 	}, [key, stamp]);
 
 	useEffect(() => onDocumentsChanged(reload), [reload]);
+	// A file leaves the unsent list when its mail has gone, which the outbox says.
+	const watchesOutbox = key.startsWith("unsent:");
+	useEffect(() => (watchesOutbox ? window.juno.mail.outbox.onChange(reload) : undefined), [watchesOutbox, reload]);
 	useRecordsChanged(reload);
 	useEffect(
 		() =>

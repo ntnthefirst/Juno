@@ -50,6 +50,8 @@ type DocumentsPanelProps = {
 	scope: DocumentsScope;
 	/** The client's or project's name, or Files, for "Drop to add to ..." and the way back from a preview. */
 	name: string;
+	/** For the unsent list: the period as it is read, "Q3 2026". */
+	periodName?: string;
 	/** Words from the list's search: only the rows that have all of them are listed. */
 	search?: string;
 	/** Given where the list has its own search (Files): the field sits in the bar over it. */
@@ -91,8 +93,11 @@ const plural = (count: number, one: string, many: string) => `${count} ${count =
  * A client's tab lists the documents of its projects too, with the project in
  * a column of its own. The documents kept under neither are the Files place
  * (decision 82), drawn by this same list with Files as its heading.
+ *
+ * It also draws what has not gone to the accountant in a period (decision
+ * 115): documents from everywhere, so nothing is added or pasted there.
  */
-export function DocumentsPanel({ scope, name, search = "", onSearch, openDocumentId = null, onOpenedDocument, onChanged, onTakeOver, children }: DocumentsPanelProps) {
+export function DocumentsPanel({ scope, name, periodName = "", search = "", onSearch, openDocumentId = null, onOpenedDocument, onChanged, onTakeOver, children }: DocumentsPanelProps) {
 	const [prefs] = useState(readPrefs);
 	const { load, reload, changedOutside } = useRecordDocuments(scope);
 	const [view, setView] = useState(prefs.view);
@@ -116,12 +121,13 @@ export function DocumentsPanel({ scope, name, search = "", onSearch, openDocumen
 	const [pasting, setPasting] = useState(false);
 
 	const files = "files" in scope;
+	const unsent = "unsent" in scope;
 	const clientId = "clientId" in scope ? scope.clientId : null;
 	const projectId = "projectId" in scope ? scope.projectId : null;
 	// Where what is added here is kept: this record, or no client and no project in Files.
 	const here = { clientId, projectId: clientId ? null : projectId };
 	const hereKey = clientId ? `client:${clientId}` : projectId ? `project:${projectId}` : "files";
-	const noun = files ? (["file", "files"] as const) : (["document", "documents"] as const);
+	const noun = files || unsent ? (["file", "files"] as const) : (["document", "documents"] as const);
 
 	useEffect(() => writePrefs({ view }), [view]);
 	useEffect(() => writePrefs({ sort }), [sort]);
@@ -404,7 +410,7 @@ export function DocumentsPanel({ scope, name, search = "", onSearch, openDocumen
 				void copyOrCut("cut");
 				return;
 			case "paste":
-				void paste();
+				if (!unsent) void paste();
 				return;
 			default:
 				return;
@@ -431,7 +437,7 @@ export function DocumentsPanel({ scope, name, search = "", onSearch, openDocumen
 				// main process's `open-in-default-app`. Either way it does what Enter does.
 				open: () => void openOutside(record),
 				copy: () => void copyOrCut("copy", together),
-				paste: () => void paste(),
+				...(unsent ? {} : { paste: () => void paste() }),
 				duplicate: () => duplicate(together),
 				"copy-to": () => pickFor("copy", together),
 				"move-to": () => pickFor("move", together),
@@ -452,11 +458,13 @@ export function DocumentsPanel({ scope, name, search = "", onSearch, openDocumen
 		)(event);
 	}
 
-	const blankMenu = blankMenuFor("documents", {
-		paste: () => void paste(),
-		"add-files": () => void choose(),
-		"new-page": () => void newPage(),
-	});
+	const blankMenu = unsent
+		? undefined
+		: blankMenuFor("documents", {
+				paste: () => void paste(),
+				"add-files": () => void choose(),
+				"new-page": () => void newPage(),
+			});
 
 	const drop = useFileDrop((files) => void bring(files));
 
@@ -473,7 +481,7 @@ export function DocumentsPanel({ scope, name, search = "", onSearch, openDocumen
 
 	const heading = (
 		<div className="flex min-w-0 items-baseline gap-2.5">
-			<h3 className="text-h3">{files ? "Files" : "Documents"}</h3>
+			<h3 className="text-h3">{unsent ? "Not sent to the accountant" : files ? "Files" : "Documents"}</h3>
 			<span aria-live="polite" className="tabular text-sm text-[var(--ink-muted)]">
 				{count}
 			</span>
@@ -483,9 +491,9 @@ export function DocumentsPanel({ scope, name, search = "", onSearch, openDocumen
 	return (
 		<>
 			<section
-				{...drop.bind}
-				aria-label={files ? "Files" : `Documents of ${name}`}
-				className={`relative rounded-[var(--radius-lg)] ${drop.dragging ? "outline-2 outline-dashed outline-offset-4 outline-[var(--accent)]" : ""}`}
+				{...(unsent ? {} : drop.bind)}
+				aria-label={unsent ? "Not sent to the accountant" : files ? "Files" : `Documents of ${name}`}
+				className={`relative rounded-[var(--radius-lg)] ${drop.dragging && !unsent ? "outline-2 outline-dashed outline-offset-4 outline-[var(--accent)]" : ""}`}
 			>
 				{files ? (
 					// Files makes one thing, a page, with New in the title bar; Add files sits beside it.
@@ -503,7 +511,15 @@ export function DocumentsPanel({ scope, name, search = "", onSearch, openDocumen
 					)}
 					<div className="flex flex-none items-center gap-1">
 						<Segmented size="icons-compact" label="Layout" value={view} onChange={setView} options={VIEW_OPTIONS} />
-						{files ? null : (
+						{unsent ? (
+							<ToolbarButton
+								icon="forward"
+								label="Send all to accountant"
+								disabled={shown.length === 0}
+								onClick={() => setForAccountant(records.filter((one) => one.latestVersion))}
+							/>
+						) : null}
+						{files || unsent ? null : (
 							<>
 								<span aria-hidden className="mx-1 h-5 w-px bg-[var(--line)]" />
 								<MenuButton
@@ -562,7 +578,8 @@ export function DocumentsPanel({ scope, name, search = "", onSearch, openDocumen
 								statusLabels={statusLabels}
 								sort={sort}
 								onSort={(by) => setSort((current) => nextSort(current, by))}
-								whereColumn={clientId ? "project" : null}
+								whereColumn={unsent ? "where" : clientId ? "project" : null}
+								dateColumn={unsent ? "added" : "modified"}
 								renamingKey={renaming}
 								onRename={(item, title) => {
 									setRenaming(null);
@@ -598,10 +615,12 @@ export function DocumentsPanel({ scope, name, search = "", onSearch, openDocumen
 								}}
 								canDropOn={() => false}
 								onDropOn={() => undefined}
-								label={files ? "Files" : `Documents of ${name}`}
+								label={unsent ? "Not sent to the accountant" : files ? "Files" : `Documents of ${name}`}
 								fill={false}
 								empty={
-									files && !search.trim() ? (
+									unsent ? (
+										<EmptyState icon="check" title="Everything was sent" description={`Every file added in ${periodName} has gone to your accountant.`} />
+									) : files && !search.trim() ? (
 										<EmptyState
 											icon="import"
 											title="No files yet"
@@ -637,7 +656,7 @@ export function DocumentsPanel({ scope, name, search = "", onSearch, openDocumen
 					]}
 				/>
 
-				{drop.dragging ? (
+				{drop.dragging && !unsent ? (
 					<div className="pointer-events-none absolute inset-0 flex items-center justify-center rounded-[var(--radius-lg)] bg-[var(--accent-soft)]/80">
 						<p className="font-[var(--weight-medium)] text-[var(--accent)]">Drop to add to {name}</p>
 					</div>
@@ -688,7 +707,7 @@ export function DocumentsPanel({ scope, name, search = "", onSearch, openDocumen
 					/>
 				) : null}
 
-				{addingExisting && !files ? (
+				{addingExisting && !files && !unsent ? (
 					<AddExistingDialog
 						scope={clientId ? { clientId } : { projectId: projectId! }}
 						name={name}
@@ -705,7 +724,7 @@ export function DocumentsPanel({ scope, name, search = "", onSearch, openDocumen
 					<RecordPickerDialog
 						title={`${picker.mode === "copy" ? "Copy" : "Move"} ${picker.records.length === 1 ? picker.records[0]!.title : plural(picker.records.length, "document", "documents")}`}
 						confirmLabel={picker.mode === "copy" ? "Copy here" : "Move here"}
-						current={picker.current ?? (picker.mode === "move" ? hereKey : null)}
+						current={picker.current ?? (picker.mode === "move" && !unsent ? hereKey : null)}
 						onClose={() => setPicker(null)}
 						onPick={(target) => {
 							const chosen = picker;

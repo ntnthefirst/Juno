@@ -55,6 +55,7 @@ import {
 import { isPdfName } from "../../shared/mime";
 import { formatDateTime } from "./document-context";
 import { EMPTY_LINE } from "../../shared/mail-lines";
+import { signBody } from "../../shared/signature";
 import { originalFilesOf } from "./mail-original-files";
 import { htmlToText, quoteForReply, quoteHtmlForReply, textToHtml } from "./mail-html";
 import * as accountantHandoffs from "./accountant-handoffs";
@@ -722,9 +723,34 @@ export async function createDraft(input: MailDraftInput, db: Db = getDb()): Prom
 	}
 	if (input.bodyMarkdown !== undefined) {
 		const { bodyMarkdown, ...rest } = input;
-		return insertDraft({ ...rest, bodyText: "", bodyHtml: markdownToHtml(bodyMarkdown) }, db);
+		return insertDraft(await signedForAgent({ ...rest, bodyText: "", bodyHtml: markdownToHtml(bodyMarkdown) }, db), db);
 	}
-	return insertDraft(input, db);
+	return insertDraft(await signedForAgent(input, db), db);
+}
+
+/** The account's signature, or null when the account has none or is not there. */
+function signatureOf(accountId: string, db: Db): string | null {
+	return (
+		db
+			.select({ signature: mailAccounts.signature })
+			.from(mailAccounts)
+			.where(and(eq(mailAccounts.id, accountId), isNull(mailAccounts.deletedAt)))
+			.get()?.signature ?? null
+	);
+}
+
+/**
+ * An agent's new message with the account's signature under it (decision 114).
+ * The window puts its own in as the message is written, and every other caller
+ * (the accountant's mail, an invitation) sends what it wrote and no more.
+ */
+async function signedForAgent(input: MailDraftInput, db: Db): Promise<MailDraftInput> {
+	if (input.actor !== "agent" || input.signature === false) return input;
+	const signature = signatureOf(input.accountId, db);
+	if (!signature) return input;
+	const body = await bodies({ bodyText: input.bodyText ?? "", bodyHtml: input.bodyHtml });
+	const signed = signBody({ text: body.bodyText, html: body.bodyHtml }, signature);
+	return { ...input, bodyText: signed.text, bodyHtml: signed.html };
 }
 
 async function insertDraft(input: MailDraftInput, db: Db): Promise<MailOutboxMessage> {
@@ -826,6 +852,11 @@ export async function createReply(input: MailReplyInput, db: Db = getDb()): Prom
 		);
 	}
 	const quote = input.includeQuote !== false;
+	// The signature goes under what was written, above the quote, as the window puts it.
+	const answer = signBody(
+		{ text, html: written },
+		input.actor === "agent" && input.signature !== false ? signatureOf(seed.accountId, db) : null,
+	);
 	return insertDraft(
 		{
 			accountId: seed.accountId,
@@ -833,9 +864,9 @@ export async function createReply(input: MailReplyInput, db: Db = getDb()): Prom
 			cc: input.cc ?? seed.cc,
 			...(input.bcc ? { bcc: input.bcc } : {}),
 			subject: seed.subject,
-			bodyText: quote ? `${text}\n\n${seed.quotedText}` : text,
+			bodyText: quote ? `${answer.text}\n\n${seed.quotedText}` : answer.text,
 			// One empty line between what was written and the quote, as the window leaves.
-			bodyHtml: `${written}${quote ? `${EMPTY_LINE}${seed.quotedHtml}` : ""}`,
+			bodyHtml: `${answer.html}${quote ? `${EMPTY_LINE}${seed.quotedHtml}` : ""}`,
 			replyToMessageId: seed.replyToMessageId,
 			clientId: seed.clientId,
 			documentIds: input.documentIds ?? [],
@@ -851,6 +882,17 @@ export async function updateDraft(id: string, patch: MailDraftPatch, db: Db = ge
 		throw new Error("Only a draft, a pending or a failed message can be edited.");
 	}
 	const values: Partial<typeof mailOutbox.$inferInsert> = { updatedAt: now() };
+	// The From of a draft not yet sent can change. It takes a new message id, which names the account's domain.
+	if (patch.accountId !== undefined && patch.accountId !== row.accountId) {
+		const account = db
+			.select({ id: mailAccounts.id, email: mailAccounts.email })
+			.from(mailAccounts)
+			.where(and(eq(mailAccounts.id, patch.accountId), isNull(mailAccounts.deletedAt)))
+			.get();
+		if (!account) throw new Error("That mail account does not exist.");
+		values.accountId = account.id;
+		values.messageId = messageIdFor(account.email);
+	}
 	if (patch.to !== undefined) values.toJson = JSON.stringify(cleanAddresses(patch.to, "To"));
 	if (patch.cc !== undefined) values.ccJson = JSON.stringify(cleanAddresses(patch.cc, "Cc"));
 	if (patch.bcc !== undefined) values.bccJson = JSON.stringify(cleanAddresses(patch.bcc, "Bcc"));

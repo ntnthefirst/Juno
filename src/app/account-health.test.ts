@@ -28,6 +28,8 @@ function account(patch: Partial<MailAccount> = {}): MailAccount {
 		smtpSecurity: "tls",
 		smtpUsername: null,
 		fromName: null,
+		signature: null,
+		pictureUrl: null,
 		authKind: "password",
 		needsSignIn: false,
 		...patch,

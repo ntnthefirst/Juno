@@ -149,6 +149,19 @@ function nounOf(toolName: string): string | null {
 function special(toolName: string, args: Record<string, unknown>, db: Db): string | null {
 	const named = nameOfRecord(toolName, args, db);
 	switch (toolName) {
+		// The record is named by its project, which only create is given.
+		case "projects.amounts_due.create":
+			return named ? `Note an amount due on "${clip(named)}"` : "Note an amount due";
+		case "projects.amounts_due.update":
+			return "Change an amount due";
+		case "projects.amounts_due.mark_paid":
+			return "Mark an amount due as paid";
+		case "projects.amounts_due.reopen":
+			return "Reopen an amount due";
+		case "projects.amounts_due.remove":
+			return "Delete an amount due";
+		case "projects.amounts_due.draft_reminder":
+			return "Write a payment reminder";
 		case "documents.suggest_signature":
 			return named ? `Sign "${clip(named)}"` : "Sign a document";
 		case "mail.draft":
@@ -199,6 +212,8 @@ function special(toolName: string, args: Record<string, unknown>, db: Db): strin
 			return "Change your own details";
 		case "settings.set_theme":
 			return "Change the theme";
+		case "settings.set_vat_returns":
+			return "Change the VAT return reminders";
 		case "settings.add_owner_email":
 		case "settings.update_owner_email":
 		case "settings.remove_owner_email":

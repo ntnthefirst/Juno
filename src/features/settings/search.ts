@@ -221,8 +221,22 @@ export const SETTING_ENTRIES: SettingEntry[] = [
 			"external",
 		],
 	},
+	{
+		tab: "business",
+		anchor: "vat-returns",
+		title: "VAT returns",
+		description: "Reminders for the next VAT filing date.",
+		keywords: ["vat", "btw", "aangifte", "tax", "return", "filing", "deadline", "reminder", "quarterly", "monthly"],
+	},
 
 	// Mail
+	{
+		tab: "mail",
+		anchor: "mail-sender",
+		title: "Signature and picture",
+		description: "The sender name, signature and picture of a mail account, on its page.",
+		keywords: ["signature", "sender name", "from name", "picture", "photo", "avatar", "handtekening"],
+	},
 	{
 		tab: "mail",
 		anchor: "mail-accounts",

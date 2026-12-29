@@ -4,7 +4,7 @@ import { modifiedLabel } from "../../lib/modified-label";
 import { formatBytes } from "../projects/format";
 import { belongsTo } from "./belongs-to";
 import { SpecimenMark } from "./SpecimenMark";
-import { modifiedOf, nameOf, projectOf, sizeOf, typeOf, type ExplorerItem, type WhereColumn } from "./explorer-items";
+import { modifiedOf, nameOf, projectOf, sizeOf, typeOf, type DateColumn, type ExplorerItem, type WhereColumn } from "./explorer-items";
 import { ExplorerIcon } from "./ExplorerIcon";
 import { STATUS_TONES, statusOf } from "./item-status";
 import { OFFSCREEN_ROW } from "./offscreen-row";
@@ -26,6 +26,7 @@ type ExplorerRowProps = {
 	onRenameEnd: () => void;
 	statusLabels: ReadonlyMap<string, string>;
 	whereColumn: WhereColumn | null;
+	dateColumn: DateColumn;
 };
 
 /** Where a document is kept, for a list that is not one record's own. */
@@ -51,6 +52,7 @@ export function ExplorerRow({
 	onRenameEnd,
 	statusLabels,
 	whereColumn,
+	dateColumn,
 }: ExplorerRowProps) {
 	const status = statusOf(item, statusLabels);
 	const size = sizeOf(item);
@@ -90,7 +92,7 @@ export function ExplorerRow({
 			) : null}
 			<span className="min-w-0 truncate text-[var(--ink-muted)]">{typeOf(item)}</span>
 			<span className="tabular truncate text-right text-[var(--ink-muted)]">{size === null ? "" : formatBytes(size)}</span>
-			<span className="tabular truncate text-[var(--ink-muted)]">{modifiedLabel(modifiedOf(item))}</span>
+			<span className="tabular truncate text-[var(--ink-muted)]">{modifiedLabel(dateColumn === "added" ? item.record.createdAt : modifiedOf(item))}</span>
 			<span className={`min-w-0 truncate ${status ? STATUS_TONES[status.tone] : ""}`}>{status?.text ?? ""}</span>
 		</RowShell>
 	);

@@ -9,6 +9,8 @@
  * returned from this module carries it.
  */
 import { and, asc, eq, isNull } from "drizzle-orm";
+import { SIGNATURE_MAX } from "../../shared/signature";
+import { ASSET_ORIGIN } from "../../shared/types";
 import type {
 	MailAccount,
 	MailAccountInput,
@@ -17,6 +19,7 @@ import type {
 	MailConnectionTest,
 	MailConnectResult,
 	MailDirectionCheck,
+	MailPasswordChange,
 	MailSecurity,
 } from "../../shared/types";
 import { getDb, type Db } from "../db";
@@ -61,6 +64,8 @@ function toRecord(row: Row): MailAccount {
 		smtpSecurity: row.smtpSecurity as MailSecurity,
 		smtpUsername: row.smtpUsername,
 		fromName: row.fromName,
+		signature: row.signature,
+		pictureUrl: row.picturePath ? `${ASSET_ORIGIN}/account/${row.picturePath}` : null,
 		authKind: authKindOf(row),
 		needsSignIn: authKindOf(row) === "microsoft" && (row.authExpiredAt !== null || credentialStore().get(row.credentialKey) === null),
 	};
@@ -97,6 +102,24 @@ function validate(input: MailAccountInput | MailAccountPatch): void {
 	if (input.smtpSecurity !== undefined && !SECURITIES.includes(input.smtpSecurity)) {
 		throw new Error("SMTP security has to be tls or starttls. Juno never sends in the clear.");
 	}
+}
+
+/**
+ * A signature as it is kept: plain text with line breaks, trimmed, nothing
+ * else. Markup typed into it stays text, because the composer and the sender
+ * escape it (security.md section 4). Null when there is nothing left.
+ */
+export function cleanSignature(value: string | null | undefined): string | null {
+	const lines = (value ?? "").replace(/\r\n?/g, "\n");
+	// Control characters other than the line break and the tab have no place in a mail.
+	const text = Array.from(lines)
+		.filter((character) => character === "\n" || character === "\t" || (character.charCodeAt(0) >= 32 && character.charCodeAt(0) !== 127))
+		.join("")
+		.trim();
+	if (text.length > SIGNATURE_MAX) {
+		throw new Error(`The signature can be at most ${SIGNATURE_MAX.toLocaleString("en-US")} characters.`);
+	}
+	return text || null;
 }
 
 function hostOrNull(value: string | null | undefined): string | null {
@@ -148,6 +171,7 @@ export async function create(input: MailAccountInput, db: Db = getDb()): Promise
 		throw new Error("An account signs in with a password or with Microsoft, not both.");
 	}
 	if (!microsoft && !input.password) throw new Error("A mail account needs a password.");
+	const signature = cleanSignature(input.signature);
 	const email = input.email.trim().toLowerCase();
 	if (microsoft) {
 		// Checked before anything is stored, so a mismatch leaves the sign-in waiting.
@@ -179,6 +203,7 @@ export async function create(input: MailAccountInput, db: Db = getDb()): Promise
 		smtpSecurity: input.smtpSecurity ?? "tls",
 		smtpUsername: input.smtpUsername?.trim() || null,
 		fromName: input.fromName?.trim() || null,
+		signature,
 		authKind: microsoft ? "microsoft" : "password",
 		createdAt: stamp,
 		updatedAt: stamp,
@@ -206,6 +231,8 @@ export async function create(input: MailAccountInput, db: Db = getDb()): Promise
 export async function update(id: string, patch: MailAccountPatch, db: Db = getDb()): Promise<MailAccount> {
 	validate(patch);
 	const existing = requireRow(id, db);
+	// Checked before the password is stored, so a refused signature changes nothing.
+	const signature = patch.signature === undefined ? undefined : cleanSignature(patch.signature);
 
 	if (patch.password !== undefined) {
 		if (authKindOf(existing) === "microsoft") {
@@ -229,6 +256,7 @@ export async function update(id: string, patch: MailAccountPatch, db: Db = getDb
 	if (patch.smtpSecurity !== undefined) values.smtpSecurity = patch.smtpSecurity;
 	if (patch.smtpUsername !== undefined) values.smtpUsername = patch.smtpUsername?.trim() || null;
 	if (patch.fromName !== undefined) values.fromName = patch.fromName?.trim() || null;
+	if (signature !== undefined) values.signature = signature;
 	// A changed server or password deserves a fresh attempt, and the old
 	// failure message would be misleading beside the new settings.
 	if (patch.password !== undefined || patch.imapHost !== undefined || patch.username !== undefined) {
@@ -243,6 +271,43 @@ export async function update(id: string, patch: MailAccountPatch, db: Db = getDb
 		.get();
 	if (!updated) throw new Error("That mail account does not exist.");
 	return toRecord(updated);
+}
+
+/**
+ * Replaces the stored password, after both directions have accepted the new
+ * one. A password the server refuses changes nothing. Over IPC only: an agent
+ * changes a password with `mail.accounts.update`, which waits for a person.
+ */
+export async function changePassword(id: string, password: string, db: Db = getDb()): Promise<MailPasswordChange> {
+	validate({ password });
+	const row = requireRow(id, db);
+	if (authKindOf(row) === "microsoft") {
+		throw new Error(`${row.email} signs in with Microsoft and has no password here. Use Sign in again instead.`);
+	}
+	if (!credentialStore().isAvailable()) throw new Error(KEYCHAIN_UNAVAILABLE);
+	const incoming = await tryImap({
+		host: row.imapHost,
+		port: row.imapPort,
+		security: row.imapSecurity as MailSecurity,
+		username: row.username,
+		password,
+	});
+	const outgoing = row.smtpHost
+		? await trySmtp({
+				host: row.smtpHost,
+				port: row.smtpPort,
+				security: row.smtpSecurity as MailSecurity,
+				username: row.smtpUsername || row.username,
+				password,
+				fromAddress: row.email,
+				fromName: row.fromName,
+			})
+		: ({ ok: true } as const);
+	const failed = !incoming.ok ? incoming.message : !outgoing.ok ? outgoing.message : null;
+	if (failed) {
+		return { ok: false, message: failed.replace(/ Update it in account settings\.$/, " Check it and try again."), account: null };
+	}
+	return { ok: true, message: null, account: await update(id, { password }, db) };
 }
 
 /**

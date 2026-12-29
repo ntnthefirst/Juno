@@ -47,6 +47,7 @@ May not expose, ever:
   after `safeLinkHref` (https or mailto), the same check the page was saved with.
   `pages.chooseImage` takes no path at all: the file is picked in a dialog in the main
   process and copied into the page's own folder (decision 68). Neither is an MCP tool.
+  `mail.accounts.choosePicture` takes an account id and works the same way (decision 114).
   `documents.preview` takes an id (a document, a version, a mail attachment, a project
   file) or bytes the window is about to add, never a path, and hands back a PDF's bytes,
   text, cells, or an `app://preview/<token>` address the main process issued with its own

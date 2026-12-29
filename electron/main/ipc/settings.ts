@@ -20,6 +20,8 @@ import * as documentsFolder from "../services/documents-folder";
 import * as documentsFolderPicker from "../services/documents-folder-picker";
 import * as settings from "../services/settings";
 import * as signature from "../services/signature";
+import * as vatReminders from "../services/vat-reminders";
+import type { VatSettings } from "../../shared/vat";
 import { refreshNativeTheme } from "../windows/chrome";
 import { sendThemeToPages, themeApplied } from "../windows/theme-switch";
 
@@ -56,6 +58,10 @@ export async function applyStoredTheme(): Promise<ThemeSetting> {
 export function registerSettingsIpc(): void {
 	ipcMain.handle("settings.getAccountingTool", () => settings.getAccountingTool());
 	ipcMain.handle("settings.setAccountingTool", (_event, patch) => settings.setAccountingTool(patch));
+	ipcMain.handle("settings.getVatReturns", () => vatReminders.getVatReturns());
+	ipcMain.handle("settings.setVatReturns", (_event, patch: Partial<VatSettings>) =>
+		vatReminders.setVatReturns(patch),
+	);
 	ipcMain.handle("settings.getSignaturePath", () => signature.getPath());
 	ipcMain.handle("settings.getSignatureImage", () => signature.getDataUrl());
 	ipcMain.handle("settings.chooseSignature", () => signature.choose());

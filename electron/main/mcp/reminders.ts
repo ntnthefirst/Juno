@@ -33,8 +33,8 @@ export const reminderTools: ToolDescriptor[] = [
 		name: "reminders.list",
 		title: "List reminders",
 		description:
-			"Reminders with a computed bucket: overdue, today, soon, later, snoozed or done. " +
-			"Use actionable_only for what wants attention now, which is the usual question.",
+			"Reminders with a bucket: overdue, today, soon, later, snoozed or done. " +
+			"Use actionable_only for what wants attention now.",
 		readOnly: true,
 		requiresConfirmation: false,
 		inputSchema: {
@@ -76,8 +76,7 @@ export const reminderTools: ToolDescriptor[] = [
 		name: "reminders.suggestions",
 		title: "List suggested reminders",
 		description:
-			"Reminders worked out from the records rather than stored: deadlines approaching without a reminder. " +
-			"Offers, not commitments. Accept one with reminders.accept.",
+			"Deadlines approaching without a reminder. Accept one with reminders.accept.",
 		readOnly: true,
 		requiresConfirmation: false,
 		inputSchema: { type: "object", properties: {}, additionalProperties: false },
@@ -203,11 +202,7 @@ export const reminderTools: ToolDescriptor[] = [
 		name: "reminders.complete",
 		title: "Tick a reminder off",
 		description:
-			"A one-off is finished. A recurring one rolls forward to its next occurrence after " +
-			"today, so a quarterly reminder left for six months lands on the next quarter rather " +
-			"than the one that was missed. Reversible with reminders.reopen. Pass due_on, the " +
-			"occurrence you read, so a reminder somebody already ticked is not ticked twice: " +
-			"when it is done or has moved past that date, it comes back unchanged.",
+			"Completes a reminder; a recurring one rolls on to its next occurrence after today. Undo with reminders.reopen. Pass due_on, the occurrence you read, so one already ticked is not ticked twice.",
 		readOnly: false,
 		requiresConfirmation: true,
 		inputSchema: {
@@ -292,8 +287,7 @@ export const reminderTools: ToolDescriptor[] = [
 		name: "reminders.history",
 		title: "Read a reminder's history",
 		description:
-			"Every time this reminder was ticked off, by the date the occurrence was due rather " +
-			"than the day it was ticked. Answers whether the last quarter was actually filed.",
+			"Every time this reminder was ticked off, by the date the occurrence was due.",
 		readOnly: true,
 		requiresConfirmation: false,
 		inputSchema: {

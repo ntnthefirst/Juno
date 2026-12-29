@@ -139,7 +139,8 @@ export const mailTools: ToolDescriptor[] = [
 	{
 		name: "mail.accounts.update",
 		title: "Edit a mail account",
-		description: "Changes the settings of an account. A new password replaces the stored one.",
+		description:
+			"Changes the settings of an account. A new password replaces the stored one. signature is plain text.",
 		readOnly: false,
 		requiresConfirmation: true,
 		inputSchema: {
@@ -156,6 +157,7 @@ export const mailTools: ToolDescriptor[] = [
 				horizon_days: { type: "integer", minimum: 1, maximum: 3650 },
 				sync_interval_minutes: { type: "integer", minimum: 1, maximum: 1440 },
 				sync_enabled: { type: "boolean" },
+				signature: { type: "string" },
 			},
 			required: ["id"],
 			additionalProperties: false,
@@ -174,6 +176,7 @@ export const mailTools: ToolDescriptor[] = [
 					? { syncIntervalMinutes: Number(args.sync_interval_minutes) }
 					: {}),
 				...(args.sync_enabled !== undefined ? { syncEnabled: Boolean(args.sync_enabled) } : {}),
+				...(args.signature !== undefined ? { signature: String(args.signature) } : {}),
 			};
 			return accounts.update(String(args.id), patch);
 		},
@@ -580,10 +583,7 @@ export const mailTools: ToolDescriptor[] = [
 		name: "mail.threads.link_project",
 		title: "File a thread under a project",
 		description:
-			"Records that this conversation is about a project, the job, so it is listed on the project. " +
-			"The thread's client is left as it is: a supplier writing about a client's job can be filed under " +
-			"that job without becoming the client. Refused when the thread has a client and the project " +
-			"belongs to another one. Find the project with projects.list.",
+			"Files a conversation under a project (projects.list). Its client stays, so a supplier's mail about a client's job can go there. Refused when the thread has a client and the project is another's.",
 		readOnly: false,
 		requiresConfirmation: true,
 		inputSchema: {
@@ -629,14 +629,7 @@ export const mailTools: ToolDescriptor[] = [
 		name: "mail.messages.body",
 		title: "Read a message's body",
 		description:
-			"The plain text of a message, plus markdown: its HTML body as Markdown with bold, italic, " +
-			"underline, lists, links (with their real target), quotes, headings as bold lines and tables " +
-			"as one line per row, pictures, styles and hidden elements left out. markdown is null when the " +
-			"message has no HTML body. Also every link with its real target and how many remote images " +
-			"were blocked. Null text means the body has not been fetched yet. Pass ids instead of id to read " +
-			"several messages at once: that returns { items }, one per id in the order given, each with one " +
-			"body (Markdown, or plain text when there is no HTML), cut at max_chars and saying truncated when " +
-			"it is, and found false for an id that names no message.",
+			"A message's plain text, plus markdown of its HTML body (bold, italic, underline, lists, links with real targets, quotes, headings, tables as lines; pictures, styles and hidden content left out; null without HTML), every link's real target and the count of blocked remote images. Null text: body not fetched yet. ids reads several: { items } in order, each one body (Markdown, else text) cut at max_chars with truncated, found false for unknown ids.",
 		readOnly: true,
 		requiresConfirmation: false,
 		inputSchema: {

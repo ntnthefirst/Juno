@@ -214,7 +214,7 @@ export function hardenWindow(window: BrowserWindow, isDev: boolean): void {
  */
 export function viewUrl(
 	isDev: boolean,
-	view: "main" | "settings" | "setup" | "new",
+	view: "main" | "settings" | "new",
 	section?: string,
 	query?: string,
 ): string {

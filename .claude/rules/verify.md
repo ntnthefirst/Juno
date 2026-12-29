@@ -25,6 +25,9 @@ Run from the repo root. The project uses npm.
 | `npm run db:generate` | Drizzle turns a schema change into a migration file | After editing anything under `electron/main/db/schema/` |
 | `npm run db:migrate -- --db <path>` | Builds the main process, then applies pending migrations forward to that one file under Electron's own SQLite, and lists what it applied. Refuses the installed and development databases unless `--yes-this-is-the-real-one` is added | After generating one, and on a copy of the real database before the real one |
 
+Every smoke run starts as a first install, so it checks that the main window
+paints with no modal child in front of it (decision 113, `SMOKE_FIRST_RUN`).
+
 Set `JUNO_SMOKE_DEMO=1` on a smoke run to seed a demo business, walk every
 screen and the settings window, and write a screenshot of each in both themes
 to `.smoke/`. That is the fastest honest look at a visual change. The walk

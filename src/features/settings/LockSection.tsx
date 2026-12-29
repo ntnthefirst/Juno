@@ -18,8 +18,7 @@ const IDLE_OPTIONS = [
 	{ value: "60", label: "After 1 hour" },
 ];
 
-export type LockMode = "setup" | "change" | "disable";
-type Mode = LockMode;
+type Mode = "setup" | "change" | "disable";
 
 export function LockSection() {
 	const [state, setState] = useState<LockState | null>(null);
@@ -137,23 +136,18 @@ export function LockSection() {
 	);
 }
 
-export function LockDialog({
+function LockDialog({
 	mode,
 	method,
-	initialKind,
 	onClose,
 	onDone,
 }: {
 	mode: Mode;
 	method: LockState["method"];
-	/** What a new lock starts as, for a caller that has already asked. */
-	initialKind?: "passphrase" | "pin";
 	onClose: () => void;
 	onDone: () => void;
 }) {
-	const [kind, setKind] = useState<"passphrase" | "pin">(
-		initialKind ?? (method === "pin" ? "pin" : "passphrase"),
-	);
+	const [kind, setKind] = useState<"passphrase" | "pin">(method === "pin" ? "pin" : "passphrase");
 	const [current, setCurrent] = useState("");
 	const [next, setNext] = useState("");
 	const [again, setAgain] = useState("");

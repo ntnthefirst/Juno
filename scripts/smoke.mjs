@@ -14,8 +14,8 @@ import { join } from "node:path";
 import electron from "electron";
 
 const userData = mkdtempSync(join(tmpdir(), "juno-smoke-"));
-// The demo run walks seventeen screens in two themes, the setup window and the
-// walkthrough after it, both template editors, every page of the settings
+// The demo run walks seventeen screens in two themes, the walkthrough, both
+// template editors, every page of the settings
 // window in two themes plus the search, and it sends real MCP requests to the
 // listener, and presses the keyboard shortcuts. Each capture also waits for a
 // composited frame first, which is what stops the screenshots being one step

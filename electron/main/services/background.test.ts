@@ -1,17 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { shouldRunInBackground, startsWithoutWindow } from "./background";
 
-const on = { packaged: true, smoke: false, serverEnabled: true, background: true, setupDone: true };
+const on = { packaged: true, smoke: false, serverEnabled: true, background: true };
 
 describe("shouldRunInBackground", () => {
-	it("is on for an installed copy that finished setup, with the server on", () => {
+	it("is on for an installed copy with the server on, from the first launch", () => {
 		expect(shouldRunInBackground(on)).toBe(true);
 	});
 
 	it("is off when any one of its conditions is not met", () => {
 		expect(shouldRunInBackground({ ...on, background: false })).toBe(false);
 		expect(shouldRunInBackground({ ...on, serverEnabled: false })).toBe(false);
-		expect(shouldRunInBackground({ ...on, setupDone: false })).toBe(false);
 		expect(shouldRunInBackground({ ...on, packaged: false })).toBe(false);
 		expect(shouldRunInBackground({ ...on, smoke: true })).toBe(false);
 	});

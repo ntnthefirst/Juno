@@ -277,7 +277,7 @@ function PageBody({ page, theme, onTheme, onNotice }: PageBodyProps): ReactNode 
 		case "about":
 			return (
 				<>
-					<OnboardingSection onNotice={onNotice} />
+					<OnboardingSection />
 					<AboutSection />
 				</>
 			);

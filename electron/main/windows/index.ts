@@ -7,44 +7,31 @@
  *    against one SQLite file, with two caches of the same rows and no way to
  *    tell which is stale. A second launch, a dock click or a tray click focuses
  *    the window that exists instead of making another.
- * 2. Settings is a modal child, and so is the first-run setup. While either is
- *    open the operating system refuses input to the main window, so it has to
- *    be closed before the application is usable again. Asking for one twice
- *    focuses the one already open, and setup closes settings on its way in:
- *    two modal children of one parent fight over focus.
+ * 2. Settings is a modal child, and so is the small window that makes or edits a
+ *    record. While either is open the operating system refuses input to the
+ *    main window, so it has to be closed before the application is usable
+ *    again. There is one at a time: two modal children of one parent fight
+ *    over focus.
  *
  * Locking closes both children. They hold mail accounts and owner details, so
  * leaving either painted over a locked application would defeat the lock
  * (decision 15).
  */
-import { app, BrowserWindow } from "electron";
+import { BrowserWindow } from "electron";
 import * as lock from "../services/lock";
 import type { ChildClosedInfo, NewRecordKind, NewRecordPrefill, SettingsTarget, ShellRequest } from "../../shared/types";
 import { createMainWindow } from "./main-window";
 import { createNewRecordWindow } from "./new-record-window";
 import { createSettingsWindow } from "./settings-window";
-import { createSetupWindow } from "./setup-window";
 
 let mainWindow: BrowserWindow | null = null;
 let settingsWindow: BrowserWindow | null = null;
-let setupWindow: BrowserWindow | null = null;
 let newRecordWindow: BrowserWindow | null = null;
 /** What the open new-record window is for and whether it saved, read when it closes. */
 let newRecordKind: NewRecordKind | null = null;
 let newRecordEditing = false;
 let newRecordSaved = false;
 let devMode = false;
-
-/**
- * Setup cannot be dismissed, so the only close it honours is the one it asks
- * for itself through `closeSetupWindow`. Everything else, a click on the
- * caption button or Alt+F4, quits the application instead: an install that
- * walked away from the first run has no name and no business on it, and would
- * print both into a contract as a missing value.
- */
-let setupCloseAllowed = false;
-let quitting = false;
-let quitHookInstalled = false;
 
 const createdListeners = new Set<(window: BrowserWindow) => void>();
 
@@ -55,15 +42,6 @@ export function onMainWindowCreated(listener: (window: BrowserWindow) => void): 
 
 export function openMainWindow(isDev: boolean): BrowserWindow {
 	devMode = isDev;
-
-	// A quit is the one thing allowed to take the setup window down with it. The
-	// flag keeps this to one listener however often the window is asked for.
-	if (!quitHookInstalled) {
-		quitHookInstalled = true;
-		app.on("before-quit", () => {
-			quitting = true;
-		});
-	}
 
 	if (mainWindow && !mainWindow.isDestroyed()) {
 		focusMainWindow();
@@ -83,7 +61,6 @@ export function openMainWindow(isDev: boolean): BrowserWindow {
 		// Both children hold owner details and mail accounts, so either one left
 		// painted over a locked application would defeat the lock (decision 15).
 		closeSettingsWindow();
-		closeSetupWindow();
 		closeNewRecordWindow(false);
 	});
 
@@ -132,7 +109,7 @@ export function focusMainWindow(): void {
 
 	// A modal child keeps the parent disabled, so focusing the parent alone
 	// looks like a frozen application. Bring the thing actually taking input.
-	const child = getSetupWindow() ?? getNewRecordWindow() ?? getSettingsWindow();
+	const child = getNewRecordWindow() ?? getSettingsWindow();
 	if (child) child.focus();
 }
 
@@ -142,8 +119,8 @@ export function focusMainWindow(): void {
  * Focus comes back by hand because the parent was disabled while the modal
  * lived, and on Windows it does not always return on its own. The event is
  * what the main window acts on: neither child has a channel back, so this is
- * how a setting changed in one of them, and setup finishing, reach the
- * application behind it (src/app/App.tsx).
+ * how a setting or a record changed in one of them reaches the application
+ * behind it (src/app/App.tsx).
  */
 function childClosed(info: ChildClosedInfo = { created: null, changed: null }): void {
 	const main = getMainWindow();
@@ -175,9 +152,6 @@ export function openSettingsWindow(section?: string, target: SettingsTarget | nu
 	const parent = getMainWindow();
 	if (!parent) return;
 
-	// Setup reaches settings for one thing, adding a mail account, and hands
-	// over rather than stacking: one modal child of one parent at a time.
-	closeSetupWindow();
 	closeNewRecordWindow(false);
 
 	settingsWindow = createSettingsWindow(parent, devMode, section, target);
@@ -189,57 +163,6 @@ export function openSettingsWindow(section?: string, target: SettingsTarget | nu
 
 export function closeSettingsWindow(): void {
 	getSettingsWindow()?.close();
-}
-
-export function getSetupWindow(): BrowserWindow | null {
-	return setupWindow && !setupWindow.isDestroyed() ? setupWindow : null;
-}
-
-export function isSetupOpen(): boolean {
-	return getSetupWindow() !== null;
-}
-
-/**
- * The first run, in front of the application it configures. Settings is closed
- * first: two modal children of one parent fight over focus, and on Windows the
- * loser is not reliably the one the person is looking at.
- */
-export function openSetupWindow(): void {
-	const existing = getSetupWindow();
-	if (existing) {
-		existing.focus();
-		return;
-	}
-
-	const parent = getMainWindow();
-	if (!parent) return;
-
-	closeSettingsWindow();
-	closeNewRecordWindow(false);
-
-	setupCloseAllowed = false;
-	setupWindow = createSetupWindow(parent, devMode);
-	setupWindow.on("close", (event) => {
-		if (setupCloseAllowed || quitting) return;
-		// Quitting rather than refusing outright: a window with a close button
-		// that does nothing is worse than one that says what it does, and the
-		// first step says this closes Juno.
-		event.preventDefault();
-		app.quit();
-	});
-	setupWindow.on("closed", () => {
-		setupWindow = null;
-		childClosed();
-	});
-}
-
-/**
- * The one close setup honours. Called when the flow finishes, when settings
- * takes over for a mail account, and when the lock comes on.
- */
-export function closeSetupWindow(): void {
-	setupCloseAllowed = true;
-	getSetupWindow()?.close();
 }
 
 export function getNewRecordWindow(): BrowserWindow | null {
@@ -285,8 +208,7 @@ export function closeNewRecordWindow(saved: boolean): void {
 }
 
 /** Which window a renderer call came from, so it can draw the right shell. */
-export function windowKindOf(contents: Electron.WebContents): "main" | "settings" | "setup" {
+export function windowKindOf(contents: Electron.WebContents): "main" | "settings" {
 	const window = BrowserWindow.fromWebContents(contents);
-	if (window && window === getSetupWindow()) return "setup";
 	return window && window === getSettingsWindow() ? "settings" : "main";
 }

@@ -4,6 +4,7 @@ import {
 	useRef,
 	type MouseEvent as ReactMouseEvent,
 } from "react";
+import { EmptyState } from "../../components/EmptyState";
 import type { CalendarItem, CalendarReminderItem } from "@shared/types";
 import { formatDateAgenda, formatMinutes } from "./dates";
 import { dotTone, openItemMenu as openChipMenu, itemTitle, KIND_LABELS, type Placed } from "./format";
@@ -20,6 +21,8 @@ type AgendaViewProps = {
 	onComplete: (item: CalendarReminderItem) => void;
 	onSnooze: (item: CalendarReminderItem) => void;
 	onChanged: () => void;
+	/** The empty range's one button. */
+	onNewEvent: () => void;
 	/** A wheel gesture past the top or bottom of the list: page the range. */
 	onStep: (direction: -1 | 1) => void;
 	/**
@@ -58,6 +61,7 @@ export function AgendaView({
 	onComplete,
 	onSnooze,
 	onChanged,
+	onNewEvent,
 	onStep,
 	direction,
 }: AgendaViewProps) {
@@ -99,7 +103,12 @@ export function AgendaView({
 	return (
 		<div ref={scroller} className="h-full overflow-y-auto overscroll-contain">
 			{days.length === 0 ? (
-				<p className="p-8 text-[var(--ink-muted)]">Nothing scheduled in these {dates.length} days.</p>
+				<EmptyState
+					icon="calendar"
+					title="Nothing scheduled"
+					description={`Add an event to see it listed in these ${dates.length} days.`}
+					action={{ label: "New event", icon: "add", onClick: onNewEvent }}
+				/>
 			) : (
 				<div
 					// Keyed on the range so the entrance replays on every page. A

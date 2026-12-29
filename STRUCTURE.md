@@ -82,14 +82,14 @@ electron/
   main/services/        All business logic. The API
   main/ipc/             Thin adapters over services, behind the lock guard
   main/mcp/             Thin adapters over the same services, for agents
-  main/windows/         Main, settings, setup, new-record, update, splash, the shared chrome, and `context-menu.ts` (the native right-click menu)
+  main/windows/         Main, settings, new-record, update, splash, the shared chrome, and `context-menu.ts` (the native right-click menu)
   main/workers/         `file-worker.ts`, the worker thread that parses Word files, workbooks, CSV and PDF text off the main process
   main/tray.ts, notifications.ts, background.ts  The Windows half of the desktop: tray icon, taskbar badge, global shortcut, toasts (decision 63). Rules are in `services/desktop.ts` and `services/notifications.ts`
   main/vault.ts         safeStorage read and write, keyed by account id
   shared/               The contract both processes typecheck against
 src/
   app/                  Shell: the modes, title bar and status bar
-  features/             One folder per screen or family (14 of them, including `files/`, `new-record/` and `onboarding/`)
+  features/             One folder per screen or family (14 of them, including `files/`, `new-record/` and `onboarding/`, which holds the walkthrough)
   components/           Dialog, FormPage, SidePanel, Button, Field, Toast, Checkbox, Tabs, Segmented, Notice, CountBadge, BulkBar
   lib/                  Renderer-only helpers and the typed bridge client. A list that means "all of them" reads page by page with `list-all-clients.ts` or `list-all-threads.ts`, because a service list stops at its default page without saying so
   styles/tokens.css     Copied from brand/tokens.css
@@ -200,17 +200,17 @@ scripts/                dev, build, smoke, the MCP bridge, icon generation
 
 ## The first run
 
-An empty install is met by a small modal window in front of the application,
-the same shape as settings and smaller (decision 34, sizes in 69): welcome, about you, your business,
-appearance, lock, mail, ready. It cannot be skipped as a whole, and closing
-the window quits Juno. The two answers it insists on are the owner's name and
-the business name, because every generated document carries both. A walkthrough
-over the real app follows, and both can be replayed from Settings > General.
+A first run opens the main window ready to use, with nothing asked (decision
+113). Each empty screen says what to do and has one button that does it. The
+walkthrough over the real app runs only when asked for, from Settings, Help and
+about. The lock is off until one is set under Settings, Security. To test a
+first run, `npm run dev:clean`.
 
-There is one modal child at a time. Opening setup closes settings and the other
-way round, and when either closes the main process sends `window.childClosed`.
+There is one modal child at a time. Opening settings closes the small record
+window and the other way round, and when either closes the main process sends
+`window.childClosed`.
 
-A new event, client, project or reminder is the third modal child (decision 60):
+A new event, client, project or reminder is the second modal child (decision 60):
 a 720 by 640 window at `#/new/<kind>`, built in `src/features/new-record/`, opened
 by the New menu, the palette, Ctrl N, the calendar grid and the quick adds on a
 client or project record, which pass a prefill in the address
@@ -221,9 +221,6 @@ Editing an event, a client or a project opens the same window (decision 109,
 an Event | Reminder switch (`NewEventWindow.tsx`): `#/new/event` and
 `#/new/reminder` only pick the side it opens on. A new event always takes the
 computer's time zone, and editing one has no zone field either.
-
-`onboarding` lives in `settings.json`, not the database, so replacing the
-database does not replay setup and `npm run dev:clean` does.
 
 ## Before saying something works
 

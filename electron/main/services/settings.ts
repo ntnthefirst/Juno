@@ -43,8 +43,6 @@ import type {
 	MailWritingSettings,
 	SpellLanguage,
 	McpServerSettings,
-	OnboardingPatch,
-	OnboardingState,
 	OwnerEmail,
 	OwnerEmailInput,
 	OwnerEmailPatch,
@@ -111,24 +109,6 @@ function oneOf<T extends string>(value: unknown, allowed: T[], fallback: T): T {
 }
 
 /**
- * The shape of the setup as it stands today. Adding a step that an existing
- * install has never been asked means bumping this, and nothing else.
- *
- * Version 2: the one long business step became a name step and a business
- * step, the email and phone questions left (they are lists under settings now),
- * and the whole thing moved into its own window. An install that answered
- * version 1 was never asked for a first name or an establishment number, so it
- * is asked once more.
- */
-export const ONBOARDING_VERSION = 2;
-
-const DEFAULT_ONBOARDING: OnboardingState = {
-	completedAt: null,
-	walkthroughSeenAt: null,
-	version: 0,
-};
-
-/**
  * Updates install themselves by default. Someone running a back office all day
  * should not have to remember to go and fetch one, and the install waits for a
  * close either way, so it never interrupts.
@@ -193,7 +173,6 @@ const DEFAULTS: AppSettings = {
 	accountingTool: DEFAULT_ACCOUNTING,
 	accountant: DEFAULT_ACCOUNTANT,
 	lastNotifiedOn: null,
-	onboarding: DEFAULT_ONBOARDING,
 	projectsView: DEFAULT_PROJECTS_VIEW,
 	updates: DEFAULT_UPDATES,
 	mcpServer: DEFAULT_MCP_SERVER,
@@ -381,14 +360,6 @@ function normalise(raw: unknown): AppSettings {
 			url: str(isRecord(raw.accountingTool) ? raw.accountingTool.url : undefined, ""),
 		},
 		accountant: normaliseAccountant(raw.accountant),
-		onboarding: {
-			completedAt: iso(isRecord(raw.onboarding) ? raw.onboarding.completedAt : undefined),
-			walkthroughSeenAt: iso(isRecord(raw.onboarding) ? raw.onboarding.walkthroughSeenAt : undefined),
-			version: Math.max(
-				0,
-				int(isRecord(raw.onboarding) ? raw.onboarding.version : undefined, DEFAULT_ONBOARDING.version),
-			),
-		},
 		projectsView: normaliseProjectsView(raw.projectsView),
 		updates: normaliseUpdates(raw.updates),
 		mcpServer: normaliseMcpServer(raw.mcpServer),
@@ -908,26 +879,3 @@ export async function setMailBlockSeedVersion(version: number): Promise<number> 
 	return write({ ...read(), mailBlockSeedVersion: Math.max(0, Math.trunc(version)) }).mailBlockSeedVersion;
 }
 
-export async function getOnboarding(): Promise<OnboardingState> {
-	return { ...read().onboarding };
-}
-
-/**
- * Patched rather than replaced, because the setup window and the walkthrough
- * write different fields at different times and neither knows about the other.
- */
-export async function setOnboarding(patch: OnboardingPatch): Promise<OnboardingState> {
-	const current = read();
-	const next = { ...current.onboarding, ...patch };
-	write({ ...current, onboarding: next });
-	return { ...next };
-}
-
-/**
- * True on a genuinely first launch, and after a reset. The version check is what
- * makes a new step reach an install that finished an older setup.
- */
-export async function needsOnboarding(): Promise<boolean> {
-	const state = read().onboarding;
-	return state.completedAt === null || state.version < ONBOARDING_VERSION;
-}

@@ -32,7 +32,6 @@ async function decide(): Promise<boolean> {
 		smoke: Boolean(process.env.JUNO_SMOKE),
 		serverEnabled: stored.mcpServer.enabled,
 		background: stored.mcpServer.background,
-		setupDone: stored.onboarding.completedAt !== null,
 	});
 }
 

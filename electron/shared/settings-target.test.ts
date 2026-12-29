@@ -6,6 +6,7 @@ const ACCOUNT = "01a1bc02-27b2-7010-ac17-1bc6a06b7d44";
 describe("settings targets", () => {
 	it("keeps the targets there are", () => {
 		expect(cleanSettingsTarget({ kind: "add-calendar" })).toEqual({ kind: "add-calendar" });
+		expect(cleanSettingsTarget({ kind: "add-account" })).toEqual({ kind: "add-account" });
 		expect(cleanSettingsTarget({ kind: "new-rule", accountId: ACCOUNT })).toEqual({ kind: "new-rule", accountId: ACCOUNT });
 		expect(cleanSettingsTarget({ kind: "blocks" })).toEqual({ kind: "blocks" });
 		expect(cleanSettingsTarget({ kind: "block", blockId: ACCOUNT })).toEqual({ kind: "block", blockId: ACCOUNT });
@@ -26,6 +27,7 @@ describe("settings targets", () => {
 	it("survives the trip through the address", () => {
 		const targets = [
 			{ kind: "add-calendar" },
+			{ kind: "add-account" },
 			{ kind: "new-rule", accountId: ACCOUNT },
 			{ kind: "blocks" },
 			{ kind: "block", blockId: ACCOUNT },

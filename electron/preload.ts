@@ -87,9 +87,7 @@ const api: JunoApi = {
 		},
 		openNewRecord: (kind, prefill) => call("window.openNewRecord", kind, prefill),
 		closeNewRecord: (created) => call("window.closeNewRecord", created),
-		openSetup: () => call("window.openSetup"),
-		closeSetup: () => call("window.closeSetup"),
-		isSetupOpen: () => call("window.isSetupOpen"),
+		showWalkthrough: () => call("window.showWalkthrough"),
 	},
 
 	clients: {
@@ -297,9 +295,6 @@ const api: JunoApi = {
 		addOwnerPhone: (input) => call("settings.addOwnerPhone", input),
 		updateOwnerPhone: (id, patch) => call("settings.updateOwnerPhone", id, patch),
 		removeOwnerPhone: (id) => call("settings.removeOwnerPhone", id),
-		getOnboarding: () => call("settings.getOnboarding"),
-		setOnboarding: (patch) => call("settings.setOnboarding", patch),
-		needsOnboarding: () => call("settings.needsOnboarding"),
 	},
 
 	desktop: {

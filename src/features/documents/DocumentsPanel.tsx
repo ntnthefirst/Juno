@@ -4,6 +4,7 @@ import type { DocumentRecord } from "@shared/types";
 import { TitleBarAction } from "../../app/TitleBarAction";
 import { TitleBarSlot } from "../../app/TitleBarSlot";
 import { BulkBar } from "../../components/BulkBar";
+import { EmptyState } from "../../components/EmptyState";
 import { Button } from "../../components/Button";
 import { ListSearch } from "../../components/ListSearch";
 import { MenuButton } from "../../components/Menu";
@@ -600,16 +601,23 @@ export function DocumentsPanel({ scope, name, search = "", onSearch, openDocumen
 								label={files ? "Files" : `Documents of ${name}`}
 								fill={false}
 								empty={
+									files && !search.trim() ? (
+										<EmptyState
+											icon="import"
+											title="No files yet"
+											description="Add a file to keep it here, under no client and no project, or drop one onto this page."
+											action={{ label: "Add files", icon: "import", onClick: () => void choose() }}
+										/>
+									) : (
 									<div className="px-6 py-10 text-center">
 										<p className="font-[var(--weight-medium)]">{files ? "No files yet" : "No documents yet"}</p>
 										<p className="mx-auto mt-1 max-w-[46ch] text-dense text-[var(--ink-muted)]">
 											{search.trim()
 												? "Nothing here has those words."
-												: files
-													? "Your own files, kept under no client and no project. Drop any here, or press Add files."
-													: "Drop any files here, or press Add files. A file that looks like a document already here is shown beside it first."}
+												: "Drop any files here, or press Add files. A file that looks like a document already here is shown beside it first."}
 										</p>
 									</div>
+									)
 								}
 							/>
 						)}

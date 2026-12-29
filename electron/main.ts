@@ -452,6 +452,19 @@ if (!app.requestSingleInstanceLock()) {
 							throw new Error(`Smoke: Juno did not say where the agent server listens: "${startupNotice}"`);
 						}
 						console.log(`SMOKE_DEMO startup notice=${startupNotice}`);
+						// A throwaway user-data directory is a first install, and a first
+						// install opens ready to use: the main window paints and nothing
+						// stands in front of it (decision 113). The timing run opens its
+						// own windows, so it is not asked.
+						if (!process.env.JUNO_SMOKE_PERF) {
+							const asked = window.getChildWindows().length;
+							if (asked > 0) throw new Error(`Smoke: a first run opened ${asked} window(s) in front of Juno`);
+							const painted = (await window.webContents.executeJavaScript(
+								`Boolean(document.querySelector("nav button[data-nav]"))`,
+							)) as boolean;
+							if (!painted) throw new Error("Smoke: a first run did not paint the application");
+							console.log("SMOKE_FIRST_RUN ok");
+						}
 						if (process.env.JUNO_SMOKE_SHOT) {
 							const { mkdirSync, writeFileSync } = await import("node:fs");
 							const { join: joinPath } = await import("node:path");
@@ -502,7 +515,7 @@ if (!app.requestSingleInstanceLock()) {
 									{ name: "projects", nav: "projects", text: ["No projects yet"] },
 									{ name: "reminders", nav: null, text: [] },
 									{ name: "files", nav: "files", text: ["No files yet", "Add files"] },
-									{ name: "mail", nav: "mail", text: ["No mail accounts yet"] },
+									{ name: "mail", nav: "mail", text: ["No mail accounts yet", "Add a mail account"] },
 								];
 								for (const step of emptyChecks) {
 									const reached = await window.webContents.executeJavaScript(
@@ -552,6 +565,25 @@ if (!app.requestSingleInstanceLock()) {
 								await window.webContents.executeJavaScript(
 									`document.documentElement.removeAttribute("data-theme"); document.querySelector("nav button[data-nav=mail]")?.click()`,
 								);
+								// The mail button opens settings straight on the account form.
+								await window.webContents.executeJavaScript(
+									`(async () => {
+										await new Promise((r) => setTimeout(r, 900));
+										[...document.querySelectorAll("main[data-shown] button")].find((el) => el.textContent.trim() === "Add a mail account")?.click();
+									})()`,
+								);
+								const { closeSettingsWindow, getSettingsWindow } = await import("./main/windows");
+								let accountForm = "";
+								for (let wait = 0; wait < 40 && !accountForm.includes("Add mail account"); wait++) {
+									await new Promise((r) => setTimeout(r, 250));
+									const opened = getSettingsWindow();
+									if (!opened || opened.webContents.isLoading()) continue;
+									accountForm = (await opened.webContents.executeJavaScript(`document.body.textContent`)) as string;
+								}
+								if (!accountForm.includes("Add mail account"))
+									throw new Error("Smoke: Add a mail account did not open the account form");
+								closeSettingsWindow();
+								await new Promise((r) => setTimeout(r, 500));
 								console.log("SMOKE_DEMO empty states=ok");
 							}
 
@@ -1287,130 +1319,11 @@ if (!app.requestSingleInstanceLock()) {
 							// unlit display composites nothing either, so a front run keeps it on.
 							if (process.env.JUNO_SMOKE_FRONT) powerSaveBlocker.start("prevent-display-sleep");
 
-							// A throwaway user-data directory is a genuinely first install, so
-							// the setup window opens in front of the application (decision 34).
-							// Photograph it, then finish it the way a person would: if the flow
-							// ever stops completing, the walk below fails rather than the app
-							// silently trapping every new install behind a modal with no way out.
+							// The tour only runs when somebody asks for it in settings, so
+							// it is asked for the way that button does.
 							{
-								const { getSetupWindow } = await import("./main/windows");
-								let setup = getSetupWindow();
-								for (let wait = 0; wait < 40 && !setup; wait++) {
-									await new Promise((r) => setTimeout(r, 250));
-									setup = getSetupWindow();
-								}
-								if (!setup) throw new Error("Smoke: a first run did not open the setup window");
-								front(setup);
-								const flow = setup.webContents;
-
-								const setupPresent = (await flow.executeJavaScript(
-									`(() => {
-										const buttons = [...document.querySelectorAll("button")].map((el) => el.textContent.trim());
-										if (!buttons.includes("Set up Juno")) return "no first step";
-										// Setup cannot be skipped as a whole any more. A way past it
-										// reappearing here is the regression this asserts against.
-										return buttons.includes("Skip setup") ? "still offers a skip" : "ok";
-									})()`,
-								)) as string;
-
-								if (setupPresent !== "ok") throw new Error(`Smoke: the setup window ${setupPresent}`);
-
-								for (const theme of ["light", "dark"] as const) {
-									nativeTheme.themeSource = theme;
-									await flow.executeJavaScript(
-										`document.documentElement.setAttribute("data-theme", ${JSON.stringify(theme)})`,
-									);
-									await new Promise((r) => setTimeout(r, 400));
-									const image = await capture(flow);
-									writeFileSync(joinPath(shotDir, `setup-welcome-${theme}.png`), image.toPNG());
-								}
-								// Back to light, so the screens photographed after this start from
-								// the same place the loop below expects.
-								nativeTheme.themeSource = "light";
-								await flow.executeJavaScript(
-									`document.documentElement.setAttribute("data-theme", "light")`,
-								);
-
-								// Walks the steps rather than skipping them, so each one is
-								// photographed and each one's own controls are proven to advance.
-								const steps = [
-									{ id: "you", label: "About you" },
-									{ id: "business", label: "Your business" },
-									{ id: "appearance", label: "Appearance" },
-									{ id: "lock", label: "Lock" },
-									{ id: "mail", label: "Mail" },
-								];
-								await flow.executeJavaScript(
-									`(() => { [...document.querySelectorAll("button")].find((el) => el.textContent.trim() === "Set up Juno").click(); })()`,
-								);
-								for (const { id: step, label } of steps) {
-									await new Promise((r) => setTimeout(r, 500));
-									const image = await capture(flow);
-									writeFileSync(joinPath(shotDir, `setup-${step}.png`), image.toPNG());
-									// The name and the business name are the two answers setup
-									// insists on, so a run against an empty profile has to type
-									// them. Filling only what is empty means the demo run, which
-									// seeded a profile already, still walks the same path.
-									const advanced = (await flow.executeJavaScript(
-										`(async () => {
-											const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
-											let typed = false;
-											for (const input of document.querySelectorAll("input[required]")) {
-												if (input.value.trim().length > 0) continue;
-												setValue.call(input, "Smoke");
-												input.dispatchEvent(new Event("input", { bubbles: true }));
-												typed = true;
-											}
-											if (typed) await new Promise((r) => setTimeout(r, 200));
-											const next = [...document.querySelectorAll("button")]
-												.find((el) => ["Continue", "Skip for now", "Not now"].includes(el.textContent.trim()));
-											if (!next) return false;
-											next.click();
-											return true;
-										})()`,
-									)) as boolean;
-									if (!advanced)
-										throw new Error(`Smoke: setup step ${step} had nothing to continue with`);
-									// Pressing Continue on a step that refuses to be passed leaves
-									// the rail where it was, which is the failure worth catching:
-									// a required field nobody can satisfy is a dead end for every
-									// new install, and it looks like a click that did not land.
-									await new Promise((r) => setTimeout(r, 400));
-									const now = (await flow.executeJavaScript(
-										`(document.querySelector("[aria-current=step]")?.getAttribute("aria-label") ?? "")`,
-									)) as string;
-									if (now === label) throw new Error(`Smoke: setup would not move past ${label}`);
-								}
-
-								await new Promise((r) => setTimeout(r, 500));
-								const done = await capture(flow);
-								writeFileSync(joinPath(shotDir, `setup-done.png`), done.toPNG());
-
-								// Takes the tour rather than skipping straight in, so the
-								// walkthrough is proven live at least once per run: it is the one
-								// screen this file otherwise has no way to reach, since it only ever
-								// offers itself on a first run or an unseen upgrade.
-								const startedTour = (await flow.executeJavaScript(
-									`(() => {
-										const tour = [...document.querySelectorAll("button")].find((el) => el.textContent.trim() === "Open Juno");
-										if (!tour) return false;
-										tour.click();
-										return true;
-									})()`,
-								)) as boolean;
-								if (!startedTour)
-									throw new Error("Smoke: the last setup step had no way into the walkthrough");
-
-								// The window closes itself on the way out, and the main window is
-								// told so it can start the tour. Both have to happen, so wait for
-								// the first before asking about the second.
-								for (let wait = 0; wait < 40 && getSetupWindow(); wait++) {
-									await new Promise((r) => setTimeout(r, 250));
-								}
-								if (getSetupWindow())
-									throw new Error("Smoke: the setup window stayed open after it finished");
-
-								await new Promise((r) => setTimeout(r, 700));
+								await window.webContents.executeJavaScript(`window.juno.window.showWalkthrough()`);
+								await new Promise((r) => setTimeout(r, 900));
 								const cardTitle = () =>
 									window.webContents.executeJavaScript(
 										`(() => { const c = document.querySelector("[role=dialog][aria-modal=true]"); return c ? (c.querySelector("h2")?.textContent.trim() ?? "") : ""; })()`,
@@ -1456,10 +1369,7 @@ if (!app.requestSingleInstanceLock()) {
 								);
 								await new Promise((r) => setTimeout(r, 500));
 
-								const shellUp = (await window.webContents.executeJavaScript(
-									`Boolean(document.querySelector("nav button[data-nav]"))`,
-								)) as boolean;
-								if (!shellUp)
+								if ((await cardTitle()) !== "")
 									throw new Error("Smoke: closing the walkthrough did not reveal the application");
 							}
 

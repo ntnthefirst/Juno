@@ -314,10 +314,7 @@ export const clientTools: ToolDescriptor[] = [
 		name: "clients.get_full",
 		title: "Read a client with all its details",
 		description:
-			"One client with everything attached, in one call: the row, its emails, phones, addresses, links and " +
-			"contacts, how many documents and mail conversations it has, and its projects by name (open ones first, " +
-			"at most 20; total and open are the real counts). Use it instead of the five list_for_client tools. " +
-			"briefing.client says what is open and due. Null when the client does not exist or was deleted.",
+			"One client in one call: the row, emails, phones, addresses, links, contacts, counts of documents and conversations, and projects by name (open first, at most 20; total and open are real counts). Use instead of the five list_for_client tools. briefing.client says what is due. Null when unknown or deleted.",
 		readOnly: true,
 		requiresConfirmation: false,
 		inputSchema: {

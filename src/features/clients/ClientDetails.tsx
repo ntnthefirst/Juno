@@ -1,11 +1,13 @@
 import { useState } from "react";
 import type { Client, ClientAddress, ClientEmail, ClientLink, ClientPhone } from "@shared/types";
 import { CLIENT_LANGUAGES, clientLanguageLabel } from "@shared/client-language";
+import { countryOfClient, whatsappUrl } from "@shared/whatsapp";
 import { Button } from "../../components/Button";
 import { IconButton } from "../../components/IconButton";
 import { StatusBadge } from "../../components/StatusBadge";
 import { DetailRow } from "./DetailRow";
 import { DetailValue } from "./DetailValue";
+import { WhatsAppButton } from "./WhatsAppButton";
 import { useClickGate } from "../../lib/click-timing";
 import { messageOf } from "../../lib/errors";
 
@@ -130,6 +132,9 @@ export function ClientDetails({
 		);
 	}
 
+	const country = countryOfClient((addresses.find((address) => address.isPrimary) ?? addresses[0])?.country, client.vatNumber);
+	const chatUrl = (phone: string) => whatsappUrl(phone, country);
+
 	const notSet = <span className="text-base text-[var(--ink-muted)]">Not set</span>;
 
 	return (
@@ -218,6 +223,9 @@ export function ClientDetails({
 						<span data-selectable className="tabular min-w-0 truncate text-base">
 							{phone.phone}
 						</span>
+						{chatUrl(phone.phone) ? (
+							<WhatsAppButton url={chatUrl(phone.phone)!} onFailed={(cause) => setProblem(messageOf(cause))} />
+						) : null}
 						{primaryOrLabel(phone.isPrimary, phone.label)}
 					</DetailValue>
 				))}

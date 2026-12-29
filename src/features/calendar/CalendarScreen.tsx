@@ -218,13 +218,17 @@ export function CalendarScreen() {
 	}, [fetchItems, from, version, view, anchor, dates, showReminders, showDeadlines]);
 
 	// A request that named the event without its day: the day is the event's own start.
+	// Answered once: the effect runs again each time the calendar is shown, and
+	// would take the month in view back to the event's.
+	const answered = useRef(false);
 	useEffect(() => {
-		if (!requested || requested.date) return;
+		if (!requested || requested.date || answered.current) return;
 		let cancelled = false;
 		window.juno.calendar
 			.get(requested.id)
 			.then((event) => {
 				if (cancelled) return;
+				answered.current = true;
 				if (!event) {
 					focus.current = null;
 					setNotice("That event is no longer on the calendar.");

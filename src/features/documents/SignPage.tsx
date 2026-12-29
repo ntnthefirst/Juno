@@ -64,6 +64,8 @@ export function SignPage({ record, onClose, onSigned }: SignPageProps) {
 	const [pageWidth, setPageWidth] = useState(0);
 	const column = useRef<HTMLDivElement>(null);
 	const openedAt = useMemo(() => new Date(), []);
+	// The document whose stamp has been given its first place.
+	const placedFor = useRef<string | null>(null);
 
 	useEffect(() => {
 		if (record.isSpecimen) return;
@@ -85,8 +87,12 @@ export function SignPage({ record, onClose, onSigned }: SignPageProps) {
 			}
 			const image = imageUrl ? await measureImage(imageUrl) : null;
 			if (cancelled) return;
-			setSignerName(ownerDisplayName(owner));
 			setLoaded({ pdf, aspects, image, certificate });
+			// The file is read again each time this page is shown again. The name
+			// and the place of the stamp are the person's by then, and are kept.
+			if (placedFor.current === record.id) return;
+			placedFor.current = record.id;
+			setSignerName(ownerDisplayName(owner));
 			// Bottom left of the last page, where a signature usually goes.
 			const last = aspects.length;
 			const height = stampMetrics(STAMP_DEFAULT_WIDTH, image ? image.aspect : null).height / aspects[last - 1]!;

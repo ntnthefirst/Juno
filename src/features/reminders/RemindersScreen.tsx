@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { Reminder, ReminderBucket } from "@shared/types";
 import { TitleBarSlot } from "../../app/TitleBarSlot";
 import { EmptyState } from "../../components/EmptyState";
@@ -76,13 +76,18 @@ export function RemindersScreen() {
 	// A new-record window saved a reminder, so the list reads again.
 	useRecordsChanged(refreshList);
 
+	// Answered once. This screen stays built while another is on show, and its
+	// effects run again on every return and whenever the list is read another
+	// way, so without this the popup came back each time.
+	const answered = useRef(false);
 	useEffect(() => {
-		if (!requested) return;
+		if (!requested || answered.current) return;
 		let cancelled = false;
 		window.juno.reminders
 			.get(requested)
 			.then((reminder) => {
 				if (cancelled) return;
+				answered.current = true;
 				if (reminder) editReminder(reminder, refreshList);
 				else setNotice("That reminder is no longer here.");
 			})

@@ -209,11 +209,17 @@ export function StyledMailEditor({ draftId, onClose, onDeleted, onDone, closeReq
 	// has to be something React re-renders on.
 	const [savedKey, setSavedKey] = useState("");
 
+	// The draft this editor has read. Mail stays built while another mode is on
+	// show and its effects run again on return: reading the stored draft again
+	// then put it over what was typed and not yet saved, and emptied undo.
+	const readDraft = useRef<string | null>(null);
 	useEffect(() => {
+		if (readDraft.current === draftId) return;
 		let cancelled = false;
 		Promise.all([window.juno.mail.outbox.get(draftId), window.juno.mail.accounts.list()])
 			.then(([message, accountRows]) => {
 				if (cancelled) return;
+				readDraft.current = draftId;
 				if (!message || !message.layout) {
 					setError(message ? "This message is not a styled mail, so it has no canvas to open." : "That draft no longer exists.");
 					return;

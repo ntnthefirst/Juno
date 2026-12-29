@@ -1,6 +1,7 @@
 import { BrowserWindow, ipcMain } from "electron";
-import type { TimeEntryInput, TimeEntryPatch } from "../../shared/types";
+import type { HoursExportQuery, TimeEntryInput, TimeEntryPatch } from "../../shared/types";
 import * as time from "../services/time-entries";
+import * as hoursPicker from "../services/time-export-picker";
 
 export function registerTimeIpc(): void {
 	ipcMain.handle("time.list", (_event, projectId: string) => time.list(projectId));
@@ -15,6 +16,9 @@ export function registerTimeIpc(): void {
 		time.update(id, patch),
 	);
 	ipcMain.handle("time.remove", (_event, id: string) => time.remove(id));
+	ipcMain.handle("time.exportCsv", (event, query: HoursExportQuery) =>
+		hoursPicker.saveCsv(query, BrowserWindow.fromWebContents(event.sender)),
+	);
 
 	// Pushed, because an agent can start or stop the timer while another screen is open.
 	time.onTimerChange((running) => {

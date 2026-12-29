@@ -104,6 +104,7 @@ import type {
 	DocumentsChanged,
 	IsoDate,
 	AccountingTool,
+	HoursExportQuery,
 	Reminder,
 	ReminderCompletion,
 	ReminderInput,
@@ -452,6 +453,8 @@ export interface JunoApi {
 		create(input: TimeEntryInput): Promise<TimeEntry>;
 		update(id: string, patch: TimeEntryPatch): Promise<TimeEntry>;
 		remove(id: string): Promise<TimeEntry>;
+		/** Saves the hours of a period through a save dialog. Null when cancelled. */
+		exportCsv(query: HoursExportQuery): Promise<string | null>;
 		/** Fires when a timer starts or stops, from the interface or from an agent. */
 		onRunningChange(listener: (running: RunningTimer | null) => void): () => void;
 	};

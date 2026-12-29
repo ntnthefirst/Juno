@@ -8,6 +8,7 @@
  * for records lands. Removing an entry has no tool.
  */
 import * as time from "../services/time-entries";
+import * as hours from "../services/time-export";
 import type { TimeEntryInput, TimeEntryPatch } from "../../shared/types";
 import type { ToolDescriptor } from "./types";
 
@@ -46,6 +47,33 @@ export const timeTools: ToolDescriptor[] = [
 			const [entries, totals] = await Promise.all([time.list(projectId), time.total(projectId)]);
 			return { entries, totals };
 		},
+	},
+	{
+		name: "time.export_csv",
+		title: "Read hours as CSV",
+		description:
+			"The finished time entries of a period as CSV text for a spreadsheet: start and end (UTC), minutes, " +
+			"client, project and note, semicolon separated. The days are Belgian calendar days, both included.",
+		readOnly: true,
+		requiresConfirmation: false,
+		inputSchema: {
+			type: "object",
+			properties: {
+				from: { type: "string", description: "First day, YYYY-MM-DD." },
+				to: { type: "string", description: "Last day, YYYY-MM-DD." },
+				client_id: { type: "string", description: "Only this client." },
+				project_id: { type: "string", description: "Only this project." },
+			},
+			required: ["from", "to"],
+			additionalProperties: false,
+		},
+		handler: async (args) =>
+			hours.exportCsv({
+				from: String(args.from),
+				to: String(args.to),
+				...(args.client_id ? { clientId: String(args.client_id) } : {}),
+				...(args.project_id ? { projectId: String(args.project_id) } : {}),
+			}),
 	},
 	{
 		name: "time.start",

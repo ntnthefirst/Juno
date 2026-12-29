@@ -168,6 +168,7 @@ const api: JunoApi = {
 		create: (input) => call("time.create", input),
 		update: (id, patch) => call("time.update", id, patch),
 		remove: (id) => call("time.remove", id),
+		exportCsv: (query) => call("time.exportCsv", query),
 		onRunningChange: (listener) => {
 			const handler = (_event: Electron.IpcRendererEvent, running: RunningTimer | null) =>
 				listener(running);

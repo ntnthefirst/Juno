@@ -165,6 +165,7 @@ export const TOOL_ROWS: Record<AgentPermissionKind, string[]> = {
 		"settings.get_owner",
 		"settings.get_theme",
 		"suggestions.list",
+		"time.export_csv",
 		"time.list",
 		"updates.check",
 		"updates.release_notes",

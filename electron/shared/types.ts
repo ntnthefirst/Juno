@@ -1009,6 +1009,19 @@ export interface AccountingTool {
 	url: string;
 }
 
+/* ------------------------------------------------------------------ exports */
+
+/** Two calendar days, YYYY-MM-DD, both included, read in Belgian time. */
+export interface DayPeriod {
+	from: string;
+	to: string;
+}
+
+export interface HoursExportQuery extends DayPeriod {
+	clientId?: string;
+	projectId?: string;
+}
+
 /* ------------------------------------------------------------------ updates */
 
 /**

@@ -4351,3 +4351,28 @@ asked can be answered later, or never.
 **What would reverse this:** an answer Juno cannot work without. It would be
 asked for where it is first needed, and only if that fails as a window at the
 start.
+
+## 115. VAT return reminders, the unsent list and a link to WhatsApp
+
+Three things a small business forgets or does by hand.
+
+- **A VAT reminder is off until a scheme is chosen**, under Settings, Your
+  business, Accounting: Belgium quarterly (the 25th after the quarter), Belgium
+  monthly (the 20th of the next month) or the Netherlands quarterly (the last
+  day of the month after the quarter). These are the general rules. Weekends,
+  holidays and extensions are not applied, and the page says to check the tax
+  office's calendar.
+- **There is one upcoming reminder.** The next is made when it is ticked off or
+  its date passes, one still owed is kept, and switching the setting off takes
+  back the open ones Juno made. It is recognised by its seed key (`vat:` and the
+  period), never by its title.
+- **Files has a list of what never went to the accountant**, for last quarter
+  and this one, from every client and project. A page and a document with no
+  file are not on it, because neither can be sent.
+- **A mobile number has a WhatsApp button**, which opens `wa.me` in the browser.
+  Juno reads nothing from it and sends nothing itself, so there is no tool. A
+  national number is read by the client's country and as Belgian when there is
+  none.
+
+**What would reverse this:** a tax office calendar Juno could read, which would
+replace the general rules.

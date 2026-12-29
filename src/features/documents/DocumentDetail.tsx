@@ -27,6 +27,8 @@ import { PlacePicker } from "./PlacePicker";
 import { usePlaces } from "./use-places";
 import { KIND_LABELS } from "./version-format";
 import { VersionSwitcher } from "./VersionSwitcher";
+import { AccountantSent } from "../accountant/AccountantSent";
+import { SendToAccountantDialog } from "../accountant/SendToAccountantDialog";
 
 /** YYYY-MM-DD is a calendar date, so it is split rather than parsed as an instant. */
 function formatDate(date: string | null): string {
@@ -145,6 +147,8 @@ export function DocumentDetail({
 	const [load, setLoad] = useState<Load>({ status: "loading" });
 	const [action, setAction] = useState<string | null>(null);
 	const [busy, setBusy] = useState<string | null>(null);
+	const [forAccountant, setForAccountant] = useState(false);
+	const [sentRevision, setSentRevision] = useState(0);
 	const [confirmingDelete, setConfirmingDelete] = useState(false);
 	const [renaming, setRenaming] = useState(false);
 	// Null follows the newest, so a version that arrives is shown without a click.
@@ -373,6 +377,7 @@ export function DocumentDetail({
 		{ id: "move-to", label: "Move to", icon: "move-right", onSelect: () => onMoveTo(record) },
 		{ id: "rename", label: "Rename", icon: "edit", hint: "F2", onSelect: () => setRenaming(true) },
 		{ id: "send", label: "Send by mail", icon: "mail", disabled: !hasFile, separatorBefore: true, onSelect: () => void guarded("email", () => onSend(record)) },
+		{ id: "send-accountant", label: "Send to accountant", icon: "forward", disabled: !latest || record.sourceKind === "page", onSelect: () => setForAccountant(true) },
 		// A file that is not a PDF yet is converted first, and the PDF is what is signed.
 		...(canSign ? [{ id: "sign", label: "Sign", icon: "sign" as const, disabled: busy !== null, onSelect: sign }] : []),
 		{ id: "add-version", label: "Add a version", icon: "import", onSelect: addVersion },
@@ -450,6 +455,15 @@ export function DocumentDetail({
 					<Fact label="Source">
 						{isImported ? "Added from a file" : record.sourceKind === "page" ? "Written in Juno" : "Made from a template"}
 					</Fact>
+					<AccountantSent documentId={record.id} revision={sentRevision}>
+						{(line) => (
+							<div className="col-span-2">
+								<Fact label="Accountant">
+									<span className="tabular">{line}</span>
+								</Fact>
+							</div>
+						)}
+					</AccountantSent>
 				</div>
 			</Section>
 
@@ -564,6 +578,19 @@ export function DocumentDetail({
 					)}
 				</div>
 			</div>
+
+			{forAccountant ? (
+				<SendToAccountantDialog
+					sources={{ documentIds: [record.id] }}
+					what={record.title}
+					onClose={() => setForAccountant(false)}
+					onSent={(message) => {
+						setForAccountant(false);
+						setSentRevision((value) => value + 1);
+						onNotice(message);
+					}}
+				/>
+			) : null}
 
 			{confirmingDelete ? (
 				<Dialog title="Delete document" width="narrow" onClose={() => setConfirmingDelete(false)}>

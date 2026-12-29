@@ -104,6 +104,7 @@ export const MENU_ACTIONS = [
 	"copy-address",
 	"keep-document",
 	"send-file",
+	"send-accountant",
 	"reply",
 	"forward",
 	"sync",

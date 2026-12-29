@@ -129,6 +129,7 @@ async function attachmentEntries(id: string, context: MenuRequest["context"], db
 	if (place?.linked && place.projectId) {
 		entries.push({ id: "add-to-project-files", label: `Add to ${place.name} files`, icon: "projects", separatorBefore: true });
 	}
+	entries.push({ id: "send-accountant", label: "Send to accountant", icon: "forward", separatorBefore: true });
 	return entries;
 }
 
@@ -225,6 +226,7 @@ export async function entriesFor(request: MenuRequest, db: Db = getDb()): Promis
 					...clip,
 					{ id: "copy-to", label: "Copy to", icon: "copy", separatorBefore: true },
 					{ id: "move-to", label: "Move to", icon: "move-right" },
+					{ id: "send-accountant", label: "Send to accountant", icon: "forward", separatorBefore: true },
 					{ ...REMOVE, accelerator: "Delete" },
 				];
 			}
@@ -247,6 +249,7 @@ export async function entriesFor(request: MenuRequest, db: Db = getDb()): Promis
 				entries.push(
 					{ id: "download-file", label: "Download", icon: "export", separatorBefore: true },
 					{ id: "send-file", label: "Send by mail", icon: "mail" },
+					{ id: "send-accountant", label: "Send to accountant", icon: "forward" },
 				);
 			}
 			entries.push({ ...REMOVE, accelerator: "Delete" });

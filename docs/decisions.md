@@ -4206,3 +4206,30 @@ preview waited for all 7.3 with nothing but the shape of a page.
 
 **What would reverse this:** the HTML differing from the pages so much that
 showing it first misleads, which would ask for the shape of a page again.
+
+## 110. An agent fills in a document and suggests a signature, and only the owner signs
+
+On the owner's word: an agent should be able to do what the window can with a
+document, and signing stays the owner's alone.
+
+- **`documents.fill`** puts values in the `{{name}}` places of a Word file and
+  keeps the result as the next version. The file before it is never changed.
+  `documents.list_placeholders` says which places a file has. This is not the
+  template engine decision 82 removed: Juno ships no templates and renders
+  nothing, it fills a file the owner supplied.
+- **`documents.add_version_from_content`** adds a version from text or bytes an
+  agent holds, with the limits `documents.create_file` has. No tool returns a
+  file's bytes, as before.
+- **`pages.replace_text`** changes words in a page without sending the whole
+  page back.
+- **`documents.suggest_signature`** asks the owner to sign. It parks in the
+  Send row, which can never be Allow, and no grant covers it. Its card reads
+  "Open to sign": pressing it opens the document's signing page and signs
+  nothing. There is still no tool that signs.
+- **Not an invoice.** Filling in a file is not issuing or numbering one, and
+  decision 9 stands.
+
+**What would reverse this:** owners treating a suggestion as a signature
+already given, which would ask for the card to say more plainly that nothing
+is signed yet.
+

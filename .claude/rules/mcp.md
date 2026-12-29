@@ -94,6 +94,10 @@ the registration. There is no third category.
 `clients.delete`, `clients.remove_details`, `calendar.create_event` when it
 invites someone.
 
+**An agent never signs** (decision 110). `documents.suggest_signature` parks a
+request whose card opens the signing page for the owner and signs nothing.
+Do not add a tool that signs, and no grant covers the suggestion.
+
 **Sending mail is on this list, in exactly one shape** (decisions 44 and 85).
 An agent writes drafts, plain ones with `mail.draft`, `mail.reply` and
 `mail.forward` and styled ones with `mail.styled.create`, which open in the

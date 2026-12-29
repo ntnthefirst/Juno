@@ -43,8 +43,6 @@ const PER_THREAD = 3;
  */
 const NEVER_SETTLES_MS = 9000;
 
-/** DOUBLE_CLICK_MS in src/lib/click-timing.ts, and a frame. */
-const HELD_MS = 260;
 const unsettled: string[] = [];
 /**
  * A record the walk could not find, or found and could not open: the walk no
@@ -408,10 +406,9 @@ async function records(window: BrowserWindow): Promise<void> {
 	// timed: pages and files are on their client's Documents tab (decision 81).
 	const row = "main[data-shown] tbody tr";
 	const documentsTab = { selector: "main[data-shown] [role=tab]", text: "Documents" };
-	// `held`: one click on a file or a page is held for the double-click time
-	// before it opens (lib/click-timing.ts), so the figure waits that out and
-	// includes it, as the person does. A client and a project open on one
-	// click, which is what `open` below makes of a row of theirs.
+	// `held`: a file or a page is selected by one click and opened by a double
+	// click (decision 107). A client and a project open on one click, which is
+	// what `open` below makes of a row of theirs.
 	const steps: Array<{ name: string; screen: string; selector: string; text: string; before?: { selector: string; text: string }[]; held?: boolean }> = [
 		{ name: "client", screen: "clients", selector: "main[data-shown] tbody tr", text: "Perf client 007" },
 		{ name: "project", screen: "projects", selector: "main[data-shown] [data-list-row]", text: "Perf project 003" },
@@ -455,7 +452,7 @@ async function records(window: BrowserWindow): Promise<void> {
 			watcher.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true });
 			const start = performance.now();
 			open(target);
-			if (${step.held === true}) await wait(${HELD_MS});
+			if (${step.held === true}) target.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
 			const time = await settle(start);
 			watcher.disconnect();
 			if (changes === 0) return { missing: 1 };

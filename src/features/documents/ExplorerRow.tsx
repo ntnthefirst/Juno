@@ -35,8 +35,9 @@ function whereOf(item: ExplorerItem): string {
 }
 
 /**
- * One row of the list: what it is, its name, type, size, when it changed, its
- * status and how many versions it has. 36px, and the numbers line up.
+ * One row of the list: what it is, its name, type, size, when it changed and
+ * its status. A document with more than one version says how many beside its
+ * name. 36px, and the numbers line up.
  */
 export function ExplorerRow({
 	item,
@@ -78,6 +79,11 @@ export function ExplorerRow({
 					<FileName name={nameOf(item)} className={selected ? "text-[var(--ink)]" : ""} />
 				)}
 				{item.kind === "document" && item.record.isSpecimen ? <SpecimenMark /> : null}
+				{versions !== null && versions > 1 ? (
+					<span className="tabular flex-none text-micro text-[var(--ink-muted)]" title={`${versions} versions`}>
+						v{versions}
+					</span>
+				) : null}
 			</span>
 			{whereColumn ? (
 				<span className="min-w-0 truncate text-[var(--ink-muted)]">{whereColumn === "project" ? projectOf(item) : whereOf(item)}</span>
@@ -86,7 +92,6 @@ export function ExplorerRow({
 			<span className="tabular truncate text-right text-[var(--ink-muted)]">{size === null ? "" : formatBytes(size)}</span>
 			<span className="tabular truncate text-[var(--ink-muted)]">{modifiedLabel(modifiedOf(item))}</span>
 			<span className={`min-w-0 truncate ${status ? STATUS_TONES[status.tone] : ""}`}>{status?.text ?? ""}</span>
-			<span className="tabular text-right text-[var(--ink-muted)]">{versions ?? ""}</span>
 		</RowShell>
 	);
 }

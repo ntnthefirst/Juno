@@ -1677,7 +1677,7 @@ if (!app.requestSingleInstanceLock()) {
 									if (duplicated !== "ok") throw new Error(`Smoke: page copy: ${duplicated}`);
 									await themed("page-copy-list");
 									const opened = await onCopy(
-										`row("Oak dining table, quote (copy)").click();
+										`row("Oak dining table, quote (copy)").dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
 										const picture = await until(() => document.querySelector("main[data-shown] figure img"));
 										if (!picture) return "the copy shows no picture";
 										const folder = /^app:[/][/]asset[/]page[/]([^/]+)[/]/.exec(picture.src)?.[1];
@@ -1707,7 +1707,7 @@ if (!app.requestSingleInstanceLock()) {
 											const row = [...document.querySelectorAll("main[data-shown] [data-explorer-item]")].find((el) => el.textContent.includes("Oak dining table, quote"));
 											if (!row) return "the page is not on its client's Documents tab";
 											if (!row.textContent.includes("Page")) return "the row does not say it is a page";
-											row.click();
+											row.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
 											await wait(1100);
 											const main = document.querySelector("main[data-shown]");
 											if (!main.querySelector("[role=toolbar][aria-label=Format]")) return "no format toolbar";
@@ -2028,8 +2028,9 @@ if (!app.requestSingleInstanceLock()) {
 											const top = scroller ? scroller.scrollTop : 0;
 											row.focus();
 											row.click();
+											row.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
 											for (let waited = 0; waited < 4000 && !document.querySelector("[data-full-preview]"); waited += 100) await wait(100);
-											if (!document.querySelector("[data-full-preview]")) return "a click on a document row on the project opened no preview";
+											if (!document.querySelector("[data-full-preview]")) return "a double click on a document row on the project opened no preview";
 											await wait(400);
 											document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
 											await wait(600);
@@ -2151,10 +2152,11 @@ if (!app.requestSingleInstanceLock()) {
 												if (!row) return "no row";
 												row.focus();
 												row.click();
+												row.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
 												for (let waited = 0; waited < 4000 && !document.querySelector("[data-full-preview]"); waited += 100) {
 													await new Promise((r) => setTimeout(r, 100));
 												}
-												if (!document.querySelector("[data-full-preview]")) return "a click on a document row on the client opened no preview";
+												if (!document.querySelector("[data-full-preview]")) return "a double click on a document row on the client opened no preview";
 												window.__previewRow = row.getAttribute("data-explorer-item");
 												return "ok";
 											})()`,
@@ -2410,7 +2412,7 @@ if (!app.requestSingleInstanceLock()) {
 										}
 										if (!section.querySelector("button[aria-label='New document']")) return "no New on the tab";
 										const headers = [...section.querySelectorAll(".sticky > *")].map((el) => el.textContent.trim());
-										const wanted = ${JSON.stringify(client)} ? ["Name", "Project", "Type", "Size", "Modified", "Status", "Versions"] : ["Name", "Type", "Size", "Modified", "Status", "Versions"];
+										const wanted = ${JSON.stringify(client)} ? ["Name", "Project", "Type", "Size", "Modified", "Status"] : ["Name", "Type", "Size", "Modified", "Status"];
 										if (headers.join(",") !== wanted.join(",")) return "the columns are " + headers.join(",");
 										const file = await until(() => row(${JSON.stringify(client ? "Prijzen hout 2026" : "PDF")}));
 										if (!file) return "the tab does not list its files";
@@ -2467,8 +2469,9 @@ if (!app.requestSingleInstanceLock()) {
 											const target = await until(() => row(${JSON.stringify(find)}));
 											if (!target) return "no row for " + ${JSON.stringify(find)};
 											target.click();
+											target.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
 											const shown = await until(() => document.querySelector("[data-full-preview]"));
-											if (!shown) return "a click did not open the preview";
+											if (!shown) return "a double click did not open the preview";
 											const drawn = await until(() => document.querySelector("[data-full-preview] " + ${JSON.stringify(ready)}), 60);
 											if (!drawn) return "the preview drew no " + ${JSON.stringify(ready)};
 											const details = document.querySelector("[data-full-preview] aside[aria-label=Details]");
@@ -2630,6 +2633,7 @@ if (!app.requestSingleInstanceLock()) {
 											const first = await until(() => row("Afspraken levering"));
 											if (!first) return "the tab does not list the note";
 											first.click();
+											first.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
 											if (!(await until(() => document.querySelector("[data-full-preview]")))) return "the preview did not open";
 											const next = await until(() => document.querySelector("[data-full-preview] button[aria-label='Next file']"));
 											const before = document.querySelector("[data-full-preview] h2")?.textContent;
@@ -6360,7 +6364,6 @@ if (!app.requestSingleInstanceLock()) {
 										modes.dispatchEvent(at("pointerdown", "mail"));
 										window.dispatchEvent(at("pointermove", "clients"));
 										await wait(200);
-										if (modes.dataset.open !== "true") return "the modes did not stay open while the pill was held";
 										window.dispatchEvent(at("pointerup", "clients"));
 										await wait(900);
 										if (!lit("clients")) return "dragging the pill to Clients did not open Clients";
@@ -6481,8 +6484,7 @@ if (!app.requestSingleInstanceLock()) {
 										}
 										if (document.querySelector("header button[data-nav=agent]")) return "the agent is still in the title bar";
 										if (document.querySelector("button[data-nav=overview], button[data-nav=notes]")) return "the overview or notes entry is back";
-										// Back on Mail, the place Juno opens on, with the switcher open
-										// under the pointer so the picture shows all five.
+										// Back on Mail, the place Juno opens on.
 										modes.querySelector("button[data-nav=mail]").click();
 										await wait(900);
 										document.activeElement?.blur?.();
@@ -6490,13 +6492,14 @@ if (!app.requestSingleInstanceLock()) {
 										modes.querySelector("button[data-nav=mail]").focus();
 										await wait(700);
 										if (!modes.contains(document.activeElement)) return "the mode button did not take focus (window focused: " + document.hasFocus() + ")";
-										if (modes.dataset.open !== "true") return "the modes did not open on focus";
-										// The open row has to lie inside the box that is not a drag
-										// region, or the pointer never reaches the modes past the first.
+										// All five are on show with no pointer over them (decision 107), and
+										// the row lies inside the box that is not a drag region, or the
+										// pointer never reaches the modes past the first.
 										const row = modes.querySelector("nav[aria-label=Modes]").getBoundingClientRect();
 										const box = modes.getBoundingClientRect();
 										if (Math.round(box.width) < Math.round(row.width)) return "the open modes are " + Math.round(row.width) + "px wide in a box of " + Math.round(box.width);
-										if (getComputedStyle(modes.querySelector("nav[aria-label=Modes]")).clipPath.includes("calc")) return "the open modes are still clipped";
+										const hidden = [...modes.querySelectorAll("button[data-nav]")].filter((el) => { const b = el.getBoundingClientRect(); return b.width === 0 || b.left < box.left - 1 || b.right > box.right + 1; });
+										if (hidden.length > 0) return hidden.length + " of the modes are not on show";
 										return "ok";
 									})()`,
 								)) as string;

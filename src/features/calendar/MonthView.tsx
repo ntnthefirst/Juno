@@ -49,6 +49,15 @@ function chipsThatFit(cellHeight: number): number {
 }
 
 /**
+ * Whether a press landed on the day itself and not on its number, its add
+ * button or a chip. The cell's own rows cover most of it, so asking for the
+ * cell element alone would leave only its padding answering.
+ */
+function onEmptySpace(target: EventTarget): boolean {
+	return target instanceof Element && target.closest("button") === null;
+}
+
+/**
  * Six rows of seven. Each cell is a hairline and a number, not a card, and an
  * event is a chip a person can drag to another day.
  */
@@ -154,10 +163,10 @@ export function MonthView({
 							}}
 							onDrop={(event) => drop(event, date)}
 							onDoubleClick={(event) => {
-								if (event.target === event.currentTarget) onCreateAt(date);
+								if (onEmptySpace(event.target)) onCreateAt(date);
 							}}
 							onContextMenu={(event) => {
-								if (event.target !== event.currentTarget) return;
+								if (!onEmptySpace(event.target)) return;
 								// A day knows where it was clicked, so these two start on that date.
 								blankMenuFor("calendar", {
 									"new-event": () => onCreateAt(date),

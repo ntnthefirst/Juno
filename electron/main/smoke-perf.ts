@@ -19,7 +19,7 @@ import { performance } from "node:perf_hooks";
 import type { RemoteHeader } from "./services/mail-source";
 import { configureMailboxSource } from "./services/mail-source";
 import * as settings from "./services/settings";
-import { closeSetupWindow, getSettingsWindow, openSettingsWindow } from "./windows";
+import { getSettingsWindow, openSettingsWindow } from "./windows";
 import { startIpcTimings } from "./ipc/lock-guard";
 import { measureFileBlocking } from "./smoke-files";
 
@@ -576,9 +576,6 @@ async function themeSwitch(window: BrowserWindow, from: BrowserWindow, label: st
 }
 
 export async function runPerfProbe(window: BrowserWindow, marks: BootMarks): Promise<void> {
-	const now = new Date().toISOString();
-	await settings.setOnboarding({ completedAt: now, walkthroughSeenAt: now });
-	closeSetupWindow();
 	// A covered window is not composited and its animation frames stop, which
 	// would time the occlusion rather than the app (verify.md, capturePage).
 	if (process.env.JUNO_SMOKE_FRONT) {

@@ -336,6 +336,8 @@ export interface JunoApi {
 		/** Called by that window when it is done. `saved` says whether anything was saved. */
 		closeNewRecord(saved: boolean): Promise<void>;
 		/** The first-run window. It is asked for by the main window, and by settings. */
+		/** Closes settings and asks the main window to start the tour. */
+		showWalkthrough(): Promise<void>;
 		openSetup(): Promise<void>;
 		closeSetup(): Promise<void>;
 		isSetupOpen(): Promise<boolean>;

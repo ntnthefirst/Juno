@@ -23,6 +23,7 @@ import {
 	openNewRecordWindow,
 	openSettingsWindow,
 	openSetupWindow,
+	requestShell,
 	takeShellRequest,
 } from "../windows";
 
@@ -49,6 +50,10 @@ export function registerWindowIpc(): void {
 	});
 
 	ipcMain.handle("window.isSetupOpen", () => isSetupOpen());
+	ipcMain.handle("window.showWalkthrough", () => {
+		closeSettingsWindow();
+		requestShell({ kind: "walkthrough" });
+	});
 	ipcMain.handle("window.openSetup", () => {
 		openSetupWindow();
 	});

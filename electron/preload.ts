@@ -87,6 +87,7 @@ const api: JunoApi = {
 		},
 		openNewRecord: (kind, prefill) => call("window.openNewRecord", kind, prefill),
 		closeNewRecord: (created) => call("window.closeNewRecord", created),
+		showWalkthrough: () => call("window.showWalkthrough"),
 		openSetup: () => call("window.openSetup"),
 		closeSetup: () => call("window.closeSetup"),
 		isSetupOpen: () => call("window.isSetupOpen"),

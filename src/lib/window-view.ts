@@ -13,7 +13,6 @@ import type { NewRecordKind, NewRecordPrefill, SettingsSection, SettingsTarget }
 export type WindowView =
 	| { kind: "main" }
 	| { kind: "settings"; section: SettingsSection | null; target: SettingsTarget | null }
-	| { kind: "setup" }
 	| { kind: "new"; record: NewRecordKind; prefill: NewRecordPrefill };
 
 const SECTIONS: SettingsSection[] = ["general", "business", "mail", "documents", "security", "mcp"];
@@ -30,7 +29,6 @@ export function viewFromHash(hash: string): WindowView {
 		if (isNewRecordKind(record)) return { kind: "new", record, prefill: prefillFromQuery(query) };
 		return { kind: "main" };
 	}
-	if (parts[0] === "setup") return { kind: "setup" };
 	if (parts[0] === "settings") {
 		const section = parts[1] ?? "";
 		if (!isSettingsSection(section)) return { kind: "settings", section: null, target: null };

@@ -983,7 +983,7 @@ export interface DesktopView {
 }
 
 /** What the main process asks the main window to do for it. Only sent while Juno is unlocked. */
-export type ShellRequest = { kind: "agent" } | { kind: "new-page" };
+export type ShellRequest = { kind: "agent" } | { kind: "new-page" } | { kind: "walkthrough" };
 
 export interface McpServerSettings {
 	/** On by default: the point of it is that an agent can just be pointed at it. */

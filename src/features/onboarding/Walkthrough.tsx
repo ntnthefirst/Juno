@@ -174,7 +174,7 @@ const FOCUSABLE = "a[href], button:not([disabled]), [tabindex]:not([tabindex=\"-
 type WalkthroughProps = {
 	/** Drives the real screen behind the card. The tour is not a slideshow of it. */
 	onNavigate: (screen: ScreenId) => void;
-	/** Called after `walkthroughSeenAt` is written, whether finished or closed early. */
+	/** Called when the tour is finished or closed early. */
 	onClose: () => void;
 };
 
@@ -235,21 +235,13 @@ export function Walkthrough({ onNavigate, onClose }: WalkthroughProps) {
 		cardRef.current?.focus();
 	}, [index]);
 
-	async function markSeen() {
-		try {
-			await window.juno.settings.setOnboarding({ walkthroughSeenAt: new Date().toISOString() });
-		} finally {
-			onClose();
-		}
-	}
-
 	function back() {
 		setIndex((current) => Math.max(0, current - 1));
 	}
 
 	function next() {
 		if (isLast) {
-			void markSeen();
+			void onClose();
 			return;
 		}
 		setIndex((current) => Math.min(STOPS.length - 1, current + 1));
@@ -258,16 +250,16 @@ export function Walkthrough({ onNavigate, onClose }: WalkthroughProps) {
 	// Same ref pattern as above: the handlers close over `index` and `isLast`,
 	// and re-reading them through a ref means the listener itself can be
 	// attached once rather than torn down and rebuilt on every step.
-	const stepHandlers = useRef({ next, back, markSeen });
+	const stepHandlers = useRef({ next, back, onClose });
 	useEffect(() => {
-		stepHandlers.current = { next, back, markSeen };
+		stepHandlers.current = { next, back, onClose };
 	});
 
 	useEffect(() => {
 		function onKeyDown(event: KeyboardEvent) {
 			if (event.key === "Escape") {
 				event.preventDefault();
-				void stepHandlers.current.markSeen();
+				void stepHandlers.current.onClose();
 				return;
 			}
 			if (event.key === "ArrowRight") {
@@ -375,7 +367,7 @@ export function Walkthrough({ onNavigate, onClose }: WalkthroughProps) {
 						<span className="tabular whitespace-nowrap text-micro text-[var(--ink-muted)]">
 							Step {index + 1} of {STOPS.length}
 						</span>
-						<Button variant="quiet" onClick={() => void markSeen()}>
+						<Button variant="quiet" onClick={() => void onClose()}>
 							Close the walkthrough
 						</Button>
 					</div>

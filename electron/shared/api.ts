@@ -1131,6 +1131,9 @@ export interface JunoApi {
 			cancelSignIn(): Promise<void>;
 			/** Signs a Microsoft account in again after Microsoft stopped renewing it. */
 			signInAgain(id: string): Promise<MailAccount>;
+			/** Opens a picker in the main process. Null when it was cancelled. Shown in Juno only. */
+			choosePicture(id: string): Promise<MailAccount | null>;
+			removePicture(id: string): Promise<MailAccount>;
 		};
 		folders: {
 			list(accountId: string): Promise<MailFolder[]>;

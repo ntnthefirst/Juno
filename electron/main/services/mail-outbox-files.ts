@@ -362,6 +362,7 @@ export async function forward(input: MailForwardInput, db: Db = getDb()): Promis
 			...(input.bodyText !== undefined ? { bodyText: input.bodyText } : {}),
 			...(input.bodyMarkdown !== undefined ? { bodyMarkdown: input.bodyMarkdown } : {}),
 			...(input.actor ? { actor: input.actor } : {}),
+			...(input.signature !== undefined ? { signature: input.signature } : {}),
 		},
 		db,
 	);

@@ -288,6 +288,13 @@
       "when": 1798575695394,
       "tag": "0040_meeting_links_and_guests",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "6",
+      "when": 1798579509794,
+      "tag": "0041_account_signature_and_picture",
+      "breakpoints": true
     }
   ]
 }

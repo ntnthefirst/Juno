@@ -66,6 +66,8 @@ const MARKDOWN_SUBSET =
 	"images, no headings. Write `\\*` for a star that must stay a star. {{client_name}}, " +
 	"{{first_name}}, {{project}}, {{date}} and {{my_name}} are filled in when the message is sent.";
 
+const SIGNATURE_ARG = { type: "boolean" };
+
 function addresses(value: unknown): MailAddress[] {
 	if (!Array.isArray(value)) return [];
 	return value
@@ -254,11 +256,11 @@ export const mailOutboxTools: ToolDescriptor[] = [
 		description:
 			"Writes a draft and opens it in the editor for a person. Nothing is sent. Give the body as " +
 			"exactly one of body_text (plain text, no formatting) or body_markdown (bold, italic, " +
-			"underline, lists, links, quotes); either is turned into HTML in the house style. Use it for a new mail. To answer a received message " +
+			"underline, lists, links, quotes). Use it for a new mail. To answer a received message " +
 			"use mail.reply, which works out the recipients, subject and quote itself; " +
 			"reply_to_message_id here only threads a draft whose addresses you chose. To send the " +
 			"draft ask with mail.send. For a mail laid out on the canvas use mail.styled.create instead. " +
-			"document_ids attach documents, of any kind of file.",
+			"document_ids attach documents. The account's signature is added unless signature is false.",
 		readOnly: false,
 		requiresConfirmation: false,
 		inputSchema: {
@@ -278,6 +280,7 @@ export const mailOutboxTools: ToolDescriptor[] = [
 				client_id: { type: ["string", "null"] },
 				project_id: { type: ["string", "null"] },
 				document_ids: { type: "array", items: { type: "string" } },
+				signature: SIGNATURE_ARG,
 			},
 			required: ["account_id", "to", "subject"],
 			additionalProperties: false,
@@ -296,6 +299,7 @@ export const mailOutboxTools: ToolDescriptor[] = [
 				projectId: (args.project_id as string | null) ?? null,
 				documentIds: Array.isArray(args.document_ids) ? args.document_ids.map(String) : [],
 				actor: "agent",
+				...(args.signature !== undefined ? { signature: Boolean(args.signature) } : {}),
 			};
 			return outbox.createDraft(input);
 		},
@@ -304,15 +308,14 @@ export const mailOutboxTools: ToolDescriptor[] = [
 		name: "mail.reply",
 		title: "Reply to a message",
 		description:
-			"Writes a reply to a received message the way the Reply button does, from the new text " +
-			"alone. Juno works out the recipients (the sender, or Reply-To), the Re: subject, the " +
+			"Writes a reply to a received message from the new text alone. Juno works out the recipients (the sender, or Reply-To), the Re: subject, the " +
 			"threading headers and the client, and puts the original quoted under your text. Read " +
 			"the thread first with mail.threads.get and mail.messages.body, then pass the id of the " +
 			"message you are answering. Give your text as exactly one of body_text (plain text) or " +
 			"body_markdown (bold, italic, underline, lists, links), never HTML, and only your part: do " +
 			"not repeat the quote. mode reply_all keeps everyone on the original, and forward needs " +
-			"a to and carries no attachments; mail.forward carries them. It writes a draft and opens it in the editor for a person. Nothing is sent: to send " +
-			"it ask with mail.send. A reply is always plain; a styled mail is never a reply.",
+			"a to and carries no attachments; mail.forward carries them. It writes a draft for a person. Nothing is sent: to send " +
+			"it ask with mail.send. A reply is plain, never a styled mail.",
 		readOnly: false,
 		requiresConfirmation: false,
 		inputSchema: {
@@ -335,6 +338,7 @@ export const mailOutboxTools: ToolDescriptor[] = [
 				bcc: ADDRESS_LIST,
 				include_quote: { type: "boolean", description: "Default true." },
 				document_ids: { type: "array", items: { type: "string" } },
+				signature: SIGNATURE_ARG,
 			},
 			required: ["message_id"],
 			additionalProperties: false,
@@ -352,6 +356,7 @@ export const mailOutboxTools: ToolDescriptor[] = [
 				...(args.bcc !== undefined ? { bcc: addresses(args.bcc) } : {}),
 				...(args.include_quote !== undefined ? { includeQuote: Boolean(args.include_quote) } : {}),
 				documentIds: Array.isArray(args.document_ids) ? args.document_ids.map(String) : [],
+				...(args.signature !== undefined ? { signature: Boolean(args.signature) } : {}),
 				actor: "agent",
 			}),
 	},
@@ -364,7 +369,7 @@ export const mailOutboxTools: ToolDescriptor[] = [
 			"attachment_ids to send only some, or include_attachments false for none. Refused when the files are " +
 			"over 25 MB together. Give your text as exactly one of body_text or body_markdown, the same subset as " +
 			"mail.draft. It opens in the editor for a person and nothing is sent: ask with mail.send. Always " +
-			"plain; a styled mail is never a forward.",
+			"plain, never styled.",
 		readOnly: false,
 		requiresConfirmation: false,
 		inputSchema: {
@@ -382,6 +387,7 @@ export const mailOutboxTools: ToolDescriptor[] = [
 					items: { type: "string" },
 					description: "Only these attachments of the message, from mail.messages.get.",
 				},
+				signature: SIGNATURE_ARG,
 			},
 			required: ["message_id", "to"],
 			additionalProperties: false,
@@ -396,6 +402,7 @@ export const mailOutboxTools: ToolDescriptor[] = [
 				...(args.body_markdown !== undefined ? { bodyMarkdown: String(args.body_markdown) } : {}),
 				...(args.include_attachments !== undefined ? { includeAttachments: args.include_attachments !== false } : {}),
 				...(Array.isArray(args.attachment_ids) ? { attachmentIds: args.attachment_ids.map(String) } : {}),
+				...(args.signature !== undefined ? { signature: Boolean(args.signature) } : {}),
 				actor: "agent",
 			}),
 	},

@@ -119,7 +119,7 @@ browser and keep a refresh token in `safeStorage` instead of a password.
 ## The lock
 
 Three layers (decision 15): the OS account, always on; a lock screen, optional and
-on by default; database encryption, optional and off, and out of scope for now.
+off until one is set (decision 113); database encryption, optional and off, and out of scope for now.
 **The lock screen protects against a walk-up, not against the file on disk**, and
 the settings screen has to say so. Lock state lives in the main process, never in
 the renderer. A PIN is never the key-derivation input for encryption: the key is
@@ -174,15 +174,14 @@ closed before work continues. That is the point: settings changes the shape of
 what the rest of the app is showing, and editing a client on one side while
 removing its status on the other is a race with no good outcome.
 
-**The first run is the other one** (decision 34): a smaller fixed window, also a
-modal child, so the app paints behind the questions it is answering. There is
-**one modal child at a time**, and opening either closes the other, because two
-modals on one parent fight over focus. When either closes, the main process
-focuses the parent and sends `window.childClosed`; that event is how setup
-finishing, and a replay asked for in settings, reach the main window. Neither
-child has a channel back, and neither needs one.
+**There is no setup** (decision 113). A first run opens the main window ready
+to use, and everything it could once ask is in Settings. There are two kinds of
+modal child, settings and the small window below, and **one at a time**: opening
+either closes the other, because two modals on one parent fight over focus. When
+either closes, the main process focuses the parent and sends
+`window.childClosed`. Neither child has a channel back, and neither needs one.
 
-**Making an event, a client, a project or a reminder is the third** (decision
+**Making an event, a client, a project or a reminder is the second** (decision
 60): a 720 by 640 modal child, entered by `#/new/<kind>`, opened by every path
 that creates one and prefilled from a client or project record. **Editing an
 event, a client or a project is the same window** (decision 109): the address

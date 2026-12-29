@@ -159,7 +159,7 @@ Everything decided and buildable here is built. What is left needs your hands.
   Once chosen: files in `brand/mascot/` with `SOURCES.md` and the licence text,
   `brand/BRAND.md` and `brand/logo/` updated, `npm run icons`, poses in
   `components/EmptyState.tsx`, `components/LoadingScreen.tsx` and
-  `components/LockScreen.tsx`, and the splash and setup windows drawn with it.
+  `components/LockScreen.tsx`, and the splash window drawn with it.
   No raster in the renderer bundle, no text inside the SVGs, animation only for
   loading with `prefers-reduced-motion` honoured (already global).
 
@@ -171,12 +171,8 @@ The file is read only from the code side. These are yours to draw or tidy.
   sign digitally, the audit page), the Notes empty state (the screen uses the
   shared empty state until it is drawn), and a home for automations (they are
   the Agent screen's third tab until then).
-- **Place the mascot** in the logo frames, the splash, setup, lock and every
+- **Place the mascot** in the logo frames, the splash, lock and every
   empty state, once one is chosen.
-- **Settle the title bar height.** The Title Bar component, the main window
-  frames and the Settings frames draw 40px, and the Setup frames draw 44. The
-  app draws 40 everywhere, so only Setup differs. Pick one and the other side
-  follows.
 - **Small overflows left in components,** all a few pixels: Stat Card (91 tall
   in an 88px slot), Notice (45 in 40), Suggestion Bar (59 in 56), Toggle (43 in
   40), Setting Row (64 in 56), Request Card (183 in 160). Make them hug.
@@ -284,12 +280,9 @@ Written down so nobody builds them by accident.
 
 Each of these was compared with its frame and kept, for the reason given.
 
-- **Settings, setup, splash and lock.** The `Signature image` frame draws a
+- **Settings, splash and lock.** The `Signature image` frame draws a
   switch for "Keep every version"; the app says every version is kept and has no
-  control, since turning it off would delete history (decision 69). The Mail
-  step of setup draws three fields and an Add account button; the app opens the
-  account form in Settings instead, because an account needs SMTP and a
-  connection test. The Security frame draws Lock, Backup and Agent log on one
+  control, since turning it off would delete history (decision 69). The Security frame draws Lock, Backup and Agent log on one
   page under a nav that lists two; the app puts the agent log and Recent on the
   Backup page. The Help and about frame draws no About card, and the app keeps
   it (version and database path). Mail accounts rows keep Pause, Edit and Remove

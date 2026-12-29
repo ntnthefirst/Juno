@@ -51,7 +51,6 @@ electron/
       context-menu.ts     the native right-click menu, built from the menu registry
       main-window.ts      the application window
       settings-window.ts  fixed size, modal child of the main window
-      setup-window.ts     smaller, the same shape, the first run
       new-record-window.ts  the small modal for a new event, client, project or reminder
       update-window.ts    the update dialog
       splash.ts           the window shown while the database opens
@@ -124,12 +123,12 @@ the job; when the window is already open the main process sends
 `settings.showSection` instead, because reloading would throw away a
 half-typed field.
 
-**The first run is the second modal child** (`#/setup`, decision 34), and there
-is only ever **one modal child at a time**: opening either closes the other.
+**There is no setup window** (decision 113). There is only ever **one modal
+child at a time**: opening settings or a new-record window closes the other.
 When one closes, the main process focuses the parent and sends
 `window.childClosed`, which is the only channel back from either.
 
-**The new-record windows are the third kind of modal child** (decisions 60 and 109,
+**The new-record windows are the second kind of modal child** (decisions 60 and 109,
 `windows/new-record-window.ts`, `#/new/event`, `#/new/client`, `#/new/project`,
 `#/new/reminder`). They share the one-modal-child rule, and what they start from
 rides in the address as a prefill that `shared/new-record.ts` checks. The same

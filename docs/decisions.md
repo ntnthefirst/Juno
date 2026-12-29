@@ -884,6 +884,8 @@ what gets saved.
 
 ## 34. The first run is a window, and the profile it fills is two lists
 
+**Reversed by decision 113** for the window and its questions. The two lists stay.
+
 **Amended by decision 69**, which changes the window size and the steps it asks.
 
 Setup used to replace the shell: the whole window, six steps, one of them
@@ -4293,3 +4295,32 @@ enough.
 **What would reverse this:** accounting tools closing their inbox addresses in
 favour of Peppol only, which would make the send a dead end.
 
+## 113. Juno opens ready to use, and there is no setup
+
+A first run opens the main window and asks nothing. The setup window of
+decision 34, sized in 69, is gone with its route, its channels and the state it
+wrote. Someone who just installed Juno wants to use it, and everything setup
+asked can be answered later, or never.
+
+- **Everything it asked is in Settings.** Name, business and address under Your
+  business, the email address and phone number under Emails and phones, the
+  theme under Appearance, the lock under Security and a mail account under Mail
+  accounts.
+- **Nothing is required any more.** Setup insisted on a name and a business
+  name. A document or a mail that wants one and has none shows it missing where
+  it is used.
+- **The lock is off until one is set.** This amends decision 15, which called
+  it on by default. It was never on by itself: without a passphrase or a PIN
+  there is nothing to unlock with, and Juno does not claim a protection it does
+  not have. An install that has one keeps it.
+- **An empty screen says what to do** and has one button that does it. Mail's
+  opens Settings on the account form.
+- **The walkthrough no longer starts by itself.** It is asked for from
+  Settings, Help and about, which closes that window and starts it.
+- **A first launch runs in the background** like every later one, where the
+  settings say so. It waited for setup to finish before.
+- **An old settings file is still read.** Its onboarding state is ignored.
+
+**What would reverse this:** an answer Juno cannot work without. It would be
+asked for where it is first needed, and only if that fails as a window at the
+start.

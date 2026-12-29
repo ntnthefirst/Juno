@@ -11,6 +11,9 @@
  * project is started with.
  */
 import type {
+	AmountDueInput,
+	AmountDuePatch,
+	PaymentTone,
 	ProjectAssetPatch,
 	ProjectInput,
 	ProjectLinkInput,
@@ -18,6 +21,7 @@ import type {
 	ProjectPatch,
 	ProjectTimelineKind,
 } from "../../shared/types";
+import * as amountsDue from "../services/amounts-due";
 import * as assets from "../services/project-assets";
 import * as commands from "../services/project-commands";
 import * as links from "../services/project-links";
@@ -60,6 +64,25 @@ function fields(args: Record<string, unknown>): Record<string, unknown> {
 		if (argument in args) mapped[column] = args[argument];
 	}
 	return mapped;
+}
+
+const AMOUNT_ID = { type: "string", description: "The amount's id, from projects.amounts_due.list." };
+
+const AMOUNT_FIELDS: Record<string, unknown> = {
+	label: { type: ["string", "null"], description: "What it is for, or their reference." },
+	amount_cents: { type: "integer", description: "Whole cents above zero. 1250,00 is 125000." },
+	currency: { type: "string", description: "Three letters. EUR when left out." },
+	due_on: { type: "string", description: "Due date, YYYY-MM-DD." },
+	payment_link: { type: ["string", "null"], description: "The owner's own https payment link." },
+};
+
+function amountFields(args: Record<string, unknown>): AmountDuePatch {
+	const patch: Record<string, unknown> = {};
+	const names = { label: "label", amount_cents: "amountCents", currency: "currency", due_on: "dueOn", payment_link: "paymentLink" };
+	for (const [argument, field] of Object.entries(names)) {
+		if (argument in args) patch[field] = args[argument];
+	}
+	return patch as AmountDuePatch;
 }
 
 const writableProperties: Record<string, unknown> = {
@@ -150,7 +173,7 @@ export const projectTools: ToolDescriptor[] = [
 		title: "Read a project with what belongs to it",
 		description:
 			"One project with everything attached, in one call: the row, its client's name and its status as it " +
-			"reads, its links, where its files are kept, its files by name (at most 25; total is the real count) " +
+			"reads, its links, its amounts due, where its files are kept, its files by name (at most 25; total is the real count) " +
 			"and how many documents, mail conversations and start commands it has. Use it instead of " +
 			"projects.get, projects.list_links, projects.get_storage and projects.list_assets. Null when the " +
 			"project does not exist or was deleted.",
@@ -320,6 +343,127 @@ export const projectTools: ToolDescriptor[] = [
 			additionalProperties: false,
 		},
 		handler: (args) => projects.storage(args.project_id as string),
+	},
+
+	{
+		name: "projects.amounts_due.list",
+		title: "What is owed on a project",
+		description:
+			"The amounts noted on one project, paid ones included, soonest due first, with state and days late. " +
+			"A note of what a client owes, not an invoice.",
+		readOnly: true,
+		requiresConfirmation: false,
+		inputSchema: {
+			type: "object",
+			properties: { project_id: { type: "string", description: "The project's id." } },
+			required: ["project_id"],
+			additionalProperties: false,
+		},
+		handler: (args) => amountsDue.listForProject(args.project_id as string),
+	},
+	{
+		name: "projects.amounts_due.list_open",
+		title: "What clients still owe",
+		description: "Unpaid amounts across every project, with project and client, soonest due first.",
+		readOnly: true,
+		requiresConfirmation: false,
+		inputSchema: {
+			type: "object",
+			properties: { overdue_only: { type: "boolean", description: "Only those past their due date." } },
+			additionalProperties: false,
+		},
+		handler: (args) => amountsDue.listOpen({ overdueOnly: args.overdue_only === true }),
+	},
+	{
+		name: "projects.amounts_due.create",
+		title: "Note an amount due",
+		description:
+			"Note what a client still owes on a project. It issues no invoice. The project needs a client.",
+		readOnly: false,
+		requiresConfirmation: true,
+		inputSchema: {
+			type: "object",
+			properties: { project_id: { type: "string" }, ...AMOUNT_FIELDS },
+			required: ["project_id", "amount_cents", "due_on"],
+			additionalProperties: false,
+		},
+		handler: (args) =>
+			amountsDue.create({
+				...amountFields(args),
+				projectId: args.project_id as string,
+			} as AmountDueInput),
+	},
+	{
+		name: "projects.amounts_due.update",
+		title: "Change an amount due",
+		description: "Change one amount. Fields left out are untouched.",
+		readOnly: false,
+		requiresConfirmation: true,
+		inputSchema: {
+			type: "object",
+			properties: { id: AMOUNT_ID, ...AMOUNT_FIELDS },
+			required: ["id"],
+			additionalProperties: false,
+		},
+		handler: (args) => amountsDue.update(args.id as string, amountFields(args)),
+	},
+	{
+		name: "projects.amounts_due.mark_paid",
+		title: "Mark an amount paid",
+		description: "Record that the client paid. Juno moves no money.",
+		readOnly: false,
+		requiresConfirmation: true,
+		inputSchema: {
+			type: "object",
+			properties: { id: AMOUNT_ID, paid_on: { type: "string", description: "YYYY-MM-DD. Today when left out." } },
+			required: ["id"],
+			additionalProperties: false,
+		},
+		handler: (args) => amountsDue.markPaid(args.id as string, args.paid_on as string | undefined),
+	},
+	{
+		name: "projects.amounts_due.reopen",
+		title: "Reopen an amount",
+		description: "Mark a paid amount as unpaid again.",
+		readOnly: false,
+		requiresConfirmation: true,
+		inputSchema: { type: "object", properties: { id: AMOUNT_ID }, required: ["id"], additionalProperties: false },
+		handler: (args) => amountsDue.reopen(args.id as string),
+	},
+	{
+		name: "projects.amounts_due.remove",
+		title: "Delete an amount due",
+		description: "Soft delete one amount.",
+		readOnly: false,
+		requiresConfirmation: true,
+		inputSchema: { type: "object", properties: { id: AMOUNT_ID }, required: ["id"], additionalProperties: false },
+		handler: (args) => amountsDue.remove(args.id as string),
+	},
+	{
+		name: "projects.amounts_due.draft_reminder",
+		title: "Write a payment reminder",
+		description:
+			"Writes a plain Dutch draft to the client's main email asking for one unpaid amount, and opens it for " +
+			"a person. Nothing is sent: ask with mail.send. friendly is the first reminder, firm the second, " +
+			"final the last.",
+		readOnly: false,
+		requiresConfirmation: false,
+		inputSchema: {
+			type: "object",
+			properties: {
+				id: AMOUNT_ID,
+				tone: { type: "string", enum: amountsDue.PAYMENT_TONES },
+				account_id: { type: "string", description: "A mail account. The first that can send when left out." },
+			},
+			required: ["id", "tone"],
+			additionalProperties: false,
+		},
+		handler: (args) =>
+			amountsDue.draftReminder(args.id as string, {
+				tone: args.tone as PaymentTone,
+				accountId: args.account_id as string | undefined,
+				actor: "agent",
+			}),
 	},
 
 	{

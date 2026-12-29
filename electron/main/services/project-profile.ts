@@ -1,9 +1,10 @@
 /**
  * A project with what belongs to it, read in one call (decision 86): the row,
  * its client's name, its links, where its files are kept, the files
- * themselves by name, and how many documents and conversations are filed
- * under it. What `projects.get`, `projects.list_links`, `projects.get_storage`
- * and `projects.list_assets` say between them.
+ * themselves by name, what the client still owes on it, and how many documents
+ * and conversations are filed under it. What `projects.get`,
+ * `projects.list_links`, `projects.get_storage`, `projects.list_assets` and
+ * `projects.amounts_due.list` say between them.
  *
  * Start commands are counted and not listed: `projects.list_commands` reads
  * them, and nothing an agent can call runs one (decision 35).
@@ -12,6 +13,7 @@ import { and, eq, isNull, sql } from "drizzle-orm";
 import type { ProjectProfile } from "../../shared/types";
 import { getDb, type Db } from "../db";
 import { clients, documents, mailThreads, projectCommands, referenceItems } from "../db/schema";
+import * as amountsDue from "./amounts-due";
 import * as assets from "./project-assets";
 import * as links from "./project-links";
 import * as projects from "./projects";
@@ -45,6 +47,7 @@ export async function full(projectId: string, db: Db = getDb()): Promise<Project
 		status: status?.label ?? null,
 		links: await links.listForProject(projectId, db),
 		storage: await projects.storage(projectId, db),
+		amountsDue: await amountsDue.listForProject(projectId, db),
 		files: {
 			total: files.length,
 			items: files.slice(0, PROFILE_FILES).map((file) => ({

@@ -670,6 +670,9 @@ if (!app.requestSingleInstanceLock()) {
 								await b.reminders.create({ title: "Send hyge the proposal", dueOn: iso(0), category: "other", clientId: made[3].id });
 								await b.reminders.create({ title: "Renew the hosting for bodhi", dueOn: iso(5), category: "renewal", pattern: "years", interval: 1, leadDays: 30, clientId: made[1].id });
 								await b.settings.setAccountingTool({ name: "the accounting tool", url: "https://example.invalid" });
+								// What the first client still owes, so the project record and the bell have a late amount.
+								const obetProject = (await b.projects.list({ clientId: made[0].id }))[0];
+								await b.projects.amountsDue.create({ projectId: obetProject.id, label: "Voorschot", amountCents: 125000, dueOn: iso(-12), paymentLink: "https://pay.example.com/voorschot" });
 								const ps2 = await b.reference.getSet("project_status");
 								const delivered = ps2.items.find((i) => i.key === "delivered");
 								const bodhiProjects = await b.projects.list({ clientId: made[1].id });

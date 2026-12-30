@@ -152,8 +152,10 @@ function verifies(file: Buffer): boolean {
 	const [start1, length1, start2, length2] = range.slice(1).map(Number) as [number, number, number, number];
 	const signed = Buffer.concat([file.subarray(start1, start1 + length1), file.subarray(start2, start2 + length2)]);
 
-	const hex = text.slice(start1 + length1 + 1, start2 - 1).replace(/0+$/, "");
-	const der = Buffer.from(hex.length % 2 ? `${hex}0` : hex, "hex");
+	// The placeholder is padded with zeros, and a signature can end in a zero
+	// byte of its own, so the length comes from the DER header (30 82 hi lo).
+	const padded = Buffer.from(text.slice(start1 + length1 + 1, start2 - 1), "hex");
+	const der = padded.subarray(0, 4 + padded.readUInt16BE(2));
 	const p7 = forge.pkcs7.messageFromAsn1(forge.asn1.fromDer(forge.util.createBuffer(der.toString("binary")))) as unknown as {
 		certificates: forge.pki.Certificate[];
 		rawCapture: { authenticatedAttributes: forge.asn1.Asn1[]; signature: string };

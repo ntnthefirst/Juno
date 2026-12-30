@@ -2,10 +2,12 @@
  * Fetching an address someone typed, from the main process, without letting
  * that address reach this machine or its network.
  *
- * Two things in Juno do this: a picture a mail template links, after the
- * person confirmed its source (./mail-pictures.ts), and a calendar Juno
- * subscribes to (./calendar-subscriptions.ts). Both go through here, so the
- * rules are written once (security.md section 2):
+ * What does this: a picture a mail template links, after the person confirmed
+ * its source (./mail-pictures.ts), a calendar Juno subscribes to
+ * (./calendar-subscriptions.ts), a calendar account Juno syncs with over
+ * CalDAV (./caldav-client.ts) and, when the owner switched them on, a
+ * sender's logo (./sender-logos.ts). All go through here, so the rules are
+ * written once (security.md section 2):
  *
  * - https only, and no login in the address;
  * - the host has to resolve to a public address, checked again on every
@@ -93,13 +95,16 @@ export interface PublicFetchOptions {
 	timeoutMs: number;
 	/** Extra request headers, such as If-None-Match. Never a credential of Juno's. */
 	headers?: Record<string, string>;
+	/** Which redirects may be followed. Every one, when left out. */
+	mayRedirect?: (next: URL, from: URL) => boolean;
 	fetcher?: Fetcher;
 	resolve?: Lookup;
 }
 
 export type PublicFetchResult =
 	| { notModified: true; headers: Headers }
-	| { notModified: false; bytes: Uint8Array; headers: Headers };
+	/** `url` is where the answer came from, after any redirect. */
+	| { notModified: false; bytes: Uint8Array; headers: Headers; url: string };
 
 function megabytes(bytes: number): string {
 	return `${Math.round(bytes / (1024 * 1024))} MB`;
@@ -170,7 +175,11 @@ export async function fetchPublic(address: string, options: PublicFetchOptions):
 		if (response.status >= 300 && response.status < 400) {
 			const next = response.headers.get("location");
 			if (!next) throw refused(options.label, "The server redirected without saying where.");
-			url = new URL(next, url);
+			const target = new URL(next, url);
+			if (options.mayRedirect && !options.mayRedirect(target, url)) {
+				throw refused(options.label, "The server redirected to another site.");
+			}
+			url = target;
 			continue;
 		}
 		if (response.status === 401 || response.status === 403) {
@@ -180,7 +189,81 @@ export async function fetchPublic(address: string, options: PublicFetchOptions):
 			throw refused(options.label, `The server has nothing at that address (${response.status}).`);
 		}
 		if (!response.ok) throw refused(options.label, `The server answered ${response.status}.`);
-		return { notModified: false, bytes: await readCapped(response, options), headers: response.headers };
+		return { notModified: false, bytes: await readCapped(response, options), headers: response.headers, url: url.href };
+	}
+	throw refused(options.label, "It was redirected too many times.");
+}
+
+export interface PublicRequestOptions extends Omit<PublicFetchOptions, "mayRedirect"> {
+	method: "GET" | "PROPFIND" | "REPORT" | "PUT" | "DELETE";
+	body?: string;
+	/**
+	 * Sent as the Authorization header, and only to the server `credentialFor`
+	 * allows: the one it belongs to, never wherever a redirect points.
+	 */
+	authorization: string;
+	credentialFor: (url: URL) => boolean;
+}
+
+export interface PublicResponse {
+	status: number;
+	headers: Headers;
+	bytes: Uint8Array;
+	/** Where the answer came from, after any redirect. */
+	url: string;
+}
+
+/**
+ * The same guard for a request that carries a login and may write: CalDAV
+ * (decision 118). Unlike `fetchPublic` every status comes back to the caller,
+ * because 207, 404 and 412 each mean something to it. A redirect keeps the
+ * method and the body, and is refused when it leaves the server the login is
+ * for.
+ */
+export async function requestPublic(address: string, options: PublicRequestOptions): Promise<PublicResponse> {
+	const fetcher = options.fetcher ?? fetch;
+	const resolve = options.resolve ?? defaultLookup;
+	let url: URL;
+	try {
+		url = new URL(address);
+	} catch {
+		throw refused(options.label, "That is not a web address.");
+	}
+	for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+		await assertPublic(url, options.label, resolve);
+		if (!options.credentialFor(url)) {
+			throw refused(options.label, "It points at another server, which must not get your password.");
+		}
+		let response: Response;
+		try {
+			response = await fetcher(url, {
+				method: options.method,
+				redirect: "manual",
+				signal: AbortSignal.timeout(options.timeoutMs),
+				headers: {
+					accept: options.accept,
+					"user-agent": "Juno",
+					authorization: options.authorization,
+					...options.headers,
+				},
+				...(options.body !== undefined ? { body: options.body } : {}),
+			});
+		} catch {
+			// Never the cause: what `fetch` throws may name the request.
+			throw refused(options.label, "The server did not answer. Check your connection and the address.");
+		}
+		if (response.status >= 300 && response.status < 400 && response.status !== 304) {
+			const next = response.headers.get("location");
+			if (!next) throw refused(options.label, "The server redirected without saying where.");
+			url = new URL(next, url);
+			continue;
+		}
+		return {
+			status: response.status,
+			headers: response.headers,
+			bytes: await readCapped(response, options),
+			url: url.href,
+		};
 	}
 	throw refused(options.label, "It was redirected too many times.");
 }

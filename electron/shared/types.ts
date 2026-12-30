@@ -895,6 +895,8 @@ export interface AppSettings {
 	agentPermissions: AgentPermissions;
 	/** The owner's standing instructions for every connected agent. */
 	agentInstructions: AgentInstructions;
+	/** A company's icon beside its mail, fetched from its website (decision 119). */
+	senderLogos: boolean;
 }
 
 export type SuggestionKind = "event" | "project" | "reminder";
@@ -3743,6 +3745,12 @@ export interface CalendarEvent extends Standard {
 	projectId: string | null;
 	projectName: string | null;
 	exceptions: CalendarException[];
+	/** The connected calendar it lives in, or null for one kept in Juno only. */
+	remoteCalendarId: string | null;
+	/** It came from a server holding something Juno cannot keep, so it cannot be changed here. */
+	readOnly: boolean;
+	/** What the last sync had to say about it, such as a change that was not kept. */
+	remoteNotice: string | null;
 }
 
 export interface CalendarEventInput {
@@ -3760,6 +3768,8 @@ export interface CalendarEventInput {
 	meetingUrl?: string | null;
 	clientId?: string | null;
 	projectId?: string | null;
+	/** A connected calendar's id, or null to keep it in Juno only. */
+	remoteCalendarId?: string | null;
 }
 
 export type CalendarEventPatch = Partial<CalendarEventInput>;
@@ -3796,6 +3806,12 @@ export interface CalendarOccurrence {
 	clientName: string | null;
 	projectId: string | null;
 	projectName: string | null;
+	/** The connected calendar it lives in, with its name and colour, or null. */
+	remoteCalendarId: string | null;
+	calendarName: string | null;
+	calendarColour: CalendarColour | null;
+	readOnly: boolean;
+	remoteNotice: string | null;
 }
 
 /** A reminder shown on the grid. It can be completed, snoozed, edited and deleted from there. */
@@ -3850,6 +3866,57 @@ export interface CalendarSubscriptionItem {
 	endUtc: Iso;
 	isRecurring: boolean;
 	recurrenceLabel: string;
+}
+
+/* -------------------------------------------- connected calendar accounts */
+
+/** One calendar of a connected account. */
+export interface CalendarRemoteCalendar {
+	id: string;
+	name: string;
+	colour: CalendarColour;
+	/** Whether Juno syncs it. */
+	synced: boolean;
+	/** The server does not let this login change it. */
+	readOnly: boolean;
+}
+
+/** A CalDAV account (decision 118). The password is never part of it. */
+export interface CalendarAccount extends Standard {
+	host: string;
+	username: string;
+	lastSyncedAt: Iso | null;
+	lastAttemptAt: Iso | null;
+	/** Why the last sync failed, in plain words, or null. */
+	lastError: string | null;
+	calendars: CalendarRemoteCalendar[];
+}
+
+export interface CalendarAccountInput {
+	/** An https address, such as https://caldav.icloud.com. */
+	server: string;
+	username: string;
+	/** An app password. Travels one way. */
+	password: string;
+}
+
+/** A calendar as discovery found it, before anything is saved. */
+export interface CalendarDiscovered {
+	href: string;
+	name: string;
+	readOnly: boolean;
+}
+
+export interface CalendarDiscovery {
+	host: string;
+	calendars: CalendarDiscovered[];
+}
+
+/** Sender logos (decision 119). */
+export interface SenderLogoSettings {
+	enabled: boolean;
+	/** How many icons are saved on this machine. */
+	saved: number;
 }
 
 export type CalendarItem = CalendarOccurrence | CalendarReminderItem | CalendarDeadlineItem | CalendarSubscriptionItem;

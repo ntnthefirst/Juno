@@ -3,7 +3,7 @@ import type { CalendarItem, CalendarReminderItem } from "@shared/types";
 import { Icon } from "../../components/Icon";
 import { blankMenuFor } from "../../lib/blank-menu";
 import { daysBetween, formatTime, weekdayShort } from "./dates";
-import { chipTone, itemTitle, openItemMenu as openChipMenu, type Placed } from "./format";
+import { chipTone, itemTitle, openItemMenu as openChipMenu, type Placed, isReadOnly } from "./format";
 import { useWheelPaging } from "./use-wheel-paging";
 import { PageSlide } from "./PageSlide";
 
@@ -247,8 +247,8 @@ type ChipProps = {
 
 function Chip({ placed, onOpen, onDragStart, onDragEnd, onContextMenu }: ChipProps) {
 	const { item } = placed;
-	// A subscription's event is read only, so it opens and never moves.
-	const draggable = item.kind !== "subscription";
+	// A read-only event opens and never moves.
+	const draggable = !isReadOnly(item);
 	const time = (item.kind === "event" || item.kind === "subscription") && !item.allDay && !placed.continued ? formatTime(item.startUtc) : null;
 	return (
 		<button

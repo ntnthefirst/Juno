@@ -25,6 +25,11 @@ function event(over: Partial<CalendarOccurrence>): CalendarOccurrence {
 		clientName: null,
 		projectId: null,
 		projectName: null,
+		remoteCalendarId: null,
+		calendarName: null,
+		calendarColour: null,
+		readOnly: false,
+		remoteNotice: null,
 		...over,
 	};
 }

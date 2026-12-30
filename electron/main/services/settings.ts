@@ -184,6 +184,7 @@ const DEFAULTS: AppSettings = {
 	suggestions: DEFAULT_SUGGESTIONS,
 	agentPermissions: DEFAULT_PERMISSIONS,
 	agentInstructions: DEFAULT_INSTRUCTIONS,
+	senderLogos: false,
 };
 
 const THEMES: ThemeSetting[] = ["system", "light", "dark"];
@@ -373,6 +374,7 @@ function normalise(raw: unknown): AppSettings {
 		suggestions: normaliseSuggestions(raw.suggestions),
 		agentPermissions: normalisePermissions(raw.agentPermissions),
 		agentInstructions: normaliseInstructions(raw.agentInstructions),
+		senderLogos: bool(raw.senderLogos, false),
 	};
 }
 
@@ -520,6 +522,15 @@ export async function setProjectsView(patch: Partial<ProjectsView>): Promise<Pro
 	const current = read();
 	const next = normaliseProjectsView({ ...current.projectsView, ...patch });
 	return { ...write({ ...current, projectsView: next }).projectsView };
+}
+
+/** Whether sender logos are fetched and shown (decision 119). */
+export async function getSenderLogos(): Promise<boolean> {
+	return read().senderLogos;
+}
+
+export async function setSenderLogos(enabled: boolean): Promise<boolean> {
+	return write({ ...read(), senderLogos: enabled }).senderLogos;
 }
 
 export async function getUpdates(): Promise<UpdateSettings> {

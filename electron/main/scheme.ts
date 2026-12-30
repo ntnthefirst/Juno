@@ -35,6 +35,7 @@ import { frameCsp } from "./services/mail-sanitise";
 import * as projectAssets from "./services/project-assets";
 import * as pageImages from "./services/page-images";
 import * as accountPictures from "./services/mail-account-pictures";
+import * as senderLogos from "./services/sender-logos";
 import { byteRange } from "./byte-range";
 import { servePreview } from "./services/file-preview";
 
@@ -114,11 +115,13 @@ async function serveAsset(url: URL): Promise<Response> {
 	const match = /^\/file\/([a-z0-9-]+)$/i.exec(url.pathname);
 	const pageMatch = /^\/page\/([a-z0-9-]+)\/([a-z0-9-]+\.[a-z]+)$/i.exec(url.pathname);
 	const accountMatch = /^\/account\/([a-z0-9-]+)\/([a-z0-9-]+\.[a-z]+)$/i.exec(url.pathname);
-	if (!match && !pageMatch && !accountMatch) return new Response("Not found", { status: 404 });
+	const logoMatch = /^\/logo\/([a-z0-9.-]+\.png)$/.exec(url.pathname);
+	if (!match && !pageMatch && !accountMatch && !logoMatch) return new Response("Not found", { status: 404 });
 
 	let file: { path: string; mimeType: string | null };
 	try {
 		if (pageMatch) file = pageImages.serve(pageMatch[1]!, pageMatch[2]!);
+		else if (logoMatch) file = senderLogos.serve(logoMatch[1]!);
 		else if (accountMatch) file = accountPictures.serve(accountMatch[1]!, accountMatch[2]!);
 		else if (match) file = projectAssets.pathOf(match[1]!);
 		else return new Response("Not found", { status: 404 });

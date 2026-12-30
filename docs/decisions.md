@@ -4461,3 +4461,62 @@ acted on at the next start, after the lock.
 **What would reverse this:** a sync server or a mail server that keeps these
 itself, which would let them work with Juno closed and show on a second
 machine. Snooze and send later should then be handed to it.
+
+## 118. A calendar account syncs both ways over CalDAV
+
+The owner's appointments should not live only in Juno. A subscription
+(decision 74) reads a calendar and never writes one, so a connected account is
+a second thing beside it: iCloud, Fastmail, Nextcloud or any server that
+speaks CalDAV, signed in with a user name and an app password. Google and
+Microsoft want their own sign-in and are not covered.
+
+A synced event is a row in `calendar_events` with the calendar, the address,
+the etag and the server's text beside it, not a table of its own. The editing
+window, guests, reminders on the grid, search and the agent's event tools then
+work on it unchanged.
+
+The sync uses the server's sync token where there is one, and the ctag with
+etags otherwise. A write carries If-Match. When the server changed the event
+first, the server's version wins, the local change is dropped and the event
+says so once. A server that will not take a new event leaves it in Juno only.
+Nothing is retried in the same pass. It runs after the lock, every 15 minutes,
+shortly after an edit and from Sync now, and never while Juno is locked.
+
+What Juno cannot keep whole is read only and never written back: an event with
+attendees or an organiser (writing it could make the server send mail nobody
+approved), extra dates, a change to all later occurrences, a series without a
+time zone, or anything the reader had to simplify. An event Juno writes keeps
+the server's alarms and other properties, and only the fields that changed are
+replaced.
+
+The password goes to the credential store and is sent only to the server it was
+typed for, or another name under the same registered domain. Addresses have to
+be https and public, so a server that is only reachable on the local network
+cannot be connected. Connecting and removing an account are a person's acts in
+the window, like typing a mail password. An agent may list the accounts and ask
+for a sync, which parks for approval. An agent's edit of an event in a
+connected calendar follows the Change level like any other edit, and the sync
+then takes it to that server.
+
+**What would reverse this:** a provider that offers no CalDAV and matters
+enough to sign in to (Google, Microsoft), which needs OAuth and its own
+adapter beside this one.
+
+## 119. Sender logos are opt in, asked per domain
+
+A logo makes a list of mail quicker to read, and asking for one tells a website
+that somebody at this address on the internet has its domain on screen. So it
+is off until switched on, and the setting says that in one sentence.
+
+When on, Juno asks a company's registered domain for its favicon, and failing
+that reads the icon link on its home page, on the same host. One request per
+domain, kept for 30 days, and 7 days when there was none. Nothing is asked for
+the large private providers, nothing carries which message or address asked,
+and remote pictures inside a mail are blocked as before. Only a raster picture
+of at most 200 KB is taken, and it is drawn again as a small PNG in the unseen
+window that draws pictures for an agent, which has no network. The window
+names mail addresses Juno has mail from and client ids, never a URL. There is
+no tool: an agent does not make Juno fetch on its own behalf.
+
+**What would reverse this:** a logo standard that comes with the mail itself,
+verified by the receiving server, which would need no request at all.

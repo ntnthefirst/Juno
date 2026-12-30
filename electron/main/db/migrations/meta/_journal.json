@@ -309,6 +309,13 @@
       "when": 1798585699882,
       "tag": "0043_add_mail_followups",
       "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "6",
+      "when": 1798588287374,
+      "tag": "0044_add_connected_calendars",
+      "breakpoints": true
     }
   ]
 }

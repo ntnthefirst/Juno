@@ -10,9 +10,9 @@ import type { ToolDescriptor } from "./types";
  * event means and what survives a DST change. A range query returns both
  * forms, so a caller can show one and reason about the other.
  *
- * Nothing here sends an invitation or talks to another calendar: invitations
- * are ./calendar-invitations.ts. Import and export are files, and CalDAV is a
- * later phase (decision 11).
+ * Nothing here sends an invitation: invitations are ./calendar-invitations.ts.
+ * Import and export are files. An event in a connected calendar is edited by
+ * these same tools, and the sync takes it to the server (decision 118).
  */
 
 const SCOPES: CalendarScope[] = ["this", "following", "all"];
@@ -20,8 +20,10 @@ const SCOPES: CalendarScope[] = ["this", "following", "all"];
 const LOCAL_TIME = {
 	type: "string",
 	description:
-		"Wall-clock time with no zone suffix, like 2026-03-14T10:00. A date on its own, like 2026-03-14, for an all-day event.",
+		"Wall clock, no zone: 2026-03-14T10:00, or 2026-03-14 for all day.",
 };
+
+const CALENDAR_ID = { type: ["string", "null"], description: "From calendar.accounts.list; null is Juno." };
 
 const MEETING_URL = { type: ["string", "null"], description: "https meeting link." };
 
@@ -73,7 +75,7 @@ export const calendarTools: ToolDescriptor[] = [
 				include_subscriptions: {
 					type: "boolean",
 					description:
-						"Overlay the events of the calendar subscriptions that are shown, as read-only items of kind subscription. Left out when client_id or project_id is given.",
+						"Overlay shown subscriptions' events (kind subscription, read only). Not with client_id or project_id.",
 				},
 				client_id: { type: "string" },
 				project_id: { type: "string" },
@@ -162,6 +164,7 @@ export const calendarTools: ToolDescriptor[] = [
 				notes: { type: ["string", "null"] },
 				location: { type: ["string", "null"] },
 				meeting_url: MEETING_URL,
+				calendar_id: CALENDAR_ID,
 				client_id: { type: ["string", "null"] },
 				project_id: {
 					type: ["string", "null"],
@@ -182,6 +185,7 @@ export const calendarTools: ToolDescriptor[] = [
 				notes: (args.notes as string | null) ?? null,
 				location: (args.location as string | null) ?? null,
 				meetingUrl: (args.meeting_url as string | null) ?? null,
+				remoteCalendarId: (args.calendar_id as string | null) ?? null,
 				clientId: (args.client_id as string | null) ?? null,
 				projectId: (args.project_id as string | null) ?? null,
 			}),
@@ -207,6 +211,7 @@ export const calendarTools: ToolDescriptor[] = [
 				notes: { type: ["string", "null"] },
 				location: { type: ["string", "null"] },
 				meeting_url: { ...MEETING_URL, description: "Whole series only." },
+				calendar_id: { ...CALENDAR_ID, description: "Moves the whole series." },
 				client_id: { type: ["string", "null"], description: "Whole series only." },
 				project_id: { type: ["string", "null"], description: "Whole series only." },
 			},
@@ -224,6 +229,7 @@ export const calendarTools: ToolDescriptor[] = [
 				...(args.notes !== undefined ? { notes: args.notes as string | null } : {}),
 				...(args.location !== undefined ? { location: args.location as string | null } : {}),
 				...(args.meeting_url !== undefined ? { meetingUrl: args.meeting_url as string | null } : {}),
+				...(args.calendar_id !== undefined ? { remoteCalendarId: args.calendar_id as string | null } : {}),
 				...(args.client_id !== undefined ? { clientId: args.client_id as string | null } : {}),
 				...(args.project_id !== undefined ? { projectId: args.project_id as string | null } : {}),
 			};

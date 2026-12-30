@@ -37,6 +37,11 @@ export function itemTitle(item: CalendarItem): string {
 	return item.kind === "deadline" ? `${item.projectName} due` : item.title;
 }
 
+/** Someone else's event: a subscription's, or one from a server that Juno cannot keep whole. */
+export function isReadOnly(item: CalendarItem): boolean {
+	return item.kind === "subscription" || (item.kind === "event" && item.readOnly);
+}
+
 export function isOccurrence(item: CalendarItem): item is CalendarOccurrence {
 	return item.kind === "event";
 }
@@ -121,7 +126,8 @@ export function placeItems(items: CalendarItem[], from: string, to: string): Map
 export function chipTone(item: CalendarItem): string {
 	switch (item.kind) {
 		case "event":
-			return "bg-[var(--accent-soft)] text-[var(--accent)]";
+			// An event in a connected calendar wears that calendar's colour.
+			return item.calendarColour ? CALENDAR_TONES[item.calendarColour].chip : "bg-[var(--accent-soft)] text-[var(--accent)]";
 		case "reminder":
 			return item.bucket === "overdue"
 				? "bg-[var(--risk-soft)] text-[var(--risk)]"
@@ -137,7 +143,7 @@ export function chipTone(item: CalendarItem): string {
 export function dotTone(item: CalendarItem): string {
 	switch (item.kind) {
 		case "event":
-			return "bg-[var(--accent)]";
+			return item.calendarColour ? CALENDAR_TONES[item.calendarColour].dot : "bg-[var(--accent)]";
 		case "reminder":
 			return item.bucket === "overdue" ? "bg-[var(--risk)]" : "bg-[var(--warn)]";
 		case "deadline":

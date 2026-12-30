@@ -194,6 +194,8 @@ function special(toolName: string, args: Record<string, unknown>, db: Db): strin
 			return named ? `Invite the guests of "${clip(named)}"` : "Invite the guests of an event";
 		case "calendar.cancel_invitation":
 			return named ? `Tell the guests of "${clip(named)}" it is off` : "Tell the guests an event is off";
+		case "calendar.accounts.sync":
+			return "Sync a connected calendar";
 		case "accountant.send":
 			return "Send files to the accountant";
 		case "accountant.set_settings":

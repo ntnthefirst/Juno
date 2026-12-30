@@ -10,6 +10,7 @@ import { accountantTools } from "./accountant";
 import { agentTools } from "./agent";
 import { calendarTools } from "./calendar";
 import { calendarInvitationTools } from "./calendar-invitations";
+import { calendarAccountTools } from "./calendar-accounts";
 import { calendarSubscriptionTools } from "./calendar-subscriptions";
 import { clientAddressTools } from "./client-addresses";
 import { clientEmailTools } from "./client-emails";
@@ -69,6 +70,7 @@ const lists: ToolDescriptor[][] = [
 	suggestionTools,
 	calendarTools,
 	calendarInvitationTools,
+	calendarAccountTools,
 	calendarSubscriptionTools,
 	geocodingTools,
 	agentTools,

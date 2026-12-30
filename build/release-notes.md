@@ -2,12 +2,17 @@
 
 Newest first. The rules for writing an entry are in `.claude/rules/release-notes.md`.
 
-## 1.5.8
+## 1.5.9
 Released: 2026-12-30
 
-Juno opens with no setup, events invite guests by mail, each mail account has its own signature, and you can keep track of what clients owe.
+Juno opens with no setup, your calendar syncs with iCloud, Fastmail or Nextcloud, mail can wait or go later, and projects keep what clients owe.
 
 ### New
+- Connect a calendar account under Settings, Mail, Accounts. Events sync both ways with iCloud, Fastmail or Nextcloud.
+- Snooze, on a conversation's right-click menu, hides it until the time you pick. New mail in it brings it back at once.
+- Remind me, beside Send, makes a reminder when nobody answers within the days you choose.
+- Send later, in the menu beside Send, keeps a message in the Outbox until the time you pick. Juno has to be open then.
+- Sender logos, under Settings, Mail, Writing, shows a company's icon beside its mail. It is off until you switch it on.
 - A first start opens Juno straight away. Your details, theme, lock and mail accounts are set in Settings when you want.
 - An event has a Meeting link field. Paste a Teams, Meet or Zoom link and the event shows a Join button.
 - An event has Guests. Save and invite mails them an invitation their own calendar understands, and shows their answer.
@@ -26,6 +31,8 @@ Juno opens with no setup, events invite guests by mail, each mail account has it
 - Show the walkthrough, under Settings, Help and about, starts the tour when you ask for it.
 - A meeting link in a calendar you import or subscribe to is picked up, and shows Join.
 - The From field of a message shows each account's picture.
+
+- With VAT returns switched on, the older built-in VAT reminder is set aside, so you see one and not two.
 
 ### Fixes
 - Changing the From account of a draft that had already been saved was ignored.

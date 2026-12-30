@@ -196,11 +196,15 @@ export async function entriesFor(request: MenuRequest, db: Db = getDb()): Promis
 				if (!(await calendarSubscriptions.getEvent(id, db))) return [];
 				return [{ id: "open", label: "Open", icon: "external" }];
 			}
-			if (!(await calendar.get(id, db))) return [];
+			const event = await calendar.get(id, db);
+			if (!event) return [];
+			const duplicate: MenuEntry = { id: "duplicate-event", label: "Duplicate", icon: "copy" };
+			// One Juno cannot keep whole opens, and can be copied into an event of its own.
+			if (event.readOnly) return [{ id: "open", label: "Open", icon: "external" }, duplicate];
 			return [
 				{ id: "open", label: "Open", icon: "external" },
 				{ id: "edit", label: "Edit", icon: "edit" },
-				{ id: "duplicate-event", label: "Duplicate", icon: "copy" },
+				duplicate,
 				REMOVE,
 			];
 		}

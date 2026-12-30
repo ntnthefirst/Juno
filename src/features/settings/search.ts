@@ -342,6 +342,13 @@ export const SETTING_ENTRIES: SettingEntry[] = [
 	},
 	{
 		tab: "mail",
+		anchor: "calendar-accounts",
+		title: "Calendar accounts",
+		description: "Calendars kept the same here and on their server, both ways.",
+		keywords: ["calendar", "caldav", "sync", "icloud", "fastmail", "nextcloud", "connect", "app password"],
+	},
+	{
+		tab: "mail",
 		anchor: "calendar-subscriptions",
 		title: "Calendar subscriptions",
 		description: "Calendars Juno reads from an address and keeps up to date. Read only.",

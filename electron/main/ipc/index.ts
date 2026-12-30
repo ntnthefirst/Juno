@@ -12,6 +12,7 @@ import { registerAgentIpc } from "./agent";
 import { registerAppIpc } from "./app";
 import { registerBackupIpc } from "./backup";
 import { registerCalendarIpc } from "./calendar";
+import { registerCalendarAccountsIpc } from "./calendar-accounts";
 import { registerCalendarSubscriptionsIpc } from "./calendar-subscriptions";
 import { registerClientAddressesIpc } from "./client-addresses";
 import { registerClientEmailsIpc } from "./client-emails";
@@ -71,6 +72,7 @@ export function registerAllIpc(): void {
 	registerSpellingIpc();
 	registerSuggestionsIpc();
 	registerCalendarIpc();
+	registerCalendarAccountsIpc();
 	registerCalendarSubscriptionsIpc();
 	registerGeocodingIpc();
 	registerAgentIpc();

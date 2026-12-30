@@ -32,6 +32,8 @@ export type EventValues = {
 	notes: string;
 	clientId: string | null;
 	projectId: string | null;
+	/** The connected calendar it is kept in, or null for Juno. */
+	remoteCalendarId: string | null;
 };
 
 /** The stored event, which part of it is being edited, and what the form starts from. */
@@ -87,6 +89,7 @@ export function eventValues(event: CalendarEvent, occurrence: CalendarOccurrence
 		notes: source.notes ?? "",
 		clientId: event.clientId,
 		projectId: event.projectId,
+		remoteCalendarId: event.remoteCalendarId,
 	};
 }
 
@@ -130,6 +133,7 @@ export async function saveEventEdit(
 		clientId: values.clientId,
 		projectId: values.projectId,
 		meetingUrl: values.meetingUrl.trim() || null,
+		...(values.remoteCalendarId !== edited.values.remoteCalendarId ? { remoteCalendarId: values.remoteCalendarId } : {}),
 		// Sent only when it changed, so the service can keep a COUNT counting
 		// down across a split and follow a moved start.
 		...(ruleChanged ? { rrule } : {}),

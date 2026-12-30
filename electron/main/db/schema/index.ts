@@ -5,6 +5,7 @@ export * from "./reminders";
 export * from "./mail";
 export * from "./outbox";
 export * from "./mail-followups";
+export * from "./calendar-accounts";
 export * from "./calendar";
 export * from "./agent";
 export * from "./recent";

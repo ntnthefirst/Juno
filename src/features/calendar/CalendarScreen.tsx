@@ -40,7 +40,7 @@ import {
 	type ViewKind,
 } from "./dates";
 import { EventDetail } from "./EventDetail";
-import { placeItems } from "./format";
+import { placeItems, isReadOnly } from "./format";
 import { MonthView } from "./MonthView";
 import { PageSlide } from "./PageSlide";
 import { ScopeDialog } from "./ScopeDialog";
@@ -243,6 +243,8 @@ export function CalendarScreen() {
 	useRecordsChanged(refresh);
 	// Settings closing may have added, changed or removed a subscription.
 	useEffect(() => window.juno.window.onChildClosed(() => refresh()), [refresh]);
+	// A sync of a connected calendar brought something in.
+	useEffect(() => window.juno.calendar.accounts.onChange(refresh), [refresh]);
 
 	useEffect(() => {
 		let cancelled = false;
@@ -356,6 +358,7 @@ export function CalendarScreen() {
 
 	/** Edit whatever kind of item this is: an event, a reminder, or the project a deadline belongs to. */
 	async function edit(item: CalendarItem) {
+		if (isReadOnly(item)) return;
 		if (item.kind === "event") return editEvent(item);
 		// A subscription's event is read only. Nothing offers this, and nothing would happen.
 		if (item.kind === "subscription") return;
@@ -380,6 +383,7 @@ export function CalendarScreen() {
 	 * date, so deleting it clears the date and leaves the project alone.
 	 */
 	function remove(item: CalendarItem) {
+		if (isReadOnly(item)) return;
 		if (item.kind === "event") return removeEvent(item);
 		if (item.kind === "subscription") return;
 		setDetail(null);
@@ -462,6 +466,7 @@ export function CalendarScreen() {
 
 	/** A drag onto another day. Reminders and deadlines are dates, so only whole days apply. */
 	function move(item: CalendarItem, dayDelta: number, minuteDelta: number) {
+		if (isReadOnly(item)) return;
 		if (item.kind === "event") return moveEvent(item, dayDelta, minuteDelta);
 		if (item.kind === "subscription") return;
 		const dueOn = addDays(item.dueOn, dayDelta);
@@ -472,7 +477,7 @@ export function CalendarScreen() {
 	}
 
 	function resize(item: CalendarOccurrence, minuteDelta: number) {
-		if (item.allDay) return;
+		if (item.allDay || item.readOnly) return;
 		const endLocal = addLocalMinutes(item.endLocal, minuteDelta);
 		if (localMinutesBetween(item.startLocal, endLocal) < 15) return;
 		withScope(item, "resize", (scope) => {

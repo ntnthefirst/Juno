@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import type { CalendarSubscription, MailAccount, SettingsTarget } from "@shared/types";
+import type { CalendarAccount, CalendarSubscription, MailAccount, SettingsTarget } from "@shared/types";
 import { Avatar } from "../../components/Avatar";
 import { Button } from "../../components/Button";
 import { Dialog } from "../../components/Dialog";
@@ -15,6 +15,9 @@ import { ProviderLogo } from "./add-account/ProviderLogo";
 import { MailAccountForm } from "./MailAccountForm";
 import { MailAccountPage } from "./mail-account/MailAccountPage";
 import { RemovedAccounts } from "./RemovedAccounts";
+import { CalendarAccountPage } from "./calendar-accounts/CalendarAccountPage";
+import { CalendarAccountsSection } from "./calendar-accounts/CalendarAccountsSection";
+import { ConnectCalendarPage } from "./calendar-accounts/ConnectCalendarPage";
 import { CalendarSubscriptionPage } from "./calendar-subscriptions/CalendarSubscriptionPage";
 import { CalendarSubscriptionsSection } from "./calendar-subscriptions/CalendarSubscriptionsSection";
 import { Section, SectionError } from "./Section";
@@ -43,6 +46,8 @@ export function MailSection({ onSaved, page, target = null }: MailSectionProps) 
 	// The Add calendar page, or one subscription's, which takes the whole pane like the account form.
 	const [calendarPage, setCalendarPage] = useState<{ subscription: CalendarSubscription | null } | null>(null);
 	const [calendarsVersion, setCalendarsVersion] = useState(0);
+	// Connecting a calendar account, or one account's page.
+	const [accountPage, setAccountPage] = useState<{ account: CalendarAccount | null } | null>(null);
 	// A new rule asked for from outside, handed to the account page it opens.
 	const [ruleStart, setRuleStart] = useState(0);
 	// A target is acted on once, while rendering, so the page it asks for paints
@@ -123,6 +128,23 @@ export function MailSection({ onSaved, page, target = null }: MailSectionProps) 
 		} catch (cause: unknown) {
 			setError(messageOf(cause));
 		}
+	}
+
+	if (accountPage) {
+		const done = (message: string) => {
+			setAccountPage(null);
+			setCalendarsVersion((version) => version + 1);
+			onSaved(message);
+		};
+		const close = () => {
+			setAccountPage(null);
+			setCalendarsVersion((version) => version + 1);
+		};
+		return accountPage.account ? (
+			<CalendarAccountPage account={accountPage.account} onClose={close} onSaved={done} />
+		) : (
+			<ConnectCalendarPage onClose={close} onSaved={done} />
+		);
 	}
 
 	if (calendarPage) {
@@ -293,6 +315,7 @@ export function MailSection({ onSaved, page, target = null }: MailSectionProps) 
 						</Dialog>
 					) : null}
 				</Section>
+				<CalendarAccountsSection refreshKey={calendarsVersion} onOpen={(account) => setAccountPage({ account })} />
 				<CalendarSubscriptionsSection
 					refreshKey={calendarsVersion}
 					onOpen={(subscription) => setCalendarPage({ subscription })}

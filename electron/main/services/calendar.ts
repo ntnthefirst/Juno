@@ -31,6 +31,13 @@ import type {
 import { getDb, type Db } from "../db";
 import { now, uuidv7 } from "../db/columns";
 import { calendarEventExceptions, calendarEvents, clients, eventAttendees, projects } from "../db/schema";
+import {
+	calendarsById,
+	changedRemotely,
+	queueRemoteDeletion,
+	requireWritableCalendar,
+	takeBackRemoteDeletion,
+} from "./calendar-remote";
 import { buildIcs, parseIcs, type IcsEvent } from "./calendar-ics";
 import { httpsLink } from "./calendar-meeting";
 import {
@@ -118,6 +125,9 @@ function toRecord(
 		projectId: row.projectId,
 		projectName: names.projectName ?? null,
 		exceptions: exceptions.map(toException),
+		remoteCalendarId: row.remoteCalendarId,
+		readOnly: row.remoteReadOnly,
+		remoteNotice: row.remoteNotice,
 	};
 }
 
@@ -179,6 +189,7 @@ interface Normalised {
 	rrule: string | null;
 	clientId: string | null;
 	projectId: string | null;
+	remoteCalendarId: string | null;
 }
 
 /**
@@ -250,7 +261,14 @@ function normalise(base: Normalised | null, input: CalendarEventInput | Calendar
 		}
 	}
 
+	const remoteCalendarId =
+		input.remoteCalendarId !== undefined ? input.remoteCalendarId || null : (base?.remoteCalendarId ?? null);
+	if (remoteCalendarId && remoteCalendarId !== (base?.remoteCalendarId ?? null)) {
+		requireWritableCalendar(remoteCalendarId, db);
+	}
+
 	return {
+		remoteCalendarId,
 		meetingUrl,
 		title,
 		notes: notes && notes.trim() ? notes.trim() : null,
@@ -398,6 +416,7 @@ export async function listRange(
 	const { zone, fromUtc, toUtc } = rangeBounds(query);
 	const masters = mastersInRange(fromUtc, toUtc, query, db);
 	const ids = masters.map((m) => m.id);
+	const calendars = calendarsById(db);
 	const exceptions = exceptionsFor(ids, db);
 	const names = namesFor(ids, db);
 
@@ -406,6 +425,7 @@ export async function listRange(
 	for (const master of masters) {
 		const shape = shapeOf(master);
 		const own = names.get(master.id);
+		const remote = master.remoteCalendarId ? calendars.get(master.remoteCalendarId) : undefined;
 		const base = {
 			kind: "event" as const,
 			eventId: master.id,
@@ -419,6 +439,11 @@ export async function listRange(
 			clientName: own?.clientName ?? null,
 			projectId: master.projectId,
 			projectName: own?.projectName ?? null,
+			remoteCalendarId: master.remoteCalendarId,
+			calendarName: remote?.name ?? null,
+			calendarColour: remote?.colour ?? null,
+			readOnly: master.remoteReadOnly,
+			remoteNotice: master.remoteNotice,
 		};
 		if (!master.rrule) {
 			if (master.startUtc < toUtc && master.endUtc > fromUtc) {
@@ -579,6 +604,7 @@ export async function create(input: CalendarEventInput, db: Db = getDb()): Promi
 		})
 		.returning()
 		.all();
+	changedRemotely(row!.id, db);
 	return (await get(row!.id, db))!;
 }
 
@@ -692,6 +718,7 @@ function updateAll(master: EventRow, patch: CalendarEventPatch, db: Db): Calenda
 		rrule: master.rrule,
 		clientId: master.clientId,
 		projectId: master.projectId,
+		remoteCalendarId: master.remoteCalendarId,
 	};
 	const values = normalise(base, patch, db);
 	if (values.rrule && patch.rrule === undefined && values.startLocal !== master.startLocal) {
@@ -706,12 +733,21 @@ function updateAll(master: EventRow, patch: CalendarEventPatch, db: Db): Calenda
 		} else if (master.rrule && values.startLocal !== master.startLocal) {
 			shiftExceptions(master.id, values, localMinutesBetween(master.startLocal, values.startLocal), db);
 		}
+		const moved = values.remoteCalendarId !== master.remoteCalendarId;
+		// Moved to another calendar: the old server is told it went, and the new one gets it as new.
+		if (moved) queueRemoteDeletion(master, db);
 		db.update(calendarEvents)
-			.set({ ...values, ...derived(values), updatedAt: now() })
+			.set({
+				...values,
+				...derived(values),
+				...(moved ? { remoteHref: null, remoteEtag: null, remotePending: null } : {}),
+				updatedAt: now(),
+			})
 			.where(eq(calendarEvents.id, master.id))
 			.run();
 		if (toldChanged(base, values)) bumpSequence(master.id, db);
 	});
+	changedRemotely(master.id, db);
 	return getSync(master.id, db);
 }
 
@@ -721,7 +757,23 @@ function getSync(id: string, db: Db): CalendarEvent {
 	return toRecord(row, exceptionsFor([id], db).get(id) ?? [], names);
 }
 
-const SERIES_ONLY: (keyof CalendarEventPatch)[] = ["rrule", "timezone", "allDay", "clientId", "projectId", "meetingUrl"];
+const SERIES_ONLY: (keyof CalendarEventPatch)[] = [
+	"rrule",
+	"timezone",
+	"allDay",
+	"clientId",
+	"projectId",
+	"meetingUrl",
+	"remoteCalendarId",
+];
+
+/** An event Juno could not read whole is never changed here, so it is never written back. */
+function requireWritable(row: EventRow): EventRow {
+	if (row.remoteReadOnly) {
+		throw new Error("This event is read only in Juno. Change it in the calendar it comes from.");
+	}
+	return row;
+}
 
 function updateThis(master: EventRow, patch: CalendarEventPatch, target: CalendarEditTarget, db: Db): CalendarEvent {
 	for (const field of SERIES_ONLY) {
@@ -810,6 +862,7 @@ function updateThis(master: EventRow, patch: CalendarEventPatch, target: Calenda
 	if (startLocal !== currentStart || endLocal !== currentEnd || title !== titleBefore || location !== locationBefore) {
 		bumpSequence(master.id, db);
 	}
+	changedRemotely(master.id, db);
 	return getSync(master.id, db);
 }
 
@@ -831,6 +884,7 @@ function updateFollowing(master: EventRow, patch: CalendarEventPatch, target: Ca
 		rrule: patch.rrule !== undefined ? patch.rrule : ruleContinuingFrom(master.rrule!, occurrencesBefore(shape, key)),
 		clientId: master.clientId,
 		projectId: master.projectId,
+		remoteCalendarId: master.remoteCalendarId,
 	};
 	const values = normalise(base, patch, db);
 	if (values.rrule && patch.rrule === undefined && values.startLocal !== key) {
@@ -878,6 +932,8 @@ function updateFollowing(master: EventRow, patch: CalendarEventPatch, target: Ca
 			else shiftExceptions(newId, values, localMinutesBetween(key, values.startLocal), db);
 		}
 	});
+	changedRemotely(master.id, db);
+	changedRemotely(newId, db);
 	return getSync(newId, db);
 }
 
@@ -894,7 +950,7 @@ export async function update(
 	target: CalendarEditTarget = { scope: "all" },
 	db: Db = getDb(),
 ): Promise<CalendarEvent> {
-	const master = requireEvent(id, db);
+	const master = requireWritable(requireEvent(id, db));
 	if (!master.rrule) return updateAll(master, patch, db);
 	switch (target.scope) {
 		case "all":
@@ -918,14 +974,18 @@ export async function remove(
 	target: CalendarEditTarget = { scope: "all" },
 	db: Db = getDb(),
 ): Promise<CalendarEvent> {
-	const master = requireEvent(id, db);
+	const master = requireWritable(requireEvent(id, db));
 	const scope = master.rrule ? target.scope : "all";
 
 	if (scope === "all" || (scope === "following" && target.occurrenceStartLocal === master.startLocal)) {
-		db.update(calendarEvents)
-			.set({ deletedAt: now(), updatedAt: now() })
-			.where(eq(calendarEvents.id, master.id))
-			.run();
+		db.transaction(() => {
+			queueRemoteDeletion(master, db);
+			db.update(calendarEvents)
+				.set({ deletedAt: now(), updatedAt: now(), remoteHref: null, remoteEtag: null, remotePending: null })
+				.where(eq(calendarEvents.id, master.id))
+				.run();
+		});
+		changedRemotely(master.id, db);
 		const row = db.select().from(calendarEvents).where(eq(calendarEvents.id, master.id)).get()!;
 		return toRecord(row, exceptionsFor([master.id], db).get(master.id) ?? [], namesFor([master.id], db).get(master.id));
 	}
@@ -955,6 +1015,7 @@ export async function remove(
 		}
 		db.update(calendarEvents).set({ updatedAt: now() }).where(eq(calendarEvents.id, master.id)).run();
 		bumpSequence(master.id, db);
+		changedRemotely(master.id, db);
 		return getSync(master.id, db);
 	}
 
@@ -968,6 +1029,7 @@ export async function remove(
 			dropExceptions(master.id, db, key);
 			bumpSequence(master.id, db);
 		});
+		changedRemotely(master.id, db);
 		return getSync(master.id, db);
 	}
 
@@ -984,6 +1046,8 @@ export async function restore(id: string, db: Db = getDb()): Promise<CalendarEve
 	if (!row) throw new Error(`No event with id "${id}".`);
 	// Guests may have been told it was off, so it is news to them that it is back.
 	bumpSequence(id, db);
+	takeBackRemoteDeletion(id, db);
+	changedRemotely(id, db);
 	return getSync(id, db);
 }
 
@@ -1088,12 +1152,17 @@ export async function importIcs(
 				.get();
 
 			let eventId: string;
+			if (existing?.remoteReadOnly) {
+				result.skipped += 1;
+				result.warnings.push(`${event.title}: it is read only here, so the file did not change it.`);
+				continue;
+			}
 			if (existing) {
 				eventId = existing.id;
-				// A file carries no client or project, so the ones given here stay.
-				const { clientId, projectId } = existing;
+				// A file carries no client, project or calendar, so the ones given here stay.
+				const { clientId, projectId, remoteCalendarId } = existing;
 				db.update(calendarEvents)
-					.set({ ...values, clientId, projectId, ...derived(values), updatedAt: now() })
+					.set({ ...values, clientId, projectId, remoteCalendarId, ...derived(values), updatedAt: now() })
 					.where(eq(calendarEvents.id, eventId))
 					.run();
 				dropExceptions(eventId, db);
@@ -1107,6 +1176,7 @@ export async function importIcs(
 				result.created += 1;
 			}
 
+			if (existing) changedRemotely(eventId, db);
 			if (!values.rrule) continue;
 			for (const exception of event.exceptions) {
 				db.insert(calendarEventExceptions)

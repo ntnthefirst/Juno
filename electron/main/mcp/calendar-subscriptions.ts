@@ -17,20 +17,19 @@ import type { ToolDescriptor } from "./types";
 const COLOUR = {
 	type: "string",
 	enum: subscriptions.COLOURS,
-	description: "Colour on the calendar, as a token name. accent is iris, seal is brass, tone-N-ink are muted tints.",
+	description: "Token name: accent is iris, seal is brass, tone-N-ink are muted.",
 };
 
 const REFRESH = {
 	type: "integer",
 	enum: subscriptions.REFRESH_MINUTES,
-	description: "How often Juno fetches it again, in minutes: 15, 60 (every hour) or 1440 (every day).",
+	description: "Fetch interval in minutes.",
 };
 
 const URL_FIELD = {
 	type: "string",
 	description:
-		"The calendar's address in iCal format, starting with https:// (webcal:// is read as https). " +
-		"For Google, the secret address in iCal format from the calendar's settings.",
+		"iCal address, https:// or webcal://. For Google, its secret address in iCal format.",
 };
 
 function patchOf(args: Record<string, unknown>): CalendarSubscriptionPatch {
@@ -65,9 +64,8 @@ export const calendarSubscriptionTools: ToolDescriptor[] = [
 		name: "calendar.subscriptions.list",
 		title: "List calendar subscriptions",
 		description:
-			"Every calendar Juno reads from an address: its name, host, colour, how often it is fetched, when it last " +
-			"was, how many events it holds and the last error in plain words. Their events are in calendar.list_events " +
-			"with include_subscriptions.",
+			"Calendars Juno reads from an address: host, settings, last fetch and error. Their events are in " +
+			"calendar.list_events with include_subscriptions.",
 		readOnly: true,
 		requiresConfirmation: false,
 		inputSchema: { type: "object", properties: {}, additionalProperties: false },
@@ -86,8 +84,7 @@ export const calendarSubscriptionTools: ToolDescriptor[] = [
 		name: "calendar.subscriptions.preview",
 		title: "Look at a calendar address",
 		description:
-			"Fetches an address once and says what calendar it is: its name, how many events and the next one. " +
-			"Saves nothing. Waits for the owner to approve, because it makes Juno fetch the address.",
+			"Fetches an address once and says what calendar it is. Saves nothing. Needs approval.",
 		readOnly: false,
 		requiresConfirmation: true,
 		inputSchema: {
@@ -103,8 +100,8 @@ export const calendarSubscriptionTools: ToolDescriptor[] = [
 		name: "calendar.subscriptions.create",
 		title: "Subscribe to a calendar",
 		description:
-			"Subscribes to a calendar at an https address. Juno fetches it straight away and then on its interval, and " +
-			"shows its events read only. Nothing is saved when the first fetch fails. Waits for the owner to approve.",
+			"Subscribes to an address, fetched now and on its interval, events read only. Nothing is saved when the " +
+			"first fetch fails. Needs approval.",
 		readOnly: false,
 		requiresConfirmation: true,
 		inputSchema: {
@@ -129,8 +126,7 @@ export const calendarSubscriptionTools: ToolDescriptor[] = [
 		name: "calendar.subscriptions.update",
 		title: "Change a calendar subscription",
 		description:
-			"Renames it, changes its colour or how often it is fetched, shows or hides it on the calendar, or gives it a " +
-			"new address, which is fetched straight away. Waits for the owner to approve.",
+			"Changes name, colour, interval, visibility or address (fetched at once). Needs approval.",
 		readOnly: false,
 		requiresConfirmation: true,
 		inputSchema: {
@@ -153,8 +149,7 @@ export const calendarSubscriptionTools: ToolDescriptor[] = [
 		name: "calendar.subscriptions.refresh",
 		title: "Fetch a calendar subscription again",
 		description:
-			"Fetches it now instead of at its interval. A failure keeps the events from the last good fetch and is " +
-			"returned as lastError on the subscription. Waits for the owner to approve.",
+			"Fetches it now. A failure keeps the last events and is returned as lastError. Needs approval.",
 		readOnly: false,
 		requiresConfirmation: true,
 		inputSchema: ID,
@@ -165,7 +160,7 @@ export const calendarSubscriptionTools: ToolDescriptor[] = [
 		name: "calendar.subscriptions.remove",
 		title: "Remove a calendar subscription",
 		description:
-			"Stops fetching it, takes its events off the calendar and forgets the address. Waits for the owner to approve.",
+			"Stops fetching it, removes its events and forgets the address. Needs approval.",
 		readOnly: false,
 		requiresConfirmation: true,
 		inputSchema: ID,

@@ -572,6 +572,23 @@ const api: JunoApi = {
 		cancelInvitation: (eventId, accountId) => call("calendar.cancelInvitation", eventId, accountId),
 		exportIcs: (query) => call("calendar.exportIcs", query),
 		importIcs: () => call("calendar.importIcs"),
+		accounts: {
+			list: () => call("calendar.accounts.list"),
+			find: (input) => call("calendar.accounts.find", input),
+			connect: (input, ticked) => call("calendar.accounts.connect", input, ticked),
+			sync: (id) => call("calendar.accounts.sync", id),
+			setSynced: (calendarId, synced) => call("calendar.accounts.setSynced", calendarId, synced),
+			changePassword: (id, password) => call("calendar.accounts.changePassword", id, password),
+			remove: (id, keepEvents) => call("calendar.accounts.remove", id, keepEvents),
+			seenNotice: (eventId) => call("calendar.accounts.seenNotice", eventId),
+			onChange: (listener) => {
+				const handler = () => listener();
+				ipcRenderer.on("calendar.accounts.changed", handler);
+				return () => {
+					ipcRenderer.off("calendar.accounts.changed", handler);
+				};
+			},
+		},
 		subscriptions: {
 			list: () => call("calendar.subscriptions.list"),
 			get: (id) => call("calendar.subscriptions.get", id),

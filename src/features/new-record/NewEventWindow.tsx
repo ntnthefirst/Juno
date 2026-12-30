@@ -34,6 +34,7 @@ import { RecordWindow } from "./RecordWindow";
 import { RepeatSelect } from "./RepeatSelect";
 import { TimeField } from "./TimeField";
 import { usePickLists } from "./use-pick-lists";
+import { CalendarSelect } from "./CalendarSelect";
 
 type Kind = "event" | "reminder";
 
@@ -146,6 +147,7 @@ export function NewEventWindow({ kind: initialKind, prefill, edited }: NewEventW
 	// frame 184:142 draws it, and the project field comes back after.
 	const [choosingClient, setChoosingClient] = useState(false);
 	const [notes, setNotes] = useState(edited?.values.notes ?? "");
+	const [remoteCalendarId, setRemoteCalendarId] = useState<string | null>(edited?.values.remoteCalendarId ?? null);
 	const [titleError, setTitleError] = useState<string | null>(null);
 	const [timeError, setTimeError] = useState<string | null>(null);
 	const [error, setError] = useState<string | null>(null);
@@ -327,7 +329,7 @@ export function NewEventWindow({ kind: initialKind, prefill, edited }: NewEventW
 		setTimeError(null);
 		setBusy(true);
 		if (edited) {
-			const values = { ...times, title: trimmed, recurrence, location, meetingUrl, notes, clientId, projectId };
+			const values = { ...times, title: trimmed, recurrence, location, meetingUrl, notes, clientId, projectId, remoteCalendarId };
 			try {
 				const saved = await saveEventEdit(edited, values, startLocal, endLocal);
 				if (needsInvite) {
@@ -355,6 +357,7 @@ export function NewEventWindow({ kind: initialKind, prefill, edited }: NewEventW
 			notes: notes.trim() || null,
 			clientId,
 			projectId,
+			remoteCalendarId,
 		};
 		try {
 			const saved = await window.juno.calendar.create(input);
@@ -555,6 +558,7 @@ export function NewEventWindow({ kind: initialKind, prefill, edited }: NewEventW
 							{singleOccurrence ? (
 								<p className="text-sm text-[var(--ink-muted)]">The repeat rule and client belong to the whole series.</p>
 							) : null}
+							<CalendarSelect value={remoteCalendarId} onChange={setRemoteCalendarId} disabled={singleOccurrence} />
 						</>
 					) : (
 						<>

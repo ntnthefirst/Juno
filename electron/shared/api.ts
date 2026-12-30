@@ -269,6 +269,9 @@ import type {
 	AgentInstructionsView,
 	AgentPermissions,
 	AgentPermissionsView,
+	CalendarAccount,
+	CalendarAccountInput,
+	CalendarDiscovery,
 } from "./types";
 
 export interface ListClientsQuery {
@@ -1056,6 +1059,23 @@ export interface JunoApi {
 		exportIcs(query: CalendarRangeQuery): Promise<string | null>;
 		/** Asks for a file, reads it in. Null when the person cancels. */
 		importIcs(): Promise<CalendarImportResult | null>;
+		/** Calendars synced both ways over CalDAV (decision 118). No method returns a password. */
+		accounts: {
+			list(): Promise<CalendarAccount[]>;
+			/** Signs in and lists the calendars there, saving nothing. */
+			find(input: CalendarAccountInput): Promise<CalendarDiscovery>;
+			/** Saves the account with the ticked calendars and syncs it. */
+			connect(input: CalendarAccountInput, ticked: string[]): Promise<CalendarAccount>;
+			sync(id: string): Promise<CalendarAccount>;
+			setSynced(calendarId: string, synced: boolean): Promise<CalendarAccount>;
+			changePassword(id: string, password: string): Promise<CalendarAccount>;
+			/** Forgets the password. `keepEvents` leaves the events in Juno as its own. */
+			remove(id: string, keepEvents: boolean): Promise<void>;
+			/** The line an event showed about a lost edit has been read. */
+			seenNotice(eventId: string): Promise<void>;
+			/** A sync finished. Returns an unsubscribe. */
+			onChange(listener: () => void): () => void;
+		};
 		/**
 		 * Calendars read from an address and kept up to date. The address goes in
 		 * and never comes back out: a row shows its host only.

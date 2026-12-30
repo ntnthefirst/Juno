@@ -205,6 +205,8 @@ import type {
 	GoogleFontRequest,
 	MailBlockConversion,
 	MailThread,
+	MailSnooze,
+	MailWatch,
 	MailThreadIdsQuery,
 	MailThreadListQuery,
 	MailThreadSummary,
@@ -267,6 +269,10 @@ import type {
 	AgentInstructionsView,
 	AgentPermissions,
 	AgentPermissionsView,
+	CalendarAccount,
+	CalendarAccountInput,
+	CalendarDiscovery,
+	SenderLogoSettings,
 } from "./types";
 
 export interface ListClientsQuery {
@@ -1026,6 +1032,22 @@ export interface JunoApi {
 		openAction(id: string): Promise<void>;
 	};
 
+	/**
+	 * A company's icon beside its mail and its client (decision 119). Off until
+	 * the owner switches it on. It takes addresses and ids, never a URL: which
+	 * site is asked is worked out in the main process.
+	 */
+	logos: {
+		settings(): Promise<SenderLogoSettings>;
+		setEnabled(enabled: boolean): Promise<SenderLogoSettings>;
+		/** Removes the saved icons. */
+		clear(): Promise<SenderLogoSettings>;
+		/** The saved logo's address per mail address. Missing ones are fetched and announced. */
+		forAddresses(addresses: string[]): Promise<Record<string, string>>;
+		forClients(ids: string[]): Promise<Record<string, string>>;
+		onChange(listener: () => void): () => void;
+	};
+
 	calendar: {
 		/** Every occurrence between two dates, with reminders and deadlines when asked. */
 		list(query: CalendarRangeQuery): Promise<CalendarItem[]>;
@@ -1054,6 +1076,23 @@ export interface JunoApi {
 		exportIcs(query: CalendarRangeQuery): Promise<string | null>;
 		/** Asks for a file, reads it in. Null when the person cancels. */
 		importIcs(): Promise<CalendarImportResult | null>;
+		/** Calendars synced both ways over CalDAV (decision 118). No method returns a password. */
+		accounts: {
+			list(): Promise<CalendarAccount[]>;
+			/** Signs in and lists the calendars there, saving nothing. */
+			find(input: CalendarAccountInput): Promise<CalendarDiscovery>;
+			/** Saves the account with the ticked calendars and syncs it. */
+			connect(input: CalendarAccountInput, ticked: string[]): Promise<CalendarAccount>;
+			sync(id: string): Promise<CalendarAccount>;
+			setSynced(calendarId: string, synced: boolean): Promise<CalendarAccount>;
+			changePassword(id: string, password: string): Promise<CalendarAccount>;
+			/** Forgets the password. `keepEvents` leaves the events in Juno as its own. */
+			remove(id: string, keepEvents: boolean): Promise<void>;
+			/** The line an event showed about a lost edit has been read. */
+			seenNotice(eventId: string): Promise<void>;
+			/** A sync finished. Returns an unsubscribe. */
+			onChange(listener: () => void): () => void;
+		};
 		/**
 		 * Calendars read from an address and kept up to date. The address goes in
 		 * and never comes back out: a row shows its host only.
@@ -1197,7 +1236,20 @@ export interface JunoApi {
 			/** How many rows Drafts lists: the server's drafts and every message not sent yet. */
 			countDrafts(accountId?: string): Promise<number>;
 			countForClient(clientId: string): Promise<number>;
+			/** Puts the conversation away until a time (decision 117). Nothing on the server changes. */
+			snooze(id: string, until: string): Promise<MailSnooze>;
+			/** Brings a snoozed conversation back now. */
+			wake(id: string): Promise<MailSnooze>;
+			/** Takes the "returned" mark off a conversation that has been opened. */
+			seenReturn(id: string): Promise<void>;
 		};
+		/** The sent messages Juno is waiting on an answer to. */
+		watches: {
+			list(): Promise<MailWatch[]>;
+			stop(id: string): Promise<MailWatch>;
+		};
+		/** Something was snoozed, came back or is no longer waited on. */
+		onFollowupsChange(listener: () => void): () => void;
 		/**
 		 * Filing mail. Each of these changes the mailbox on the server first and
 		 * the local rows second, so nothing here is undone by the next sync.
@@ -1330,8 +1382,10 @@ export interface JunoApi {
 			replySeed(messageId: string, mode: MailReplyMode): Promise<MailReplySeed>;
 			/** The same for a message Juno sent that has not synced back yet. Takes the outbox row's id. */
 			replySeedOutgoing(outboxId: string, mode: MailReplyMode): Promise<MailReplySeed>;
-			/** The person's press. Queues the message; the sender picks it up at once. */
-			send(id: string): Promise<MailOutboxMessage>;
+			/** The person's press. Queues the message; the sender picks it up at once, or at sendAfter when that is later. */
+			send(id: string, sendAfter?: string | null): Promise<MailOutboxMessage>;
+			/** Lets a message that is waiting for its time go now. */
+			sendNow(id: string): Promise<MailOutboxMessage>;
 			/** Takes a message that has not gone out back to a draft, so it can be edited. */
 			returnToDraft(id: string): Promise<MailOutboxMessage>;
 			retry(id: string): Promise<MailOutboxMessage>;

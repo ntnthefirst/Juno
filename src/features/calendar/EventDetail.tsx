@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import type { CalendarItem } from "@shared/types";
 import { Button } from "../../components/Button";
 import { IconButton } from "../../components/IconButton";
@@ -74,6 +74,12 @@ function whenOf(item: Extract<CalendarItem, { kind: "event" | "subscription" }>)
 
 export function EventDetail({ item, onEdit, onDelete, onComplete, onSnooze, onClose }: EventDetailProps) {
 	const title = itemTitle(item);
+	const readOnly = item.kind === "subscription" || (item.kind === "event" && item.readOnly);
+	// A line about an edit the server did not keep is said once: seen, it is cleared.
+	const noticed = item.kind === "event" && item.remoteNotice ? item.eventId : null;
+	useEffect(() => {
+		if (noticed) void window.juno.calendar.accounts.seenNotice(noticed);
+	}, [noticed]);
 
 	return (
 		<SidePanel
@@ -81,7 +87,7 @@ export function EventDetail({ item, onEdit, onDelete, onComplete, onSnooze, onCl
 			subtitle={KIND_LABELS[item.kind]}
 			onClose={onClose}
 			tools={
-				item.kind === "subscription" ? null : (
+				readOnly ? null : (
 					<>
 						<IconButton icon="edit" label={item.kind === "deadline" ? "Edit project" : "Edit"} onClick={onEdit} />
 						<IconButton
@@ -107,6 +113,11 @@ export function EventDetail({ item, onEdit, onDelete, onComplete, onSnooze, onCl
 			<div>
 				{item.kind === "event" ? (
 					<>
+						{item.remoteNotice ? (
+							<p role="status" className="mb-2 rounded-[var(--radius-sm)] bg-[var(--warn-soft)] px-3 py-2 text-sm text-[var(--warn)]">
+								{item.remoteNotice}
+							</p>
+						) : null}
 						<Row label="When">
 							<span className="tabular">{whenOf(item).line}</span>
 							{whenOf(item).own ? (
@@ -114,6 +125,14 @@ export function EventDetail({ item, onEdit, onDelete, onComplete, onSnooze, onCl
 							) : null}
 						</Row>
 						{item.meetingUrl ? <MeetingJoin url={item.meetingUrl} /> : null}
+						{item.calendarName && item.calendarColour ? (
+							<Row label="Calendar">
+								<span className="inline-flex items-center gap-2">
+									<span aria-hidden className={`h-2.5 w-2.5 rounded-[var(--radius-full)] ${CALENDAR_TONES[item.calendarColour].dot}`} />
+									{item.calendarName}
+								</span>
+							</Row>
+						) : null}
 						{item.isRecurring ? (
 							<Row label="Repeats">
 								{item.recurrenceLabel}
@@ -139,8 +158,20 @@ export function EventDetail({ item, onEdit, onDelete, onComplete, onSnooze, onCl
 						<GuestList eventId={item.eventId} />
 						{item.notes ? (
 							<Row label="Notes">
-								<MarkdownNotes text={item.notes} />
+								{item.readOnly ? (
+									// Someone else's text, shown as text.
+									<span data-selectable className="block whitespace-pre-wrap break-words">
+										{item.notes}
+									</span>
+								) : (
+									<MarkdownNotes text={item.notes} />
+								)}
 							</Row>
+						) : null}
+						{item.readOnly ? (
+							<p className="mt-3 text-sm text-[var(--ink-muted)]">
+								It holds something Juno cannot keep, so it is read only here: change it in the calendar it comes from.
+							</p>
 						) : null}
 					</>
 				) : item.kind === "subscription" ? (

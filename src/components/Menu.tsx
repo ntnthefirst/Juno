@@ -42,6 +42,8 @@ type SurfaceProps = {
 	anchor?: "top-left" | "top-right" | "bottom-right";
 	/** Kept at least this wide, so a menu under a wide button does not shrink. */
 	minWidth?: number;
+	/** A line under the items, saying what choosing one of them means. */
+	note?: string;
 };
 
 /**
@@ -51,7 +53,7 @@ type SurfaceProps = {
  * that differs between them is where the corner goes. Everything a person
  * expects from a menu, keyboard included, is written here once.
  */
-function MenuSurface({ at, items, onClose, ariaLabel, anchor = "top-left", minWidth }: SurfaceProps) {
+function MenuSurface({ at, items, onClose, ariaLabel, anchor = "top-left", minWidth, note }: SurfaceProps) {
 	const surface = useRef<HTMLDivElement>(null);
 	const [position, setPosition] = useState<{ left: number; top: number } | null>(null);
 	const [active, setActive] = useState(-1);
@@ -238,6 +240,9 @@ function MenuSurface({ at, items, onClose, ariaLabel, anchor = "top-left", minWi
 						</button>
 					</div>
 				))}
+				{note ? (
+					<p className="mt-1 max-w-[240px] border-t border-[var(--line)] px-2 pt-2 pb-1 text-sm text-[var(--ink-muted)]">{note}</p>
+				) : null}
 			</div>
 		</>,
 		document.body,
@@ -335,8 +340,12 @@ type ContextMenuProps = {
 	/** Which corner of the menu sits at `at`. Top left, like a right-click menu, unless said. */
 	anchor?: "top-left" | "top-right" | "bottom-right";
 	minWidth?: number;
+	/** A line under the items, saying what choosing one of them means. */
+	note?: string;
 };
 
-export function ContextMenu({ at, items, onClose, ariaLabel, anchor, minWidth }: ContextMenuProps) {
-	return <MenuSurface at={at} items={items} onClose={onClose} ariaLabel={ariaLabel} anchor={anchor} minWidth={minWidth} />;
+export function ContextMenu({ at, items, onClose, ariaLabel, anchor, minWidth, note }: ContextMenuProps) {
+	return (
+		<MenuSurface at={at} items={items} onClose={onClose} ariaLabel={ariaLabel} anchor={anchor} minWidth={minWidth} note={note} />
+	);
 }

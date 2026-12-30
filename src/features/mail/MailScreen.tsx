@@ -44,6 +44,9 @@ import { MoveToPicker, type FileUnderTarget } from "./MoveToPicker";
 import { OutboxDetail } from "./OutboxDetail";
 import { mergeEntries } from "./thread-entries";
 import { ThreadList, type ThreadAction } from "./ThreadList";
+import { formatMoment } from "@shared/mail-times";
+import { MomentDialog } from "./MomentDialog";
+import type { SnoozeRequest } from "./snooze-handlers";
 import { ThreadToolbar } from "./ThreadToolbar";
 import { MailStatusBar } from "./MailStatusBar";
 import { StyledMailPane } from "./StyledMailPane";
@@ -233,6 +236,8 @@ export function MailScreen() {
 	// An unsent message waiting for a yes to its deletion, from the list or the detail.
 	const [outboxDelete, setOutboxDelete] = useState<MailOutboxMessage | null>(null);
 	const [outboxDeleteBusy, setOutboxDeleteBusy] = useState(false);
+	// The conversation waiting for a date to be snoozed until.
+	const [snoozePick, setSnoozePick] = useState<string | null>(null);
 	// A right click on the list where there is no row: what the list as a whole can do.
 	// The styled mail column on the right. Remembered for the session, so coming
 	// back to Mail finds it the way it was left.
@@ -412,10 +417,13 @@ export function MailScreen() {
 		});
 		// The sender reports as it works, so the outbox moves without a reload.
 		const offOutbox = window.juno.mail.outbox.onChange(() => setOutboxVersion((v) => v + 1));
+		// A conversation woke, or a wait for a reply ended.
+		const offFollowups = window.juno.mail.onFollowupsChange(() => setAccountsVersion((v) => v + 1));
 		return () => {
 			cancelled = true;
 			offSync();
 			offOutbox();
+			offFollowups();
 		};
 	}, []);
 
@@ -478,6 +486,8 @@ export function MailScreen() {
 		? SPECIAL_LABELS.drafts
 		: showingOutbox
 			? "Outbox"
+			: selection?.view === "snoozed"
+			? "Snoozed"
 			: titleFolder
 			? titleFolder.specialUse
 				? SPECIAL_LABELS[titleFolder.specialUse]
@@ -841,6 +851,26 @@ export function MailScreen() {
 			setOpened(null);
 		}
 		setAccountsVersion((v) => v + 1);
+	}
+
+	/** Snoozes a conversation, or wakes it. A row that leaves the list takes the reader to the next. */
+	async function snoozeThread(threadId: string, request: SnoozeRequest) {
+		if (request === "pick") return setSnoozePick(threadId);
+		try {
+			if (request === "wake") {
+				await window.juno.mail.threads.wake(threadId);
+				if (selection?.view === "snoozed") afterFile([threadId]);
+				else setAccountsVersion((v) => v + 1);
+				say("Back in the inbox.");
+				return;
+			}
+			const snoozed = await window.juno.mail.threads.snooze(threadId, request.toISOString());
+			if (selection?.view === "inbox") afterFile([threadId]);
+			else setAccountsVersion((v) => v + 1);
+			say(`Snoozed until ${formatMoment(snoozed.snoozedUntil)}.`);
+		} catch (cause: unknown) {
+			say(messageOf(cause));
+		}
 	}
 
 	/**
@@ -1229,7 +1259,13 @@ export function MailScreen() {
 	const composeDone = (message: MailOutboxMessage, queued: boolean, closedRequest?: string | null) => {
 		setCompose(null);
 		setNotice(
-			closedRequest ? `Sent. The request "${closedRequest}" is closed.` : queued ? "Message queued." : "Draft saved.",
+			closedRequest
+				? `Sent. The request "${closedRequest}" is closed.`
+				: queued && message.sendAfter
+					? `Scheduled for ${formatMoment(message.sendAfter)}.`
+					: queued
+						? "Message queued."
+						: "Draft saved.",
 		);
 		setOutboxVersion((v) => v + 1);
 		// A saved draft is under Drafts, and a message on its way out
@@ -1444,7 +1480,7 @@ export function MailScreen() {
 									setFilters(next);
 									setRowLimit(PAGE);
 								}}
-								heading={showingDrafts ? "Drafts" : showingOutbox ? "Outbox" : undefined}
+								heading={showingDrafts ? "Drafts" : showingOutbox ? "Outbox" : selection?.view === "snoozed" ? "Snoozed" : undefined}
 							/>
 
 							{selectedFolder && !selectedFolder.syncEnabled ? (
@@ -1489,6 +1525,10 @@ export function MailScreen() {
 									openId={readerOpen ? selectedThreadId : null}
 									list={threadList}
 									onAction={listAction}
+									onSnooze={(id, request) => void snoozeThread(id, request)}
+									{...(selection?.view === "snoozed"
+										? { empty: { title: "Nothing snoozed", description: "A conversation you snooze waits here until its time." } }
+										: {})}
 								/>
 								{threads !== null && threads.length >= rowLimit && rowLimit < MAX_ROWS ? (
 									<div className="flex justify-center px-4 py-3">
@@ -1528,6 +1568,7 @@ export function MailScreen() {
 									filedVersion={filedVersion}
 									onEditDraft={(id) => void editOutgoing(id)}
 									onReplyOutgoing={(id, mode) => void replyOutgoing(id, mode)}
+									onSnooze={(request) => void snoozeThread(selectedThreadId, request)}
 								/>
 							) : showingUnsent && selectedOutbox ? (
 								<OutboxDetail
@@ -1601,6 +1642,19 @@ export function MailScreen() {
 						</Button>
 					</div>
 				</Dialog>
+			) : null}
+
+			{snoozePick ? (
+				<MomentDialog
+					title="Snooze until"
+					confirmLabel="Snooze"
+					onClose={() => setSnoozePick(null)}
+					onPick={(moment) => {
+						const id = snoozePick;
+						setSnoozePick(null);
+						void snoozeThread(id, moment);
+					}}
+				/>
 			) : null}
 
 			{outboxDelete ? (

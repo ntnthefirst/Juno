@@ -6,6 +6,7 @@ import { Button } from "../../components/Button";
 import { RecordLink } from "../../components/RecordLink";
 import { requestOpenClient } from "../../lib/open-client";
 import { requestOpen } from "../../lib/open-entity";
+import { formatMoment } from "@shared/mail-times";
 import { messageOf } from "../../lib/errors";
 import { framed } from "../../lib/framed-preview";
 import { formatFull } from "./format";
@@ -48,6 +49,7 @@ export function OutboxDetail({ message, onEdit, onDelete, onChanged, onNotice }:
 	// Anything that has not gone out is edited or deleted (decision 78).
 	const editable = message.state !== "sending" && message.state !== "sent";
 	const { clientId, clientName, threadId } = message;
+	const waitingUntil = message.state === "queued" ? message.sendAfter : null;
 
 	return (
 		<div className="px-8 py-6">
@@ -59,6 +61,12 @@ export function OutboxDetail({ message, onEdit, onDelete, onChanged, onNotice }:
 					{STATE_LABELS[message.state]}
 				</span>
 			</div>
+
+			{waitingUntil ? (
+				<p className="tabular mt-3 text-base text-[var(--ink-muted)]">
+					Sends {formatMoment(waitingUntil)}. Juno sends it when it is open at that time, or the next time you open it.
+				</p>
+			) : null}
 
 			{message.lastError ? (
 				<p data-selectable className="mt-4 border-l-2 border-[var(--risk)] pl-3 text-sm text-[var(--risk)]">
@@ -149,6 +157,11 @@ export function OutboxDetail({ message, onEdit, onDelete, onChanged, onNotice }:
 				{message.state === "draft" ? (
 					<Button variant="primary" disabled={busy} onClick={() => void run(() => window.juno.mail.outbox.send(message.id), "Message queued.")}>
 						Send
+					</Button>
+				) : null}
+				{waitingUntil ? (
+					<Button variant="primary" disabled={busy} onClick={() => void run(() => window.juno.mail.outbox.sendNow(message.id), "Message queued.")}>
+						Send now
 					</Button>
 				) : null}
 				{message.state === "failed" ? (

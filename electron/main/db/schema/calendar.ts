@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import { index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 import { standardColumns } from "../columns";
+import { calendarRemoteCalendars } from "./calendar-accounts";
 import { clients, projects } from "./clients";
 
 /**
@@ -56,6 +57,21 @@ export const calendarEvents = sqliteTable(
 
 		clientId: text("client_id").references(() => clients.id),
 		projectId: text("project_id").references(() => projects.id),
+
+		/** The connected calendar it lives in, or null for one kept in Juno only (decision 118). */
+		remoteCalendarId: text("remote_calendar_id").references(() => calendarRemoteCalendars.id),
+		/** The address of its resource on the server. Null until it has been put there. */
+		remoteHref: text("remote_href"),
+		/** What the server called the version last read or written, for If-Match. */
+		remoteEtag: text("remote_etag"),
+		/** The resource as the server sent it, so a write keeps what Juno does not model. */
+		remoteIcs: text("remote_ics"),
+		/** It holds something Juno cannot keep, so it is shown and never written back. */
+		remoteReadOnly: integer("remote_read_only", { mode: "boolean" }).notNull().default(false),
+		/** `put` while a change still has to reach the server. */
+		remotePending: text("remote_pending"),
+		/** What the last sync had to say about it, shown once in the event's detail. */
+		remoteNotice: text("remote_notice"),
 	},
 	(t) => [
 		index("calendar_events_owner_idx").on(t.ownerId),
@@ -65,6 +81,7 @@ export const calendarEvents = sqliteTable(
 		index("calendar_events_client_idx").on(t.clientId),
 		index("calendar_events_project_idx").on(t.projectId),
 		index("calendar_events_deleted_idx").on(t.deletedAt),
+		index("calendar_events_remote_idx").on(t.remoteCalendarId, t.remoteHref),
 	],
 );
 

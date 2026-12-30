@@ -170,6 +170,12 @@ function special(toolName: string, args: Record<string, unknown>, db: Db): strin
 			return named ? `Write a reply to "${named}"` : "Write a reply to a mail";
 		case "mail.forward":
 			return named ? `Write a forward of "${named}"` : "Write a forward of a mail";
+		case "mail.threads.snooze":
+			return "Snooze a conversation";
+		case "mail.threads.wake":
+			return "Bring a snoozed conversation back";
+		case "mail.watches.stop":
+			return "Stop waiting for a reply";
 		case "mail.send":
 			return named ? `Send the draft "${named}"` : "Send a draft";
 		case "mail.styled.create":
@@ -188,6 +194,8 @@ function special(toolName: string, args: Record<string, unknown>, db: Db): strin
 			return named ? `Invite the guests of "${clip(named)}"` : "Invite the guests of an event";
 		case "calendar.cancel_invitation":
 			return named ? `Tell the guests of "${clip(named)}" it is off` : "Tell the guests an event is off";
+		case "calendar.accounts.sync":
+			return "Sync a connected calendar";
 		case "accountant.send":
 			return "Send files to the accountant";
 		case "accountant.set_settings":

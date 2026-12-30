@@ -12,7 +12,9 @@ import { guess as guessAutoconfig, resolveByMx } from "../services/mail-autoconf
 import * as folders from "../services/mail-folders";
 import * as recipients from "../services/mail-recipients";
 import * as sync from "../services/mail-sync";
+import * as snoozes from "../services/mail-snooze";
 import * as threads from "../services/mail-threads";
+import * as watches from "../services/mail-watches";
 import type { ToolDescriptor } from "./types";
 
 /**
@@ -443,6 +445,7 @@ export const mailTools: ToolDescriptor[] = [
 			type: "object",
 			properties: {
 				...THREAD_FILTERS,
+				snoozed: { type: "boolean", description: "Only snoozed ones, next back first." },
 				limit: { type: "integer", minimum: 1, maximum: 500, description: "Default 50." },
 				before: {
 					type: "string",
@@ -459,6 +462,7 @@ export const mailTools: ToolDescriptor[] = [
 		handler: async (args) => {
 			const query: MailThreadListQuery = {
 				...threadFilters(args),
+				...(args.snoozed !== undefined ? { snoozed: Boolean(args.snoozed) } : {}),
 				...(args.limit !== undefined ? { limit: Number(args.limit) } : {}),
 				...(args.before !== undefined ? { before: String(args.before) } : {}),
 				...(args.offset !== undefined ? { offset: Number(args.offset) } : {}),
@@ -517,11 +521,7 @@ export const mailTools: ToolDescriptor[] = [
 		name: "mail.threads.get_full",
 		title: "Read a whole conversation",
 		description:
-			"A conversation in one call: every message's headers, flags and attachment list (as mail.threads.get) " +
-			"plus each body, as Markdown when the message has HTML and as plain text otherwise. Newest first, " +
-			"10 messages a page: nextOffset is the offset of the next page, or null. A body longer than " +
-			"max_body_chars is cut and says truncated; read all of one with mail.messages.body and its id. " +
-			"Remote pictures are never loaded.",
+			"A conversation in one call: each message's headers, flags, attachments and body (Markdown if it has HTML, else text). Newest first, 10 a page; nextOffset is the next page's offset or null. A body over max_body_chars says truncated; read it with mail.messages.body. Remote pictures are never loaded.",
 		readOnly: true,
 		requiresConfirmation: false,
 		inputSchema: {
@@ -580,6 +580,62 @@ export const mailTools: ToolDescriptor[] = [
 		handler: async (args) => threads.unlinkClient(String(args.id)),
 	},
 	{
+		name: "mail.threads.snooze",
+		title: "Snooze a thread",
+		description:
+			"Hides a conversation from the inbox until a time; new mail brings it back sooner. Local only.",
+		readOnly: false,
+		requiresConfirmation: true,
+		inputSchema: {
+			type: "object",
+			properties: {
+				id: { type: "string", description: "The thread's id, from mail.threads.list." },
+				until: { type: "string", description: "ISO 8601 with its zone, in the future." },
+			},
+			required: ["id", "until"],
+			additionalProperties: false,
+		},
+		handler: async (args) => snoozes.snooze(String(args.id), String(args.until)),
+	},
+	{
+		name: "mail.threads.wake",
+		title: "Wake a snoozed thread",
+		description: "Returns a snoozed conversation to the inbox now.",
+		readOnly: false,
+		requiresConfirmation: true,
+		inputSchema: {
+			type: "object",
+			properties: { id: { type: "string", description: "The thread's id." } },
+			required: ["id"],
+			additionalProperties: false,
+		},
+		handler: async (args) => snoozes.wake(String(args.id)),
+	},
+	{
+		name: "mail.watches.list",
+		title: "List waits for a reply",
+		description:
+			"Sent mails awaiting a reply, soonest first; unanswered ones become reminders.",
+		readOnly: true,
+		requiresConfirmation: false,
+		inputSchema: { type: "object", properties: {}, additionalProperties: false },
+		handler: async () => watches.list(),
+	},
+	{
+		name: "mail.watches.stop",
+		title: "Stop waiting for a reply",
+		description: "Ends a wait for a reply, with no reminder.",
+		readOnly: false,
+		requiresConfirmation: true,
+		inputSchema: {
+			type: "object",
+			properties: { id: { type: "string", description: "From mail.watches.list." } },
+			required: ["id"],
+			additionalProperties: false,
+		},
+		handler: async (args) => watches.stop(String(args.id)),
+	},
+	{
 		name: "mail.threads.link_project",
 		title: "File a thread under a project",
 		description:
@@ -629,7 +685,7 @@ export const mailTools: ToolDescriptor[] = [
 		name: "mail.messages.body",
 		title: "Read a message's body",
 		description:
-			"A message's plain text, plus markdown of its HTML body (bold, italic, underline, lists, links with real targets, quotes, headings, tables as lines; pictures, styles and hidden content left out; null without HTML), every link's real target and the count of blocked remote images. Null text: body not fetched yet. ids reads several: { items } in order, each one body (Markdown, else text) cut at max_chars with truncated, found false for unknown ids.",
+			"A message's plain text, plus Markdown of its HTML body (formatting, links with real targets, quotes, tables as lines; no pictures or hidden content; null without HTML), every link's real target and the count of blocked remote images. Null text: not fetched yet. ids reads several: { items } in order, one body each (Markdown, else text), truncated at max_chars, found false for unknown ids.",
 		readOnly: true,
 		requiresConfirmation: false,
 		inputSchema: {

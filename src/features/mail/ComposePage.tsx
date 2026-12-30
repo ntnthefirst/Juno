@@ -27,6 +27,9 @@ import { useOriginalFiles, type ForwardedOriginal } from "./use-original-files";
 import { findShown } from "../../lib/shown";
 import { endsWithSignature, swapSignature } from "@shared/signature";
 import { FromPicker } from "./FromPicker";
+import { NO_REMINDER, type Remind } from "./remind";
+import { RemindChoice } from "./RemindChoice";
+import { SendButton } from "./SendButton";
 
 export type ComposeSeed = {
 	accountId?: string;
@@ -125,6 +128,14 @@ export function ComposePage({
 	const [documentIds, setDocumentIds] = useState<string[]>(
 		seed.draft?.attachments.map((attachment) => attachment.documentId) ?? seed.documentIds ?? [],
 	);
+	const [remind, setRemind] = useState<Remind>(
+		seed.draft ? { days: seed.draft.replyWatchDays, until: seed.draft.replyWatchUntil } : NO_REMINDER,
+	);
+	// A time a scheduled message kept when it was taken back to be edited, if it is still ahead.
+	const [scheduled] = useState(() => {
+		const at = seed.draft?.sendAfter ?? null;
+		return at !== null && at > new Date().toISOString() ? at : null;
+	});
 	const [attachmentsOpen, setAttachmentsOpen] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 	const [busy, setBusy] = useState<"send" | "delete" | null>(null);
@@ -416,6 +427,8 @@ export function ComposePage({
 					projectId,
 					documentIds,
 					replyToMessageId: seed.draft?.replyToMessageId ?? seed.replyToMessageId ?? null,
+					replyWatchDays: remind.days,
+					replyWatchUntil: remind.until,
 				};
 				const existing = savedMessageRef.current;
 				const message = existing
@@ -444,6 +457,7 @@ export function ComposePage({
 			projectId,
 			seed.draft,
 			seed.replyToMessageId,
+			remind,
 		],
 	);
 
@@ -457,7 +471,7 @@ export function ComposePage({
 	// while another mode is on show and this effect runs again on return: a
 	// save of an unchanged draft then moved its time, which is what an agent's
 	// request to send it is checked against, and the approval was refused.
-	const contentKey = JSON.stringify([pickedAccount, to, cc, bcc, subject, bodyText, bodyHtml, documentIds]);
+	const contentKey = JSON.stringify([pickedAccount, to, cc, bcc, subject, bodyText, bodyHtml, documentIds, remind]);
 	const settledKey = useRef<string | null>(null);
 	useEffect(() => {
 		if (settledKey.current === null) {
@@ -523,7 +537,7 @@ export function ComposePage({
 
 	const drop = useFileDrop((dropped) => void attachments.attachDropped(dropped), { acceptOwn: true });
 
-	async function handleSend() {
+	async function handleSend(sendAfter: string | null) {
 		if (busy) return;
 		setBusy("send");
 		setError(null);
@@ -533,7 +547,7 @@ export function ComposePage({
 				setBusy(null);
 				return;
 			}
-			const sent = await window.juno.mail.outbox.send(message.id);
+			const sent = await window.juno.mail.outbox.send(message.id, sendAfter);
 			let closedTitle: string | null = null;
 			if (agentRequestId) {
 				// The service closed the request in the same step as the send. Ask what
@@ -733,18 +747,18 @@ export function ComposePage({
 									{statusLabel}
 								</span>
 							</div>
-							<div className="flex gap-2">
+							<div className="flex items-start gap-2">
 								<Button variant="danger" disabled={busy !== null} onClick={() => void handleDelete()}>
 									Delete
 								</Button>
-								<Button
-									variant="primary"
+								<RemindChoice value={remind} onChange={setRemind} disabled={busy !== null} />
+								<SendButton
+									scheduled={scheduled}
+									sending={busy === "send"}
 									// Sending while the original's files are still being copied would leave them out.
 									disabled={busy !== null || !canSend || originalFiles.busy}
-									onClick={() => void handleSend()}
-								>
-									{busy === "send" ? "Sending" : "Send"}
-								</Button>
+									onSend={(sendAfter) => void handleSend(sendAfter)}
+								/>
 							</div>
 						</div>
 					</div>

@@ -191,10 +191,7 @@ export const documentTools: ToolDescriptor[] = [
 		name: "documents.find_matches",
 		title: "Find documents a file matches",
 		description:
-			"Reads a file on this machine and lists the existing documents it looks like, each with its reason: " +
-			"bytes (the same file), text (the same words with a signature or stamp added; PDF, Word, spreadsheet " +
-			"and text files only), or name (the same title for the given client). Writes nothing. " +
-			"Use it before documents.import to decide whether the file is a new version instead.",
+			"Reads a file on this machine and lists kept documents it looks like, each with why: bytes, text (the same words with a signature or stamp added) or name (same title for the client). Writes nothing. Use before documents.import to see whether the file is a new version.",
 		readOnly: true,
 		requiresConfirmation: false,
 		inputSchema: {

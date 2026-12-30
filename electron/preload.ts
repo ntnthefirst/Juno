@@ -557,6 +557,21 @@ const api: JunoApi = {
 		openAction: (id) => call("reminders.openAction", id),
 	},
 
+	logos: {
+		settings: () => call("logos.settings"),
+		setEnabled: (enabled) => call("logos.setEnabled", enabled),
+		clear: () => call("logos.clear"),
+		forAddresses: (addresses) => call("logos.forAddresses", addresses),
+		forClients: (ids) => call("logos.forClients", ids),
+		onChange: (listener) => {
+			const handler = () => listener();
+			ipcRenderer.on("logos.changed", handler);
+			return () => {
+				ipcRenderer.off("logos.changed", handler);
+			};
+		},
+	},
+
 	calendar: {
 		list: (query) => call("calendar.list", query),
 		get: (id) => call("calendar.get", id),
@@ -572,6 +587,23 @@ const api: JunoApi = {
 		cancelInvitation: (eventId, accountId) => call("calendar.cancelInvitation", eventId, accountId),
 		exportIcs: (query) => call("calendar.exportIcs", query),
 		importIcs: () => call("calendar.importIcs"),
+		accounts: {
+			list: () => call("calendar.accounts.list"),
+			find: (input) => call("calendar.accounts.find", input),
+			connect: (input, ticked) => call("calendar.accounts.connect", input, ticked),
+			sync: (id) => call("calendar.accounts.sync", id),
+			setSynced: (calendarId, synced) => call("calendar.accounts.setSynced", calendarId, synced),
+			changePassword: (id, password) => call("calendar.accounts.changePassword", id, password),
+			remove: (id, keepEvents) => call("calendar.accounts.remove", id, keepEvents),
+			seenNotice: (eventId) => call("calendar.accounts.seenNotice", eventId),
+			onChange: (listener) => {
+				const handler = () => listener();
+				ipcRenderer.on("calendar.accounts.changed", handler);
+				return () => {
+					ipcRenderer.off("calendar.accounts.changed", handler);
+				};
+			},
+		},
 		subscriptions: {
 			list: () => call("calendar.subscriptions.list"),
 			get: (id) => call("calendar.subscriptions.get", id),
@@ -643,6 +675,20 @@ const api: JunoApi = {
 			linkProject: (id, projectId) => call("mail.threads.linkProject", id, projectId),
 			countDrafts: (accountId) => call("mail.threads.countDrafts", accountId),
 			countForClient: (clientId) => call("mail.threads.countForClient", clientId),
+			snooze: (id, until) => call("mail.threads.snooze", id, until),
+			wake: (id) => call("mail.threads.wake", id),
+			seenReturn: (id) => call("mail.threads.seenReturn", id),
+		},
+		watches: {
+			list: () => call("mail.watches.list"),
+			stop: (id) => call("mail.watches.stop", id),
+		},
+		onFollowupsChange: (listener) => {
+			const handler = () => listener();
+			ipcRenderer.on("mail.followupsChanged", handler);
+			return () => {
+				ipcRenderer.off("mail.followupsChanged", handler);
+			};
 		},
 		file: {
 			archive: (threadIds) => call("mail.file.archive", threadIds),
@@ -720,7 +766,8 @@ const api: JunoApi = {
 			updateDraft: (id, patch) => call("mail.outbox.updateDraft", id, patch),
 			replySeed: (messageId, mode) => call("mail.outbox.replySeed", messageId, mode),
 			replySeedOutgoing: (outboxId, mode) => call("mail.outbox.replySeedOutgoing", outboxId, mode),
-			send: (id) => call("mail.outbox.send", id),
+			send: (id, sendAfter) => call("mail.outbox.send", id, sendAfter ?? null),
+			sendNow: (id) => call("mail.outbox.sendNow", id),
 			returnToDraft: (id) => call("mail.outbox.returnToDraft", id),
 			retry: (id) => call("mail.outbox.retry", id),
 			remove: (id) => call("mail.outbox.remove", id),

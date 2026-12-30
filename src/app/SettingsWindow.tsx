@@ -15,6 +15,7 @@ import { LockSection } from "../features/settings/LockSection";
 import { MailSection } from "../features/settings/MailSection";
 import { IntrosPage } from "../features/settings/blocks/IntrosPage";
 import { WritingSection } from "../features/settings/WritingSection";
+import { SenderLogosSection } from "../features/settings/SenderLogosSection";
 import { SpellingSection } from "../features/settings/SpellingSection";
 import { OnboardingSection } from "../features/settings/OnboardingSection";
 import { OwnerSection } from "../features/settings/OwnerSection";
@@ -330,6 +331,7 @@ function PageBody({ page, theme, onTheme, onNotice }: PageBodyProps): ReactNode 
 				<>
 					<WritingSection onSaved={onNotice} />
 					<SpellingSection onSaved={onNotice} />
+					<SenderLogosSection onSaved={onNotice} />
 				</>
 			);
 		case "accounts":

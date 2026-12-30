@@ -895,6 +895,8 @@ export interface AppSettings {
 	agentPermissions: AgentPermissions;
 	/** The owner's standing instructions for every connected agent. */
 	agentInstructions: AgentInstructions;
+	/** A company's icon beside its mail, fetched from its website (decision 119). */
+	senderLogos: boolean;
 }
 
 export type SuggestionKind = "event" | "project" | "reminder";
@@ -3046,6 +3048,30 @@ export interface MailThreadSummary {
 	snippet: string;
 	/** The message this row stands for. Clicking the row opens exactly this one. */
 	messageId: string;
+	/** While it is snoozed, when it comes back. */
+	snoozedUntil: Iso | null;
+	/** When a snoozed conversation came back, until a newer message arrives. */
+	returnedAt: Iso | null;
+	/** True when it came back and has not been opened since. */
+	returned: boolean;
+}
+
+/** A conversation that is put away until a time. */
+export interface MailSnooze {
+	id: string;
+	threadId: string;
+	snoozedUntil: Iso;
+}
+
+/** A sent message Juno is waiting on an answer to (decision 117). */
+export interface MailWatch {
+	id: string;
+	accountId: string;
+	threadId: string | null;
+	recipient: string;
+	subject: string;
+	sentAt: Iso;
+	deadline: Iso;
 }
 
 export interface MailAttachment {
@@ -3218,6 +3244,8 @@ export interface MailThread {
 	 * oldest first. Empty once the Sent folder has been synced.
 	 */
 	outgoing: MailThreadOutgoing[];
+	/** Waiting for an answer to something sent into it, or null. */
+	watch: MailWatch | null;
 }
 
 export interface MailThreadListQuery {
@@ -3245,6 +3273,8 @@ export interface MailThreadListQuery {
 	before?: Iso;
 	/** Rows to skip, for the next page of a list without a search. A search is ranked, so it ignores this. */
 	offset?: number;
+	/** Only the conversations snoozed right now, the one coming back first at the top. */
+	snoozed?: boolean;
 }
 
 /** A thread list's filters with no paging: select all names every match. */
@@ -3432,6 +3462,11 @@ export interface MailOutboxMessage extends Standard {
 	requestedBy: "user" | "agent";
 	approvedAt: Iso | null;
 	queuedAt: Iso | null;
+	/** A queued message with a time goes then and not before, while Juno is open. */
+	sendAfter: Iso | null;
+	/** "Remind me if no reply": days after it goes, or a chosen moment. */
+	replyWatchDays: number | null;
+	replyWatchUntil: Iso | null;
 	attempts: number;
 	lastError: string | null;
 	sentAt: Iso | null;
@@ -3470,6 +3505,10 @@ export interface MailDraftInput {
 	actor?: "user" | "agent";
 	/** An agent's draft gets the account's signature unless this is false. The window signs its own. */
 	signature?: boolean;
+	/** Remind if nobody answers within this many days of sending. Null turns it off. */
+	replyWatchDays?: number | null;
+	/** Or by this moment. Not together with replyWatchDays. */
+	replyWatchUntil?: Iso | null;
 }
 
 export type MailDraftPatch = Partial<MailDraftInput>;
@@ -3496,6 +3535,7 @@ export interface MailReplyInput {
 	actor?: "user" | "agent";
 	/** As on a draft: false leaves the account's signature off an agent's answer. */
 	signature?: boolean;
+	replyWatchDays?: number | null;
 }
 
 /** A received message passed on to somebody else, with the files it came with. */
@@ -3705,6 +3745,12 @@ export interface CalendarEvent extends Standard {
 	projectId: string | null;
 	projectName: string | null;
 	exceptions: CalendarException[];
+	/** The connected calendar it lives in, or null for one kept in Juno only. */
+	remoteCalendarId: string | null;
+	/** It came from a server holding something Juno cannot keep, so it cannot be changed here. */
+	readOnly: boolean;
+	/** What the last sync had to say about it, such as a change that was not kept. */
+	remoteNotice: string | null;
 }
 
 export interface CalendarEventInput {
@@ -3722,6 +3768,8 @@ export interface CalendarEventInput {
 	meetingUrl?: string | null;
 	clientId?: string | null;
 	projectId?: string | null;
+	/** A connected calendar's id, or null to keep it in Juno only. */
+	remoteCalendarId?: string | null;
 }
 
 export type CalendarEventPatch = Partial<CalendarEventInput>;
@@ -3758,6 +3806,12 @@ export interface CalendarOccurrence {
 	clientName: string | null;
 	projectId: string | null;
 	projectName: string | null;
+	/** The connected calendar it lives in, with its name and colour, or null. */
+	remoteCalendarId: string | null;
+	calendarName: string | null;
+	calendarColour: CalendarColour | null;
+	readOnly: boolean;
+	remoteNotice: string | null;
 }
 
 /** A reminder shown on the grid. It can be completed, snoozed, edited and deleted from there. */
@@ -3812,6 +3866,57 @@ export interface CalendarSubscriptionItem {
 	endUtc: Iso;
 	isRecurring: boolean;
 	recurrenceLabel: string;
+}
+
+/* -------------------------------------------- connected calendar accounts */
+
+/** One calendar of a connected account. */
+export interface CalendarRemoteCalendar {
+	id: string;
+	name: string;
+	colour: CalendarColour;
+	/** Whether Juno syncs it. */
+	synced: boolean;
+	/** The server does not let this login change it. */
+	readOnly: boolean;
+}
+
+/** A CalDAV account (decision 118). The password is never part of it. */
+export interface CalendarAccount extends Standard {
+	host: string;
+	username: string;
+	lastSyncedAt: Iso | null;
+	lastAttemptAt: Iso | null;
+	/** Why the last sync failed, in plain words, or null. */
+	lastError: string | null;
+	calendars: CalendarRemoteCalendar[];
+}
+
+export interface CalendarAccountInput {
+	/** An https address, such as https://caldav.icloud.com. */
+	server: string;
+	username: string;
+	/** An app password. Travels one way. */
+	password: string;
+}
+
+/** A calendar as discovery found it, before anything is saved. */
+export interface CalendarDiscovered {
+	href: string;
+	name: string;
+	readOnly: boolean;
+}
+
+export interface CalendarDiscovery {
+	host: string;
+	calendars: CalendarDiscovered[];
+}
+
+/** Sender logos (decision 119). */
+export interface SenderLogoSettings {
+	enabled: boolean;
+	/** How many icons are saved on this machine. */
+	saved: number;
 }
 
 export type CalendarItem = CalendarOccurrence | CalendarReminderItem | CalendarDeadlineItem | CalendarSubscriptionItem;

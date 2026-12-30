@@ -36,6 +36,8 @@ import { AttachmentKeep } from "./AttachmentKeep";
 import { FileTypeIcon } from "../../components/FileTypeIcon";
 import { LinkPopover } from "./LinkPopover";
 import { PersonChip } from "./PersonChip";
+import { Avatar } from "../../components/Avatar";
+import { useSenderLogos } from "../../lib/use-sender-logos";
 import { SuggestionBar } from "./SuggestionBar";
 import { displayName, formatBytes, formatFull, formatWhen, participantsLine } from "./format";
 import { findShown } from "../../lib/shown";
@@ -143,6 +145,9 @@ export function MessageView({
 	const [remoteImages, setRemoteImages] = useState(emailTrusted || senderTrusted);
 	const [linksOpen, setLinksOpen] = useState(false);
 	const [mine, setMine] = useState<ReadonlySet<string>>(() => new Set());
+	// Only drawn when a logo is saved, so the header is as before otherwise.
+	const logos = useSenderLogos("addresses", message.from ? [message.from.address] : []);
+	const senderLogo = message.from ? logos[message.from.address] : undefined;
 	const [measuredFrame, setMeasuredFrame] = useState<{ messageId: string; height: number } | null>(null);
 	const [hoveredLink, setHoveredLink] = useState<{ messageId: string; href: string; x: number; y: number } | null>(null);
 	const hideTimer = useRef<number | null>(null);
@@ -668,6 +673,7 @@ export function MessageView({
 				// button cannot hold another one.
 				<div className="flex w-full shrink-0 items-center gap-3 bg-[var(--sunken)] px-6 pt-3 pb-2">
 					<div className="flex min-w-0 flex-1 items-center gap-3">
+						{senderLogo ? <Avatar name={from} src={senderLogo} size={28} shape="square" /> : null}
 						<span className="text-base text-[var(--ink-muted)]">From</span>
 						{message.from ? (
 							<span

@@ -7,7 +7,7 @@ import {
 } from "react";
 import type { CalendarItem, CalendarOccurrence, CalendarReminderItem } from "@shared/types";
 import { formatMinutes, snap, weekdayShort } from "./dates";
-import { chipTone, dotTone, openItemMenu as openChipMenu, itemTitle, laneLayout, type Placed } from "./format";
+import { chipTone, dotTone, openItemMenu as openChipMenu, itemTitle, laneLayout, type Placed, isReadOnly } from "./format";
 import { useWheelPaging } from "./use-wheel-paging";
 import { PageSlide } from "./PageSlide";
 
@@ -129,7 +129,7 @@ export function WeekView({
 	}
 
 	function beginDrag(event: PointerEvent<HTMLElement>, p: Placed, mode: Drag["mode"]) {
-		if (p.item.kind !== "event" || event.button !== 0) return;
+		if (p.item.kind !== "event" || p.item.readOnly || event.button !== 0) return;
 		event.stopPropagation();
 		event.currentTarget.setPointerCapture(event.pointerId);
 		setDrag({ key: p.key, item: p.item, mode, originX: event.clientX, originY: event.clientY, dayDelta: 0, minuteDelta: 0, moved: false });
@@ -336,7 +336,7 @@ export function WeekView({
 										const item = p.item;
 										const label = item.kind === "event" ? item.title : itemTitle(item);
 										// Read only: no drag, no resize, a click opens it.
-										const fixed = item.kind === "subscription";
+										const fixed = isReadOnly(item);
 										return (
 											<div
 												key={p.key}
@@ -379,7 +379,7 @@ export function WeekView({
 														</span>
 													) : null}
 												</span>
-												{item.kind === "event" && !p.continues ? (
+												{item.kind === "event" && !item.readOnly && !p.continues ? (
 													<span
 														aria-hidden
 														onPointerDown={(event) => beginDrag(event, p, "resize")}

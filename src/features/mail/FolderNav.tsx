@@ -18,8 +18,8 @@ import {
 } from "./folder-tree";
 import { describeSync, formatSyncWhen, isSyncing } from "./format";
 
-/** A special folder, or Outbox, which is what Juno has not sent yet rather than a folder. */
-export type MailView = MailSpecialUse | "outbox";
+/** A special folder, or one of Juno's own views: Outbox and Snoozed. */
+export type MailView = MailSpecialUse | "outbox" | "snoozed";
 export type NavSelection = { accountId: string | null; folderId: string | null; view: MailView };
 
 export type FolderAction = "new" | "newInside" | "rename" | "remove" | "toggleSync" | "markAllRead" | "empty";
@@ -477,6 +477,23 @@ export function FolderNav({
 		});
 	}
 
+	/** The conversations put away for later, under one account or all of them. */
+	function snoozedRow(accountId: string | null) {
+		return row({
+			key: `snoozed:${accountId ?? "all"}`,
+			folder: null,
+			label: "Snoozed",
+			icon: "clock",
+			depth: 0,
+			active: selection?.view === "snoozed" && selection.accountId === accountId,
+			onClick: () => onSelect({ accountId, folderId: null, view: "snoozed" }),
+			onMenu: (event) => {
+				const account = accountId ? accounts.find((a) => a.id === accountId) : undefined;
+				openMenu(account ? { kind: "account", account } : { kind: "all" }, event);
+			},
+		});
+	}
+
 	/** The special folders' rows with Outbox put in its place among them. */
 	function withOutbox(
 		uses: MailSpecialUse[],
@@ -579,6 +596,7 @@ export function FolderNav({
 								}),
 								outboxRow(null),
 							)}
+							{snoozedRow(null)}
 						</div>
 					</Collapse>
 				</div>
@@ -666,6 +684,7 @@ export function FolderNav({
 									},
 									outboxRow(account.id),
 								)}
+								{accounts.length === 1 ? snoozedRow(account.id) : null}
 								{nodeRows(buildFolderTree(list), account.id, 0)}
 							</div>
 						)}

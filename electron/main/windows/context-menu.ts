@@ -60,7 +60,7 @@ function template(entries: MenuEntry[], choose: (entry: MenuEntry) => void): Men
 			// Drawn beside the label and never registered, because the screen
 			// already listens for the key and a second listener would run it twice.
 			...(entry.accelerator ? { accelerator: entry.accelerator, registerAccelerator: false } : {}),
-			click: () => choose(entry),
+			...(entry.submenu ? { submenu: template(entry.submenu, choose) } : { click: () => choose(entry) }),
 		});
 	});
 	return out;

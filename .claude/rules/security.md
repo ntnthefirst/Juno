@@ -71,6 +71,13 @@ May not expose, ever:
   `update` take the address of a calendar the person pasted (decision 74); their MCP
   tools park for approval whatever the levels say, and the address is kept in the
   credential store, never returned.
+  `calendar.accounts.find` and `connect` take a server address and a password the
+  person typed (decision 118): requests go through `requestPublic`, https and public
+  hosts only, the password only to that server or its own domain, kept in the
+  credential store and never returned; neither has an MCP tool.
+  A sender's logo (decision 119) is fetched only while the owner has it on, from a
+  company domain Juno already holds, never a private provider, raster only and at
+  most 200 KB; the window names addresses and client ids, never a URL.
 
 `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`,
 `webSecurity: true`. None of these gets turned off to make an import work. If a

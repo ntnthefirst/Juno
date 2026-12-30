@@ -73,9 +73,14 @@ import * as mailSend from "./main/services/mail-send";
 import { imapSentAppender, smtpTransport } from "./main/services/mail-smtp";
 import * as mailActions from "./main/services/mail-actions";
 import * as mailFolders from "./main/services/mail-folders";
+import * as mailFollowups from "./main/services/mail-followups";
 import * as mailRules from "./main/services/mail-rules";
 import * as mailSync from "./main/services/mail-sync";
 import * as calendarSubscriptions from "./main/services/calendar-subscriptions";
+import * as calDavSync from "./main/services/caldav-sync";
+import * as senderLogos from "./main/services/sender-logos";
+import { announceCalendarAccounts } from "./main/ipc/calendar-accounts";
+import { announceSenderLogos } from "./main/ipc/sender-logos";
 import { ensureMailBlocksSeeded } from "./main/services/mail-blocks";
 import { adoptRecordValues, create as createSavedDesign, ensureMailTemplatesSeeded } from "./main/services/mail-templates";
 import { configureMailTransport } from "./main/services/mail-transport";
@@ -186,6 +191,15 @@ if (!app.requestSingleInstanceLock()) {
 		configureMailDocuments({ printPage: printForeignPage });
 		// An agent looks at a picture or a page through a window nobody sees (decision 87).
 		configureAgentPictures({ rasterise });
+		// A connected calendar is not synced while locked (decision 118).
+		calDavSync.configureCalDav({ isPaused: () => lock.isLocked(), onChanged: announceCalendarAccounts });
+		// A sender's icon is drawn small by the same unseen window (decision 119).
+		senderLogos.configureSenderLogos({
+			directory: join(userDataDir(), "sender-logos"),
+			rasterise,
+			isPaused: () => lock.isLocked(),
+			onChanged: announceSenderLogos,
+		});
 		// A Word file or a deck is previewed as the PDF its own program makes,
 		// kept under the data folder (decision 83). A smoke run starts no Office
 		// program unless asked to, so it is the same run on every machine.
@@ -211,6 +225,8 @@ if (!app.requestSingleInstanceLock()) {
 			// A new mailbox gets its Drafts, Sent and Trash, and a message read while
 			// the server was out of reach is marked read there now.
 			afterPass: async (accountId, db) => {
+				// New mail wakes a snoozed conversation and ends a wait for a reply at once.
+				await mailFollowups.runDue(db).catch(() => undefined);
 				await mailFolders.ensureStandardFolders(accountId, db).catch(() => undefined);
 				return mailActions.pushPendingSeen(accountId, db);
 			},
@@ -406,7 +422,11 @@ if (!app.requestSingleInstanceLock()) {
 			// Calendar subscriptions: once shortly after launch, then each on its
 			// own interval, and never while locked.
 			calendarSubscriptions.startScheduler(() => lock.isLocked());
+			// Connected calendars: once unlocked, then every 15 minutes and after an edit.
+			calDavSync.startScheduler();
 			mailSend.startScheduler();
+			// Snoozed conversations come back and overdue replies become reminders.
+			mailFollowups.startScheduler(() => lock.isLocked());
 			// An automation is exactly the unattended case the lock pauses, so
 			// the scheduler asks before every tick.
 			startAutomationScheduler(() => lock.isLocked());
@@ -6008,6 +6028,8 @@ if (!app.requestSingleInstanceLock()) {
 										if (id === "writing") {
 											await inSettings(`document.querySelector("[data-setting='mail-spelling']")?.scrollIntoView({ block: "start" })`);
 											await photograph("writing-spelling");
+											await inSettings(`document.querySelector("[data-setting='mail-logos']")?.scrollIntoView({ block: "start" })`);
+											await photograph("writing-logos");
 										}
 									}
 								}
@@ -6853,7 +6875,9 @@ if (!app.requestSingleInstanceLock()) {
 		projectRunner.stopAll();
 		mailSync.stopScheduler();
 		calendarSubscriptions.stopScheduler();
+		calDavSync.stopScheduler();
 		mailSend.stopScheduler();
+		mailFollowups.stopScheduler();
 		stopAgentSurface();
 		closeDb();
 	});

@@ -18,7 +18,7 @@
  * Decision 9 still holds here: an invoice nudge carries a title and an amount
  * typed by the owner, and Juno never numbers or issues one.
  */
-import { and, asc, desc, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
 import type {
 	MailAddress,
 	MailDraftInput,
@@ -64,6 +64,9 @@ import { fillVariables, chipsToTokens, missingMessage, variablesUsed } from "../
 import { valuesFor } from "./mail-blocks";
 import { clientsFor } from "./mail-recipients";
 import { htmlToMarkdown, markdownToHtml } from "./mail-markdown";
+import { utcMoment } from "./mail-snooze";
+import * as watches from "./mail-watches";
+import { formatMoment } from "../../shared/mail-times";
 import { canvasDocument, compileLayout, normaliseLayout, parseLayout, serialiseLayout } from "./mail-layout";
 import { VARIABLE_NAMES } from "../../shared/mail-variables";
 
@@ -399,6 +402,9 @@ function toRecord(
 		requestedBy: row.requestedBy as Actor,
 		approvedAt: row.approvedAt,
 		queuedAt: row.queuedAt,
+		sendAfter: row.sendAfter,
+		replyWatchDays: row.replyWatchDays,
+		replyWatchUntil: row.replyWatchUntil,
 		attempts: row.attempts,
 		lastError: row.lastError,
 		sentAt: row.sentAt,
@@ -753,6 +759,20 @@ async function signedForAgent(input: MailDraftInput, db: Db): Promise<MailDraftI
 	return { ...input, bodyText: signed.text, bodyHtml: signed.html };
 }
 
+/** "Remind me if no reply" as it is stored: a number of days or a moment, never both. */
+function watchChoice(input: { replyWatchDays?: number | null; replyWatchUntil?: string | null }): {
+	replyWatchDays: number | null;
+	replyWatchUntil: string | null;
+} {
+	const days = input.replyWatchDays ?? null;
+	const until = input.replyWatchUntil ?? null;
+	if (days !== null && until !== null) throw new Error("Choose a number of days or a date to be reminded on, not both.");
+	if (days !== null && !(Number.isInteger(days) && days >= 1 && days <= 365)) {
+		throw new Error("A reminder for no reply takes 1 to 365 days.");
+	}
+	return { replyWatchDays: days, replyWatchUntil: until === null ? null : utcMoment(until, "The reminder") };
+}
+
 async function insertDraft(input: MailDraftInput, db: Db): Promise<MailOutboxMessage> {
 	const account = db
 		.select()
@@ -765,6 +785,7 @@ async function insertDraft(input: MailDraftInput, db: Db): Promise<MailOutboxMes
 	const cc = cleanAddresses(input.cc, "Cc");
 	const bcc = cleanAddresses(input.bcc, "Bcc");
 	const reply = replyHeaders(db, input.replyToMessageId);
+	const watch = watchChoice(input);
 	const body = input.layout
 		? styledBody(input.layout)
 		: { layoutJson: null, ...(await bodies({ bodyText: input.bodyText ?? "", bodyHtml: input.bodyHtml })) };
@@ -792,6 +813,7 @@ async function insertDraft(input: MailDraftInput, db: Db): Promise<MailOutboxMes
 				clientId: input.clientId ?? reply.clientId,
 				// A reply carries on the job its conversation is filed under.
 				projectId: input.projectId ?? reply.projectId,
+				...watch,
 				requestedBy: input.actor ?? "user",
 				createdAt: stamp,
 				updatedAt: stamp,
@@ -871,6 +893,7 @@ export async function createReply(input: MailReplyInput, db: Db = getDb()): Prom
 			clientId: seed.clientId,
 			documentIds: input.documentIds ?? [],
 			...(input.actor ? { actor: input.actor } : {}),
+			...(input.replyWatchDays ? { replyWatchDays: input.replyWatchDays } : {}),
 		},
 		db,
 	);
@@ -926,6 +949,8 @@ export async function updateDraft(id: string, patch: MailDraftPatch, db: Db = ge
 	}
 	if (patch.clientId !== undefined) values.clientId = patch.clientId;
 	if (patch.projectId !== undefined) values.projectId = patch.projectId;
+	// The two are one choice, so setting either replaces both.
+	if (patch.replyWatchDays !== undefined || patch.replyWatchUntil !== undefined) Object.assign(values, watchChoice(patch));
 	if (patch.replyToMessageId !== undefined) {
 		if (patch.replyToMessageId && styled) throw new MailStyledReplyError();
 		const reply = replyHeaders(db, patch.replyToMessageId);
@@ -1084,7 +1109,12 @@ function summaryOf(subject: string, to: MailAddress[]): string {
  * last change: if it moves before they approve, the request is refused,
  * because the text they read is not the text that would go.
  */
-export async function reviewForSend(id: string, db: Db = getDb()): Promise<SendReview> {
+export async function reviewForSend(
+	id: string,
+	db: Db = getDb(),
+	sendAfter: string | null = null,
+	at: string = now(),
+): Promise<SendReview> {
 	const row = requireRow(id, db);
 	if (row.state !== "draft" && row.state !== "failed" && row.state !== "pending") {
 		throw new Error(`A ${row.state} message cannot be sent again.`);
@@ -1094,9 +1124,18 @@ export async function reviewForSend(id: string, db: Db = getDb()): Promise<SendR
 	validateSendable(row, account, attachmentCount(db, row.id));
 	const filled = await filledBody(row, db);
 	const record = await requireRecord(id, db);
+	const later = sendAfter === null ? null : utcMoment(sendAfter, "send_after");
+	if (later !== null && later <= at) throw new Error("send_after has already passed. Pick a later time, or leave it out.");
+	const goes = later === null ? "" : `Goes: ${formatMoment(later)}, if Juno is open then, or the next time it is\n`;
+	const waits =
+		row.replyWatchDays !== null
+			? `Reminds you: if nobody answers within ${row.replyWatchDays} ${row.replyWatchDays === 1 ? "day" : "days"}\n`
+			: row.replyWatchUntil !== null
+				? `Reminds you: if nobody answers by ${formatMoment(row.replyWatchUntil)}\n`
+				: "";
 	return {
-		summary: summaryOf(record.subject, record.to),
-		preview: messagePreview({
+		summary: later === null ? summaryOf(record.subject, record.to) : `${summaryOf(record.subject, record.to)}, ${formatMoment(later)}`,
+		preview: goes + waits + messagePreview({
 			from: account.fromName ? `${account.fromName} <${account.email}>` : account.email,
 			to: record.to,
 			cc: record.cc,
@@ -1127,7 +1166,14 @@ export async function verifyDraftUnchanged(id: string, seal: string | null, db: 
  * Send, and the Agent tab when a person approves an agent's `mail.send`.
  * Either way a person decided, with the whole message in front of them.
  */
-export async function requestSend(id: string, db: Db = getDb()): Promise<MailOutboxMessage> {
+export async function requestSend(
+	id: string,
+	db: Db = getDb(),
+	sendAfter: string | null = null,
+	at: string = now(),
+): Promise<MailOutboxMessage> {
+	// A time that has passed, say one approved late, means now.
+	const later = sendAfter === null ? null : utcMoment(sendAfter, "Sending later");
 	const row = requireRow(id, db);
 	if (row.state !== "draft" && row.state !== "failed" && row.state !== "pending") {
 		throw new Error(`A ${row.state} message cannot be sent again.`);
@@ -1138,7 +1184,7 @@ export async function requestSend(id: string, db: Db = getDb()): Promise<MailOut
 	// Only to refuse a gap while the person is still here to fill it.
 	await filledBody(row, db);
 
-	const stamp = now();
+	const stamp = at;
 	// The request an agent made for this draft closes in the same transaction,
 	// so a message is never queued with its request still open to approve.
 	const closed = db.transaction((tx) => {
@@ -1148,6 +1194,7 @@ export async function requestSend(id: string, db: Db = getDb()): Promise<MailOut
 				requestedBy: "user",
 				approvedAt: stamp,
 				queuedAt: stamp,
+				sendAfter: later !== null && later > at ? later : null,
 				lastError: null,
 				updatedAt: stamp,
 			})
@@ -1205,9 +1252,28 @@ export async function retry(id: string, db: Db = getDb()): Promise<MailOutboxMes
 	if (row.state !== "failed") throw new Error("Only a failed message can be retried.");
 	const stamp = now();
 	db.update(mailOutbox)
-		.set({ state: "queued", queuedAt: stamp, updatedAt: stamp })
+		.set({ state: "queued", queuedAt: stamp, sendAfter: null, updatedAt: stamp })
 		.where(eq(mailOutbox.id, id))
 		.run();
+	notifyQueued();
+	const record = await requireRecord(id, db);
+	notifyChanged(record);
+	return record;
+}
+
+/**
+ * Lets a message that was waiting for its time go now. The person's press, and
+ * only on a message they already let go: it changes when, never whether.
+ */
+export async function sendNow(id: string, db: Db = getDb()): Promise<MailOutboxMessage> {
+	const stamp = now();
+	const [updated] = db
+		.update(mailOutbox)
+		.set({ sendAfter: null, queuedAt: stamp, updatedAt: stamp })
+		.where(and(eq(mailOutbox.id, id), eq(mailOutbox.state, "queued"), isNull(mailOutbox.deletedAt)))
+		.returning({ id: mailOutbox.id })
+		.all();
+	if (!updated) throw new Error("This message is not waiting to be sent.");
 	notifyQueued();
 	const record = await requireRecord(id, db);
 	notifyChanged(record);
@@ -1480,12 +1546,18 @@ export function attachCalendar(id: string, part: CalendarPart, db: Db = getDb())
 }
 
 /** The oldest queued messages, for the sender. Nothing else reads the queue. */
-export async function nextQueued(limit: number, db: Db = getDb()): Promise<QueuedMessage[]> {
+export async function nextQueued(limit: number, db: Db = getDb(), at: string = now()): Promise<QueuedMessage[]> {
 	const rows = db
 		.select({ outbox: mailOutbox, clientName: clients.name })
 		.from(mailOutbox)
 		.leftJoin(clients, eq(mailOutbox.clientId, clients.id))
-		.where(and(eq(mailOutbox.state, "queued"), isNull(mailOutbox.deletedAt)))
+		.where(
+			and(
+				eq(mailOutbox.state, "queued"),
+				isNull(mailOutbox.deletedAt),
+				or(isNull(mailOutbox.sendAfter), lte(mailOutbox.sendAfter, at)),
+			),
+		)
 		.orderBy(asc(mailOutbox.queuedAt))
 		.limit(limit)
 		.all();
@@ -1550,6 +1622,7 @@ export function markSent(
 	if (!sent) return;
 	const recipients = [sent.toJson, sent.ccJson, sent.bccJson].flatMap(parseAddresses).map((a) => a.address);
 	accountantHandoffs.markSent(id, recipients, stamp, db);
+	watches.startForSent(id, db);
 }
 
 export function markFailed(id: string, error: string, requeue: boolean, db: Db = getDb()): void {

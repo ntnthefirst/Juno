@@ -19,6 +19,7 @@ import { ClientFilters } from "./ClientFilters";
 import { StatusSwitch } from "./StatusSwitch";
 import { filterCount } from "./client-view";
 import { Avatar } from "../../components/Avatar";
+import { useSenderLogos } from "../../lib/use-sender-logos";
 import { Checkbox } from "../../components/Checkbox";
 import { BulkBar } from "../../components/BulkBar";
 import { EmptyState } from "../../components/EmptyState";
@@ -674,6 +675,7 @@ function ClientTable({
 	onFailed,
 }: ClientTableProps) {
 	const visible = useGradualCount(rows.length);
+	const logos = useSenderLogos("clients", rows.slice(0, visible).map((row) => row.id));
 	const { held } = list;
 	// The boxes stand in for every avatar once several rows are selected, so it reads as a set being built.
 	const selecting = held.size >= 2;
@@ -809,7 +811,7 @@ function ClientTable({
 										*/}
 										<span className="relative flex size-7 flex-none items-center justify-center">
 											<span className={selecting ? "invisible" : "group-hover:invisible"}>
-												<Avatar name={row.name} size={28} shape="square" />
+												<Avatar name={row.name} size={28} shape="square" src={logos[row.id]} />
 											</span>
 											<label
 												className={[

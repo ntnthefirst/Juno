@@ -14,6 +14,7 @@ import { registerBackupIpc } from "./backup";
 import { registerCalendarIpc } from "./calendar";
 import { registerCalendarAccountsIpc } from "./calendar-accounts";
 import { registerCalendarSubscriptionsIpc } from "./calendar-subscriptions";
+import { registerSenderLogosIpc } from "./sender-logos";
 import { registerClientAddressesIpc } from "./client-addresses";
 import { registerClientEmailsIpc } from "./client-emails";
 import { registerClientLinksIpc } from "./client-links";
@@ -74,6 +75,7 @@ export function registerAllIpc(): void {
 	registerCalendarIpc();
 	registerCalendarAccountsIpc();
 	registerCalendarSubscriptionsIpc();
+	registerSenderLogosIpc();
 	registerGeocodingIpc();
 	registerAgentIpc();
 }

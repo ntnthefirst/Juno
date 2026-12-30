@@ -79,7 +79,7 @@ export const PAGES: SettingsPage[] = [
 	{ id: "accounting", group: "business", label: "Accounting", anchors: ["accountant", "accounting", "vat-returns"], solo: false },
 
 	{ id: "accounts", group: "mail", label: "Accounts", anchors: ["mail-accounts", "mail-sender", "calendar-accounts", "calendar-subscriptions", "mail-rules", "mail-rule-history", "mail-folders", "removed-accounts"], solo: false },
-	{ id: "writing", group: "mail", label: "Writing", anchors: ["mail-writing", "mail-spelling", "mail-dictionary"], solo: false },
+	{ id: "writing", group: "mail", label: "Writing", anchors: ["mail-writing", "mail-spelling", "mail-dictionary", "mail-logos"], solo: false },
 	{ id: "intros", group: "mail", label: "Intros and outros", anchors: ["mail-blocks"], solo: true },
 
 	{ id: "statuses", group: "documents", label: "Statuses and labels", anchors: ["reference"], solo: true },

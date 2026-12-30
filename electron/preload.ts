@@ -557,6 +557,21 @@ const api: JunoApi = {
 		openAction: (id) => call("reminders.openAction", id),
 	},
 
+	logos: {
+		settings: () => call("logos.settings"),
+		setEnabled: (enabled) => call("logos.setEnabled", enabled),
+		clear: () => call("logos.clear"),
+		forAddresses: (addresses) => call("logos.forAddresses", addresses),
+		forClients: (ids) => call("logos.forClients", ids),
+		onChange: (listener) => {
+			const handler = () => listener();
+			ipcRenderer.on("logos.changed", handler);
+			return () => {
+				ipcRenderer.off("logos.changed", handler);
+			};
+		},
+	},
+
 	calendar: {
 		list: (query) => call("calendar.list", query),
 		get: (id) => call("calendar.get", id),

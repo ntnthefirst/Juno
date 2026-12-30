@@ -78,7 +78,9 @@ import * as mailRules from "./main/services/mail-rules";
 import * as mailSync from "./main/services/mail-sync";
 import * as calendarSubscriptions from "./main/services/calendar-subscriptions";
 import * as calDavSync from "./main/services/caldav-sync";
+import * as senderLogos from "./main/services/sender-logos";
 import { announceCalendarAccounts } from "./main/ipc/calendar-accounts";
+import { announceSenderLogos } from "./main/ipc/sender-logos";
 import { ensureMailBlocksSeeded } from "./main/services/mail-blocks";
 import { adoptRecordValues, create as createSavedDesign, ensureMailTemplatesSeeded } from "./main/services/mail-templates";
 import { configureMailTransport } from "./main/services/mail-transport";
@@ -191,6 +193,13 @@ if (!app.requestSingleInstanceLock()) {
 		configureAgentPictures({ rasterise });
 		// A connected calendar is not synced while locked (decision 118).
 		calDavSync.configureCalDav({ isPaused: () => lock.isLocked(), onChanged: announceCalendarAccounts });
+		// A sender's icon is drawn small by the same unseen window (decision 119).
+		senderLogos.configureSenderLogos({
+			directory: join(userDataDir(), "sender-logos"),
+			rasterise,
+			isPaused: () => lock.isLocked(),
+			onChanged: announceSenderLogos,
+		});
 		// A Word file or a deck is previewed as the PDF its own program makes,
 		// kept under the data folder (decision 83). A smoke run starts no Office
 		// program unless asked to, so it is the same run on every machine.
@@ -6019,6 +6028,8 @@ if (!app.requestSingleInstanceLock()) {
 										if (id === "writing") {
 											await inSettings(`document.querySelector("[data-setting='mail-spelling']")?.scrollIntoView({ block: "start" })`);
 											await photograph("writing-spelling");
+											await inSettings(`document.querySelector("[data-setting='mail-logos']")?.scrollIntoView({ block: "start" })`);
+											await photograph("writing-logos");
 										}
 									}
 								}

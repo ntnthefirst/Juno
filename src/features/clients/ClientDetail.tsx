@@ -21,6 +21,7 @@ import { TitleBarAction } from "../../app/TitleBarAction";
 import { TitleBarSlot } from "../../app/TitleBarSlot";
 import { ActionMenu } from "../../components/ActionMenu";
 import { Avatar } from "../../components/Avatar";
+import { useSenderLogos } from "../../lib/use-sender-logos";
 import { ClientDetails, type DetailRemoval } from "./ClientDetails";
 import { ClientMail } from "./ClientMail";
 import { isOpenProjectStatus } from "@shared/project-status";
@@ -227,6 +228,7 @@ export function ClientDetail({
 	const [tab, setTab] = useState<TabId>(initialTab);
 	const sideColumn = useWindowWidth() === "wide";
 	const [loadingMore, setLoadingMore] = useState(false);
+	const logos = useSenderLogos("clients", [clientId]);
 
 	const fetchDetail = useCallback(async (): Promise<Detail | null> => {
 		const [client, emails, phones, addresses, links, contacts, projects, statusSet, entries, entryCounts] =
@@ -569,7 +571,7 @@ export function ClientDetail({
 		<div className="flex h-full min-h-0 animate-push">
 			<div className="min-w-0 flex-1 overflow-y-auto px-8 pt-7 pb-16">
 				<div className="flex items-start gap-4">
-					<Avatar name={client.name} size={50} shape="square" />
+					<Avatar name={client.name} size={50} shape="square" src={logos[client.id]} />
 					<div className="min-w-0 flex-1">
 						<div className="flex min-w-0 items-center gap-2">
 							<h2 data-selectable className="truncate text-h2">

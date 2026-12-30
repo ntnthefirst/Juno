@@ -5,7 +5,8 @@
  * What does this: a picture a mail template links, after the person confirmed
  * its source (./mail-pictures.ts), a calendar Juno subscribes to
  * (./calendar-subscriptions.ts), a calendar account Juno syncs with over
- * CalDAV (./caldav-client.ts). All go through here, so the rules are
+ * CalDAV (./caldav-client.ts) and, when the owner switched them on, a
+ * sender's logo (./sender-logos.ts). All go through here, so the rules are
  * written once (security.md section 2):
  *
  * - https only, and no login in the address;

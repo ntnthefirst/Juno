@@ -11,6 +11,7 @@ import { contextMenuFor } from "../../lib/native-menu";
 import type { ListSelectionApi } from "../../lib/use-list-selection";
 import { useSwipeReveal } from "../../lib/use-swipe-reveal";
 import { startThreadDrag } from "./drag";
+import { useSenderLogos } from "../../lib/use-sender-logos";
 import { formatWhen, leadParticipant, participantsLine } from "./format";
 import { OutboxRow } from "./OutboxRow";
 import { mergeEntries } from "./thread-entries";
@@ -130,6 +131,10 @@ export function ThreadList({
 	);
 
 	// Read before any of the early returns below, as every hook has to be.
+	const logos = useSenderLogos(
+		"addresses",
+		(threads ?? []).flatMap((thread) => thread.participants[0]?.address ?? []),
+	);
 	const swipe = useSwipeReveal<HTMLUListElement>((id) => onAction(inTrash ? "deleteForever" : "trash", [id]), list.held.size < 2);
 
 	if (error) {
@@ -324,7 +329,7 @@ export function ThreadList({
 										*/}
 										<span className="relative z-[1] flex h-[34px] w-[34px] flex-none items-center justify-center">
 											<span className={selecting ? "invisible" : "group-hover:invisible"}>
-												<Avatar name={lead} size={34} />
+												<Avatar name={lead} size={34} src={logos[thread.participants[0]?.address ?? ""]} />
 											</span>
 											{/* The whole avatar is the hit area, so the box is where the face was. */}
 											<label

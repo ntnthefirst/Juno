@@ -272,6 +272,7 @@ import type {
 	CalendarAccount,
 	CalendarAccountInput,
 	CalendarDiscovery,
+	SenderLogoSettings,
 } from "./types";
 
 export interface ListClientsQuery {
@@ -1029,6 +1030,22 @@ export interface JunoApi {
 		accept(suggestion: ReminderSuggestion): Promise<Reminder>;
 		/** Opens a reminder's action link in the real browser. */
 		openAction(id: string): Promise<void>;
+	};
+
+	/**
+	 * A company's icon beside its mail and its client (decision 119). Off until
+	 * the owner switches it on. It takes addresses and ids, never a URL: which
+	 * site is asked is worked out in the main process.
+	 */
+	logos: {
+		settings(): Promise<SenderLogoSettings>;
+		setEnabled(enabled: boolean): Promise<SenderLogoSettings>;
+		/** Removes the saved icons. */
+		clear(): Promise<SenderLogoSettings>;
+		/** The saved logo's address per mail address. Missing ones are fetched and announced. */
+		forAddresses(addresses: string[]): Promise<Record<string, string>>;
+		forClients(ids: string[]): Promise<Record<string, string>>;
+		onChange(listener: () => void): () => void;
 	};
 
 	calendar: {

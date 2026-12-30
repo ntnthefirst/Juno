@@ -895,6 +895,8 @@ export interface AppSettings {
 	agentPermissions: AgentPermissions;
 	/** The owner's standing instructions for every connected agent. */
 	agentInstructions: AgentInstructions;
+	/** A company's icon beside its mail, fetched from its website (decision 119). */
+	senderLogos: boolean;
 }
 
 export type SuggestionKind = "event" | "project" | "reminder";
@@ -3908,6 +3910,13 @@ export interface CalendarDiscovered {
 export interface CalendarDiscovery {
 	host: string;
 	calendars: CalendarDiscovered[];
+}
+
+/** Sender logos (decision 119). */
+export interface SenderLogoSettings {
+	enabled: boolean;
+	/** How many icons are saved on this machine. */
+	saved: number;
 }
 
 export type CalendarItem = CalendarOccurrence | CalendarReminderItem | CalendarDeadlineItem | CalendarSubscriptionItem;
